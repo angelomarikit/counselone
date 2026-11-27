@@ -1,0 +1,468 @@
+import { type ReactNode, useMemo, useState } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { ArrowRight, Receipt, Plus } from 'lucide-react'
+import { Alert } from '@/components/ui/alert'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Select } from '@/components/ui/select'
+import { SegmentedControl } from '@/components/ui/segmented-control'
+import { EmptyState } from '@/components/layout/empty-state'
+import { useFirm } from '@/features/firms/firm-provider'
+import { formatMoney } from '@/lib/money'
+import { supabase } from '@/lib/supabase'
+import { cn } from '@/lib/utils'
+
+type ExpenseStatus = 'draft' | 'submitted' | 'approved' | 'rejected'
+type FilterKey = 'all' | 'pending' | 'ready' | 'paid'
+
+type ExpenseRow = {
+  id: string
+  matter_id: string
+  expense_date: string
+  vendor: string | null
+  description: string
+  amount: number
+  currency: string
+  billable: boolean
+  status: ExpenseStatus
+  paid_on: string | null
+  invoice_line_id: string | null
+  matters?: { reference_number: string; title: string } | null
+  category_id: string | null
+}
+
+const STATUS_LABEL: Record<ExpenseStatus, string> = {
+  draft: 'Draft',
+  submitted: 'Submitted',
+  approved: 'Approved',
+  rejected: 'Rejected',
+}
+
+const FILTER_OPTIONS: { value: FilterKey; label: string }[] = [
+  { value: 'all', label: 'All' },
+  { value: 'pending', label: 'In review' },
+  { value: 'ready', label: 'Ready to bill' },
+  { value: 'paid', label: 'Paid out' },
+]
+
+export function ExpensesPanel({ firmId, matterId }: { firmId: string; matterId?: string }) {
+  const queryClient = useQueryClient()
+  const { hasPermission } = useFirm()
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [filter, setFilter] = useState<FilterKey>('all')
+  const [form, setForm] = useState(() => ({
+    matter_id: matterId ?? '',
+    category_id: '',
+    vendor: '',
+    description: '',
+    amount: '',
+    expense_date: new Date().toISOString().slice(0, 10),
+    billable: true,
+  }))
+
+  const categoriesQuery = useQuery({
+    queryKey: ['expense-categories', firmId],
+    enabled: hasPermission('expense.read'),
+    queryFn: async () => {
+      const { data, error: qErr } = await supabase.from('expense_categories').select('id, name').eq('firm_id', firmId).order('name')
+      if (qErr) throw qErr
+      return data ?? []
+    },
+  })
+
+  const mattersQuery = useQuery({
+    queryKey: ['expense-matter-options', firmId],
+    enabled: hasPermission('expense.create') && !matterId,
+    queryFn: async () => {
+      const { data, error: qErr } = await supabase
+        .from('matters')
+        .select('id, reference_number, title')
+        .eq('firm_id', firmId)
+        .order('updated_at', { ascending: false })
+        .limit(100)
+      if (qErr) throw qErr
+      return data ?? []
+    },
+  })
+
+  const expensesQuery = useQuery({
+    queryKey: ['expenses', firmId, matterId],
+    enabled: hasPermission('expense.read'),
+    queryFn: async () => {
+      let q = supabase
+        .from('expenses')
+        .select(
+          'id, matter_id, category_id, expense_date, vendor, description, amount, currency, billable, status, paid_on, invoice_line_id',
+        )
+        .eq('firm_id', firmId)
+        .order('expense_date', { ascending: false })
+        .limit(200)
+      if (matterId) q = q.eq('matter_id', matterId)
+      const { data, error: qErr } = await q
+      if (qErr) throw qErr
+      const raw = data ?? []
+      const ids = [...new Set(raw.map((r) => r.matter_id))]
+      const map = new Map<string, { reference_number: string; title: string }>()
+      if (ids.length) {
+        const { data: matters } = await supabase.from('matters').select('id, reference_number, title').in('id', ids)
+        for (const m of matters ?? []) map.set(m.id, m)
+      }
+      return raw.map((r) => ({ ...r, matters: map.get(r.matter_id) ?? null })) as ExpenseRow[]
+    },
+  })
+
+  const createExpense = async () => {
+    const mid = matterId ?? form.matter_id
+    const amount = Number(form.amount)
+    if (!mid) {
+      setError('Select a matter.')
+      return
+    }
+    if (!Number.isFinite(amount) || amount <= 0) {
+      setError('Enter a valid amount.')
+      return
+    }
+    if (!form.description.trim()) {
+      setError('Description is required.')
+      return
+    }
+    setBusy(true)
+    setError(null)
+    const { error: cErr } = await supabase.rpc('create_expense', {
+      p_firm_id: firmId,
+      p_matter_id: mid,
+      p_description: form.description.trim(),
+      p_amount: amount,
+      p_expense_date: form.expense_date,
+      p_vendor: form.vendor.trim() || undefined,
+      p_category_id: form.category_id || undefined,
+      p_billable: form.billable,
+    })
+    setBusy(false)
+    if (cErr) setError(cErr.message)
+    else {
+      setForm((s) => ({ ...s, vendor: '', description: '', amount: '' }))
+      await queryClient.invalidateQueries({ queryKey: ['expenses', firmId] })
+    }
+  }
+
+  const submit = async (id: string) => {
+    setError(null)
+    const { error: sErr } = await supabase.rpc('submit_expense', { p_firm_id: firmId, p_expense_id: id })
+    if (sErr) setError(sErr.message)
+    else await queryClient.invalidateQueries({ queryKey: ['expenses', firmId] })
+  }
+
+  const review = async (id: string, approve: boolean) => {
+    setError(null)
+    const { error: rErr } = await supabase.rpc('review_expense', { p_firm_id: firmId, p_expense_id: id, p_approve: approve })
+    if (rErr) setError(rErr.message)
+    else await queryClient.invalidateQueries({ queryKey: ['expenses', firmId] })
+  }
+
+  const markPaid = async (id: string) => {
+    setError(null)
+    const { error: pErr } = await supabase.rpc('mark_expense_paid', { p_firm_id: firmId, p_expense_id: id })
+    if (pErr) setError(pErr.message)
+    else {
+      await queryClient.invalidateQueries({ queryKey: ['expenses', firmId] })
+      await queryClient.invalidateQueries({ queryKey: ['cashbook', firmId] })
+    }
+  }
+
+  const stats = useMemo(() => {
+    const rows = expensesQuery.data ?? []
+    const currency = rows[0]?.currency ?? 'PHP'
+    const pending = rows.filter((r) => r.status === 'submitted').length
+    const approvedUnbilled = rows
+      .filter((r) => r.billable && r.status === 'approved' && !r.invoice_line_id)
+      .reduce((s, r) => s + Number(r.amount), 0)
+    const paid = rows.filter((r) => r.paid_on).reduce((s, r) => s + Number(r.amount), 0)
+    return { currency, pending, approvedUnbilled, paid, count: rows.length }
+  }, [expensesQuery.data])
+
+  const filteredRows = useMemo(() => {
+    const rows = expensesQuery.data ?? []
+    switch (filter) {
+      case 'pending':
+        return rows.filter((r) => r.status === 'submitted' || r.status === 'draft')
+      case 'ready':
+        return rows.filter((r) => r.billable && r.status === 'approved' && !r.invoice_line_id)
+      case 'paid':
+        return rows.filter((r) => Boolean(r.paid_on))
+      default:
+        return rows
+    }
+  }, [expensesQuery.data, filter])
+
+  const rows = expensesQuery.data ?? []
+
+  if (!hasPermission('expense.read')) {
+    return <Alert variant="warning">You do not have permission to view expenses.</Alert>
+  }
+
+  return (
+    <div className="workspace-full">
+      {error ? <Alert variant="error">{error}</Alert> : null}
+      {expensesQuery.error ? (
+        <Alert variant="error">
+          {(expensesQuery.error as Error).message.includes('schema')
+            ? 'Apply migration 20251201000001_phase6_expenses_cashbook.sql.'
+            : (expensesQuery.error as Error).message}
+        </Alert>
+      ) : null}
+
+      <div className="workflow-pipeline flex w-full items-center rounded-[var(--radius-panel)] border border-dashed border-border/90 bg-surface/60 px-4 py-3">
+        <span className="workflow-pipeline__step">Draft</span>
+        <ArrowRight className="h-3 w-3 shrink-0 text-muted-gold" aria-hidden />
+        <span className="workflow-pipeline__step">Submit</span>
+        <ArrowRight className="h-3 w-3 shrink-0 text-muted-gold" aria-hidden />
+        <span className="workflow-pipeline__step">Approve</span>
+        <ArrowRight className="h-3 w-3 shrink-0 text-muted-gold" aria-hidden />
+        <span className="workflow-pipeline__step">Pay &amp; invoice</span>
+        <span className="ml-auto hidden text-muted sm:inline">Approved billable items join draft invoices with time</span>
+      </div>
+
+      <div className="metric-ribbon">
+        <MetricCell label="In review" value={String(stats.pending)} />
+        <MetricCell label="Ready to invoice" value={formatMoney(stats.approvedUnbilled, stats.currency)} highlight />
+        <MetricCell label="Disbursed (listed)" value={formatMoney(stats.paid, stats.currency)} />
+        <MetricCell label="Total entries" value={String(stats.count)} sub="Visible to your access" />
+      </div>
+
+      <div className={cn('grid gap-6', hasPermission('expense.create') ? 'xl:grid-cols-[minmax(280px,340px)_1fr]' : 'grid-cols-1')}>
+        {hasPermission('expense.create') ? (
+          <aside className="composer-aside order-2 xl:order-1">
+            <div className="mb-4 flex items-start gap-3">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-muted-gold/20 text-muted-gold">
+                <Receipt className="h-5 w-5" />
+              </span>
+              <div>
+                <h2 className="font-display text-lg font-semibold text-midnight-navy">New expense</h2>
+                <p className="text-xs text-muted">Save as draft — submit when ready for approval.</p>
+              </div>
+            </div>
+
+            <FormSection title="Matter &amp; narrative">
+              {!matterId ? (
+                <Field label="Matter">
+                  <Select value={form.matter_id} onChange={(e) => setForm((s) => ({ ...s, matter_id: e.target.value }))}>
+                    <option value="">Select matter…</option>
+                    {(mattersQuery.data ?? []).map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.reference_number} — {m.title}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+              ) : null}
+              <Field label="Description">
+                <Input
+                  placeholder="e.g. Court filing fee"
+                  value={form.description}
+                  onChange={(e) => setForm((s) => ({ ...s, description: e.target.value }))}
+                />
+              </Field>
+              <Field label="Vendor (optional)">
+                <Input value={form.vendor} onChange={(e) => setForm((s) => ({ ...s, vendor: e.target.value }))} />
+              </Field>
+            </FormSection>
+
+            <FormSection title="Amounts" className="mt-4">
+              <div className="grid grid-cols-2 gap-3">
+                <Field label="Amount">
+                  <Input
+                    type="number"
+                    min="0.01"
+                    step="0.01"
+                    className="font-semibold tabular-nums"
+                    value={form.amount}
+                    onChange={(e) => setForm((s) => ({ ...s, amount: e.target.value }))}
+                  />
+                </Field>
+                <Field label="Date">
+                  <Input type="date" value={form.expense_date} onChange={(e) => setForm((s) => ({ ...s, expense_date: e.target.value }))} />
+                </Field>
+              </div>
+              <Field label="Category">
+                <Select value={form.category_id} onChange={(e) => setForm((s) => ({ ...s, category_id: e.target.value }))}>
+                  <option value="">Uncategorized</option>
+                  {(categoriesQuery.data ?? []).map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+            </FormSection>
+
+            <div className="mt-4 flex items-center justify-between gap-3 rounded-lg border border-border/70 bg-surface/80 px-3 py-2.5">
+              <label className="flex cursor-pointer items-center gap-2 text-sm text-midnight-navy">
+                <input
+                  type="checkbox"
+                  className="size-4 accent-midnight-navy"
+                  checked={form.billable}
+                  onChange={(e) => setForm((s) => ({ ...s, billable: e.target.checked }))}
+                />
+                Billable to client
+              </label>
+              <Button type="button" size="sm" loading={busy} onClick={() => void createExpense()}>
+                <Plus className="h-4 w-4" /> Save draft
+              </Button>
+            </div>
+          </aside>
+        ) : null}
+
+        <section className="ledger-frame order-1 min-h-[320px] xl:order-2">
+          <div className="ledger-frame__bar">
+            <div className="flex items-center gap-2">
+              <Receipt className="h-4 w-4 text-muted-gold" aria-hidden />
+              <span className="font-display text-base font-semibold tracking-tight">Expense register</span>
+            </div>
+            <span className="text-xs text-white/70">{filteredRows.length} shown</span>
+          </div>
+          <div className="ledger-toolbar">
+            <SegmentedControl options={FILTER_OPTIONS} value={filter} onChange={setFilter} />
+            <span className="text-xs text-muted">Receipt attachments — coming later</span>
+          </div>
+
+          {expensesQuery.isLoading ? (
+            <p className="p-8 text-sm text-muted">Loading…</p>
+          ) : !filteredRows.length ? (
+            <div className="border-t border-dashed border-border/60 bg-warm-ivory/30 p-10">
+              <EmptyState
+                icon={Receipt}
+                title={rows.length ? 'No expenses in this view' : 'No expenses yet'}
+                description={
+                  rows.length
+                    ? 'Try another filter or record a new expense.'
+                    : 'Record filing fees, travel and other matter costs.'
+                }
+              />
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Date</th>
+                    {!matterId ? <th>Matter</th> : null}
+                    <th>Description</th>
+                    <th>Status</th>
+                    <th className="text-right">Amount</th>
+                    <th className="text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredRows.map((r) => (
+                    <tr key={r.id} className={r.status === 'submitted' ? 'bg-muted-gold/[0.04]' : undefined}>
+                      <td className="whitespace-nowrap font-medium tabular-nums text-midnight-navy">{r.expense_date}</td>
+                      {!matterId ? (
+                        <td>
+                          <span className="font-medium text-slate-teal">{r.matters?.reference_number ?? '—'}</span>
+                        </td>
+                      ) : null}
+                      <td>
+                        <span className="text-midnight-navy">{r.description}</span>
+                        {r.vendor ? <span className="block text-xs text-muted">{r.vendor}</span> : null}
+                        {!r.billable ? <span className="mt-0.5 block text-[10px] uppercase tracking-wide text-muted">Internal</span> : null}
+                      </td>
+                      <td>
+                        <div className="flex flex-col items-start gap-1">
+                          <Badge className={statusClass(r.status)}>{STATUS_LABEL[r.status]}</Badge>
+                          {r.invoice_line_id ? (
+                            <Badge className="border-slate-teal/30 bg-slate-teal/10 text-slate-teal">Invoiced</Badge>
+                          ) : null}
+                          {r.paid_on ? <span className="text-xs text-muted">Paid {r.paid_on}</span> : null}
+                        </div>
+                      </td>
+                      <td className="text-right text-base font-semibold tabular-nums">{formatMoney(Number(r.amount), r.currency)}</td>
+                      <td className="text-right">
+                        <div className="flex flex-wrap justify-end gap-1">
+                          {r.status === 'draft' && hasPermission('expense.submit') ? (
+                            <Button type="button" size="sm" variant="secondary" onClick={() => void submit(r.id)}>
+                              Submit
+                            </Button>
+                          ) : null}
+                          {r.status === 'submitted' && hasPermission('expense.approve') ? (
+                            <>
+                              <Button type="button" size="sm" onClick={() => void review(r.id, true)}>
+                                Approve
+                              </Button>
+                              <Button type="button" size="sm" variant="ghost" onClick={() => void review(r.id, false)}>
+                                Reject
+                              </Button>
+                            </>
+                          ) : null}
+                          {r.status === 'approved' && !r.paid_on && hasPermission('expense.pay') ? (
+                            <Button type="button" size="sm" variant="secondary" onClick={() => void markPaid(r.id)}>
+                              Mark paid
+                            </Button>
+                          ) : null}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      </div>
+    </div>
+  )
+}
+
+function MetricCell({
+  label,
+  value,
+  sub,
+  highlight,
+}: {
+  label: string
+  value: string
+  sub?: string
+  highlight?: boolean
+}) {
+  return (
+    <div className={cn('metric-ribbon__cell', highlight && 'metric-ribbon__cell--highlight')}>
+      <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">{label}</p>
+      <p className="mt-1 text-2xl font-semibold tracking-tight text-midnight-navy tabular-nums">{value}</p>
+      {sub ? <p className="mt-0.5 text-[10px] text-muted">{sub}</p> : null}
+    </div>
+  )
+}
+
+function FormSection({ title, children, className }: { title: string; children: ReactNode; className?: string }) {
+  return (
+    <div className={cn('space-y-3', className)}>
+      <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-teal">{title}</p>
+      {children}
+    </div>
+  )
+}
+
+function statusClass(status: ExpenseStatus) {
+  switch (status) {
+    case 'approved':
+      return 'border-success/40 bg-success/10 text-success'
+    case 'submitted':
+      return 'border-warning/40 bg-warning/10 text-warning'
+    case 'rejected':
+      return 'bg-warm-ivory text-muted'
+    default:
+      return ''
+  }
+}
+
+function Field({ label, children, className }: { label: string; children: ReactNode; className?: string }) {
+  return (
+    <div className={cn('min-w-0', className)}>
+      <Label className="mb-1.5 block text-xs font-medium text-midnight-navy/80">{label}</Label>
+      {children}
+    </div>
+  )
+}

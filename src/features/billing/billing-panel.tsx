@@ -1,0 +1,405 @@
+import { type ReactNode, useMemo, useState } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { BadgeDollarSign, FileText, Plus, Wallet } from 'lucide-react'
+import { Alert } from '@/components/ui/alert'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Select } from '@/components/ui/select'
+import { EmptyState } from '@/components/layout/empty-state'
+import { useFirm } from '@/features/firms/firm-provider'
+import { firmCurrency, formatMoney } from '@/lib/money'
+import { supabase } from '@/lib/supabase'
+import { cn } from '@/lib/utils'
+
+type InvoiceRow = {
+  id: string
+  matter_id: string
+  status: string
+  invoice_number: string | null
+  currency: string
+  total: number
+  amount_paid: number
+  matters?: { reference_number: string; title: string } | null
+}
+
+const STATUS_LABEL: Record<string, string> = {
+  draft: 'Draft',
+  issued: 'Issued',
+  partially_paid: 'Partially paid',
+  paid: 'Paid',
+  void: 'Void',
+}
+
+export function BillingPanel({ firmId }: { firmId: string }) {
+  const queryClient = useQueryClient()
+  const { firm, hasPermission } = useFirm()
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [draftMatterId, setDraftMatterId] = useState('')
+  const [paymentInvoiceId, setPaymentInvoiceId] = useState('')
+  const [paymentAmount, setPaymentAmount] = useState('')
+
+  const mattersQuery = useQuery({
+    queryKey: ['billing-matter-options', firmId],
+    enabled: hasPermission('billing.create'),
+    queryFn: async () => {
+      const { data } = await supabase.from('matters').select('id, reference_number, title').eq('firm_id', firmId).limit(100)
+      return data ?? []
+    },
+  })
+
+  const unbilledQuery = useQuery({
+    queryKey: ['unbilled-time', firmId, draftMatterId],
+    enabled: Boolean(draftMatterId) && hasPermission('billing.create'),
+    queryFn: async () => {
+      const { data, error: qErr } = await supabase
+        .from('time_entries')
+        .select('id, amount, duration_minutes, description')
+        .eq('firm_id', firmId)
+        .eq('matter_id', draftMatterId)
+        .eq('billable', true)
+        .is('invoice_line_id', null)
+      if (qErr) throw qErr
+      return data ?? []
+    },
+  })
+
+  const unbilledExpensesQuery = useQuery({
+    queryKey: ['unbilled-expenses', firmId, draftMatterId],
+    enabled: Boolean(draftMatterId) && hasPermission('billing.create'),
+    queryFn: async () => {
+      const { data, error: qErr } = await supabase
+        .from('expenses')
+        .select('id, amount, description')
+        .eq('firm_id', firmId)
+        .eq('matter_id', draftMatterId)
+        .eq('billable', true)
+        .eq('status', 'approved')
+        .is('invoice_line_id', null)
+      if (qErr) throw qErr
+      return data ?? []
+    },
+  })
+
+  const unbilledSum =
+    (unbilledQuery.data ?? []).reduce((s, t) => s + Number(t.amount), 0) +
+    (unbilledExpensesQuery.data ?? []).reduce((s, e) => s + Number(e.amount), 0)
+  const unbilledCurrency = firmCurrency(firm?.default_currency)
+
+  const invoicesQuery = useQuery({
+    queryKey: ['invoices', firmId],
+    enabled: hasPermission('billing.read'),
+    queryFn: async () => {
+      const { data, error: qErr } = await supabase
+        .from('invoices')
+        .select('id, matter_id, status, invoice_number, currency, total, amount_paid')
+        .eq('firm_id', firmId)
+        .order('created_at', { ascending: false })
+      if (qErr) throw qErr
+      const raw = data ?? []
+      const ids = [...new Set(raw.map((i) => i.matter_id))]
+      const map = new Map<string, { reference_number: string; title: string }>()
+      if (ids.length) {
+        const { data: matters } = await supabase.from('matters').select('id, reference_number, title').in('id', ids)
+        for (const m of matters ?? []) map.set(m.id, m)
+      }
+      return raw.map((i) => ({ ...i, matters: map.get(i.matter_id) ?? null })) as InvoiceRow[]
+    },
+  })
+
+  const createDraft = async () => {
+    if (!draftMatterId) {
+      setError('Select a matter for the draft invoice.')
+      return
+    }
+    const hasTime = (unbilledQuery.data ?? []).length > 0
+    const hasExpenses = (unbilledExpensesQuery.data ?? []).length > 0
+    if (!hasTime && !hasExpenses) {
+      setError('No unbilled billable time or approved expenses for this matter.')
+      return
+    }
+    setBusy(true)
+    setError(null)
+    const { error: cErr } = await supabase.rpc('create_draft_invoice_from_unbilled', {
+      p_firm_id: firmId,
+      p_matter_id: draftMatterId,
+    })
+    setBusy(false)
+    if (cErr) setError(cErr.message)
+    else {
+      await queryClient.invalidateQueries({ queryKey: ['invoices', firmId] })
+      await queryClient.invalidateQueries({ queryKey: ['time-entries', firmId] })
+      await queryClient.invalidateQueries({ queryKey: ['expenses', firmId] })
+      await queryClient.invalidateQueries({ queryKey: ['unbilled-time', firmId] })
+      await queryClient.invalidateQueries({ queryKey: ['unbilled-expenses', firmId] })
+    }
+  }
+
+  const issue = async (invoiceId: string) => {
+    setError(null)
+    const { error: iErr } = await supabase.rpc('issue_invoice', { p_firm_id: firmId, p_invoice_id: invoiceId })
+    if (iErr) setError(iErr.message)
+    else await queryClient.invalidateQueries({ queryKey: ['invoices', firmId] })
+  }
+
+  const recordPayment = async () => {
+    const amount = Number(paymentAmount)
+    if (!paymentInvoiceId || !Number.isFinite(amount) || amount <= 0) {
+      setError('Select an invoice and enter a valid payment amount.')
+      return
+    }
+    setBusy(true)
+    setError(null)
+    const { error: pErr } = await supabase.rpc('record_invoice_payment', {
+      p_firm_id: firmId,
+      p_invoice_id: paymentInvoiceId,
+      p_amount: amount,
+    })
+    setBusy(false)
+    if (pErr) setError(pErr.message)
+    else {
+      setPaymentAmount('')
+      await queryClient.invalidateQueries({ queryKey: ['invoices', firmId] })
+    }
+  }
+
+  const stats = useMemo(() => {
+    const invoices = invoicesQuery.data ?? []
+    const currency = invoices[0]?.currency ?? 'PHP'
+    const outstanding = invoices
+      .filter((i) => i.status === 'issued' || i.status === 'partially_paid')
+      .reduce((s, i) => s + Number(i.total) - Number(i.amount_paid), 0)
+    const collected = invoices.reduce((s, i) => s + Number(i.amount_paid), 0)
+    const drafts = invoices.filter((i) => i.status === 'draft').length
+    const issued = invoices.filter((i) => i.status !== 'draft' && i.status !== 'void').length
+    return { currency, outstanding, collected, drafts, issued }
+  }, [invoicesQuery.data])
+
+  const invoices = invoicesQuery.data ?? []
+  const payable = invoices.filter((i) => i.status === 'issued' || i.status === 'partially_paid')
+  const selectedPayment = payable.find((i) => i.id === paymentInvoiceId)
+
+  if (!hasPermission('billing.read')) {
+    return <Alert variant="warning">You do not have permission to view billing.</Alert>
+  }
+
+  return (
+    <div className="workspace-full">
+      {error ? <Alert variant="error">{error}</Alert> : null}
+
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <StatCard label="Outstanding" value={formatMoney(stats.outstanding, stats.currency)} accent="gold" />
+        <StatCard label="Collected" value={formatMoney(stats.collected, stats.currency)} accent="teal" />
+        <StatCard label="Draft invoices" value={String(stats.drafts)} />
+        <StatCard label="Issued (active)" value={String(stats.issued)} />
+      </div>
+
+      {(hasPermission('billing.create') || hasPermission('billing.record_payment')) && (
+        <Card className="overflow-hidden">
+          <CardHeader className="border-b border-border/60 bg-warm-ivory/30 py-4">
+            <CardTitle className="text-base">Billing actions</CardTitle>
+          </CardHeader>
+          <CardContent className="grid gap-6 p-4 lg:grid-cols-2 lg:gap-8 lg:p-6">
+            {hasPermission('billing.create') ? (
+              <div className="space-y-3">
+                <p className="flex items-center gap-2 text-sm font-medium text-midnight-navy">
+                  <Plus className="h-4 w-4 text-slate-teal" />
+                  Draft invoice from unbilled work
+                </p>
+                <div className="grid gap-3 sm:grid-cols-[1fr_auto] lg:grid-cols-1 xl:grid-cols-[1fr_auto]">
+                  <Field label="Matter">
+                    <Select value={draftMatterId} onChange={(e) => setDraftMatterId(e.target.value)}>
+                      <option value="">Select matter…</option>
+                      {(mattersQuery.data ?? []).map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {m.reference_number} — {m.title}
+                        </option>
+                      ))}
+                    </Select>
+                  </Field>
+                  <div className="flex flex-col justify-end">
+                    <Button type="button" className="w-full xl:w-auto" loading={busy} onClick={() => void createDraft()}>
+                      Create draft
+                    </Button>
+                  </div>
+                </div>
+                {draftMatterId ? (
+                  <p className="text-xs text-muted">
+                    {unbilledQuery.data?.length ?? 0} time · {unbilledExpensesQuery.data?.length ?? 0} expenses ·{' '}
+                    {formatMoney(unbilledSum, unbilledCurrency)} ready to invoice
+                  </p>
+                ) : (
+                  <p className="text-xs text-muted">Select a matter to load unbilled time and approved expenses.</p>
+                )}
+              </div>
+            ) : null}
+
+            {hasPermission('billing.record_payment') ? (
+              <div className="space-y-3 lg:border-l lg:border-border/60 lg:pl-8">
+                <p className="flex items-center gap-2 text-sm font-medium text-midnight-navy">
+                  <Wallet className="h-4 w-4 text-muted-gold" />
+                  Record payment
+                </p>
+                <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-[1fr_8rem_auto]">
+                  <Field label="Invoice">
+                    <Select value={paymentInvoiceId} onChange={(e) => setPaymentInvoiceId(e.target.value)}>
+                      <option value="">Select issued invoice…</option>
+                      {payable.map((i) => (
+                        <option key={i.id} value={i.id}>
+                          {i.invoice_number} — {formatMoney(Number(i.total) - Number(i.amount_paid), i.currency)} due
+                        </option>
+                      ))}
+                    </Select>
+                  </Field>
+                  <Field label="Amount">
+                    <Input
+                      type="number"
+                      min="0.01"
+                      step="0.01"
+                      placeholder={selectedPayment ? (Number(selectedPayment.total) - Number(selectedPayment.amount_paid)).toFixed(2) : '0.00'}
+                      value={paymentAmount}
+                      onChange={(e) => setPaymentAmount(e.target.value)}
+                    />
+                  </Field>
+                  <div className="flex items-end">
+                    <Button type="button" className="w-full" loading={busy} onClick={() => void recordPayment()}>
+                      Apply payment
+                    </Button>
+                  </div>
+                </div>
+              </div>
+            ) : null}
+          </CardContent>
+        </Card>
+      )}
+
+      <Card className="overflow-hidden">
+        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 border-b border-border/60 py-4">
+          <CardTitle className="flex items-center gap-2 text-base">
+            <BadgeDollarSign className="h-5 w-5 text-muted-gold" />
+            Invoices
+          </CardTitle>
+          <span className="text-xs text-muted">{invoices.length} total</span>
+        </CardHeader>
+        <CardContent className="p-0">
+          {invoicesQuery.isLoading ? (
+            <p className="p-6 text-sm text-muted">Loading…</p>
+          ) : !invoices.length ? (
+            <div className="p-6">
+              <EmptyState
+                icon={FileText}
+                title="No invoices"
+                description="Create a draft from unbilled time on a matter, then issue it to clients."
+              />
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Invoice</th>
+                    <th>Matter</th>
+                    <th>Status</th>
+                    <th className="text-right">Total</th>
+                    <th className="text-right">Paid</th>
+                    <th className="text-right">Outstanding</th>
+                    <th className="text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {invoices.map((inv) => {
+                    const outstanding = Number(inv.total) - Number(inv.amount_paid)
+                    return (
+                      <tr key={inv.id}>
+                        <td className="font-medium text-midnight-navy">{inv.invoice_number ?? '—'}</td>
+                        <td>
+                          <span className="font-medium text-slate-teal">{inv.matters?.reference_number ?? '—'}</span>
+                          {inv.matters?.title ? (
+                            <span className="mt-0.5 block max-w-xs truncate text-xs text-muted">{inv.matters.title}</span>
+                          ) : null}
+                        </td>
+                        <td>
+                          <Badge className={statusBadgeClass(inv.status)}>{STATUS_LABEL[inv.status] ?? inv.status}</Badge>
+                        </td>
+                        <td className="text-right font-semibold tabular-nums">{formatMoney(Number(inv.total), inv.currency)}</td>
+                        <td className="text-right tabular-nums text-muted">{formatMoney(Number(inv.amount_paid), inv.currency)}</td>
+                        <td className="text-right tabular-nums">
+                          {outstanding > 0 && inv.status !== 'draft' ? (
+                            <span className="font-medium text-warning">{formatMoney(outstanding, inv.currency)}</span>
+                          ) : (
+                            <span className="text-muted">—</span>
+                          )}
+                        </td>
+                        <td className="text-right">
+                          {inv.status === 'draft' && hasPermission('billing.issue') ? (
+                            <Button type="button" size="sm" variant="secondary" onClick={() => void issue(inv.id)}>
+                              Issue
+                            </Button>
+                          ) : (
+                            <span className="text-xs text-muted">—</span>
+                          )}
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      <p className="text-xs text-muted">PDF, email delivery and expenses on invoices ship in Phase 6+ — amounts are locked at issue.</p>
+    </div>
+  )
+}
+
+function statusBadgeClass(status: string) {
+  switch (status) {
+    case 'paid':
+      return 'border-success/40 bg-success/10 text-success'
+    case 'partially_paid':
+      return 'border-warning/40 bg-warning/10 text-warning'
+    case 'issued':
+      return 'border-slate-teal/30 bg-slate-teal/10 text-slate-teal'
+    case 'void':
+      return 'bg-warm-ivory text-muted'
+    default:
+      return ''
+  }
+}
+
+function StatCard({
+  label,
+  value,
+  accent,
+}: {
+  label: string
+  value: string
+  accent?: 'teal' | 'gold'
+}) {
+  return (
+    <div
+      className={cn(
+        'rounded-[var(--radius-panel)] border border-border/80 bg-surface px-5 py-4 shadow-(--shadow-card)',
+        accent === 'teal' && 'border-l-4 border-l-slate-teal',
+        accent === 'gold' && 'border-l-4 border-l-muted-gold',
+      )}
+    >
+      <p className="text-xs font-medium uppercase tracking-wide text-muted">{label}</p>
+      <p className="mt-1 text-2xl font-semibold tracking-tight text-midnight-navy tabular-nums">{value}</p>
+    </div>
+  )
+}
+
+function Field({ label, children, className }: { label: string; children: ReactNode; className?: string }) {
+  return (
+    <div className={cn('min-w-0', className)}>
+      <Label className="mb-1.5 text-xs uppercase tracking-wide text-muted">{label}</Label>
+      {children}
+    </div>
+  )
+}

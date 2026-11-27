@@ -1,0 +1,14 @@
+import { z } from 'zod'
+
+export const contactFormSchema = z.object({
+  kind: z.enum(['person', 'organization']),
+  display_name: z.string().min(1, 'Name is required'),
+  email: z.string().email().optional().or(z.literal('')),
+  phone: z.string().optional(),
+  organization_name: z.string().optional(),
+  job_title: z.string().optional(),
+  is_client: z.boolean(),
+  notes: z.string().optional(),
+})
+
+export type ContactFormValues = z.infer<typeof contactFormSchema>

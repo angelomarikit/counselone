@@ -1,0 +1,113 @@
+import { createBrowserRouter, Navigate } from 'react-router-dom'
+import { AppShell } from '@/components/layout/app-shell'
+import { FirmProvider } from '@/features/firms/firm-provider'
+import { PlatformRoute } from '@/features/auth/platform-route'
+import { ProtectedRoute } from '@/features/auth/protected-route'
+import { InviteAcceptEntry } from '@/pages/auth/invite-accept-entry'
+import { LoginPage } from '@/pages/auth/login-page'
+import { AppHomeRedirect } from '@/pages/app/app-home-redirect'
+import { AuditPage } from '@/pages/firm/audit-page'
+import { FirmSettingsPage } from '@/pages/firm/settings-page'
+import { SubscriptionPage } from '@/pages/firm/subscription-page'
+import { OverviewPage } from '@/pages/firm/overview-page'
+import { ProfileSettingsPage } from '@/pages/firm/profile-settings-page'
+import { TeamPage } from '@/pages/firm/team-page'
+import { PlatformShell } from '@/components/layout/platform-shell'
+import { PlatformDashboardPage } from '@/pages/platform/platform-dashboard-page'
+import { PlatformFirmDetailPage } from '@/pages/platform/platform-firm-detail-page'
+import { PlatformFirmsPage } from '@/pages/platform/platform-firms-page'
+import { PlatformProvisionPage } from '@/pages/platform/platform-provision-page'
+import { MatterWorkspaceLayout } from '@/features/matters/matter-workspace-layout'
+import { MattersPage } from '@/pages/firm/matters/matters-page'
+import { ContactsPage } from '@/pages/firm/contacts/contacts-page'
+import { IntakePage } from '@/pages/firm/intake/intake-page'
+import { DocumentsPage } from '@/pages/firm/documents/documents-page'
+import { TasksPage } from '@/pages/firm/tasks/tasks-page'
+import { CalendarPage } from '@/pages/firm/calendar/calendar-page'
+import { TimePage } from '@/pages/firm/time/time-page'
+import { BillingPage } from '@/pages/firm/billing/billing-page'
+import { ExpensesPage } from '@/pages/firm/expenses/expenses-page'
+import { CashbookPage } from '@/pages/firm/cashbook/cashbook-page'
+import { ReportsPage } from '@/pages/firm/reports/reports-page'
+import { FundsPage } from '@/pages/firm/funds/funds-page'
+import { RetainersPage } from '@/pages/firm/retainers/retainers-page'
+import { PracticeGroupsPage } from '@/pages/firm/practice-groups/practice-groups-page'
+import { GovernancePage } from '@/pages/firm/governance/governance-page'
+
+function FirmLayout() {
+  return (
+    <FirmProvider>
+      <AppShell />
+    </FirmProvider>
+  )
+}
+
+export const router = createBrowserRouter([
+  { path: '/', element: <Navigate to="/app" replace /> },
+  { path: '/login', element: <LoginPage /> },
+  // Pilot: forgot-password unlinked; route omitted until self-service recovery is enabled
+  { path: '/invite/accept', element: <InviteAcceptEntry /> },
+  {
+    path: '/app',
+    element: <ProtectedRoute />,
+    children: [
+      { index: true, element: <AppHomeRedirect /> },
+      {
+        path: ':firmId',
+        element: <FirmLayout />,
+        children: [
+          { index: true, element: <Navigate to="overview" replace /> },
+          { path: 'overview', element: <OverviewPage /> },
+          { path: 'team', element: <TeamPage /> },
+          { path: 'subscription', element: <SubscriptionPage /> },
+          { path: 'settings', element: <FirmSettingsPage /> },
+          { path: 'settings/profile', element: <ProfileSettingsPage /> },
+          { path: 'audit', element: <AuditPage /> },
+          {
+            path: 'matters',
+            children: [
+              { index: true, element: <MattersPage /> },
+              { path: ':matterId', element: <Navigate to="overview" replace /> },
+              { path: ':matterId/:tab', element: <MatterWorkspaceLayout /> },
+            ],
+          },
+          { path: 'contacts', element: <ContactsPage /> },
+          { path: 'intake', element: <IntakePage /> },
+          { path: 'documents', element: <DocumentsPage /> },
+          { path: 'calendar', element: <CalendarPage /> },
+          { path: 'tasks', element: <TasksPage /> },
+          { path: 'time', element: <TimePage /> },
+          { path: 'billing', element: <BillingPage /> },
+          { path: 'expenses', element: <ExpensesPage /> },
+          { path: 'cashbook', element: <CashbookPage /> },
+          { path: 'funds', element: <FundsPage /> },
+          { path: 'retainers', element: <RetainersPage /> },
+          { path: 'reports', element: <ReportsPage /> },
+          { path: 'practice-groups', element: <PracticeGroupsPage /> },
+          { path: 'governance', element: <GovernancePage /> },
+        ],
+      },
+    ],
+  },
+  {
+    path: '/platform',
+    element: <ProtectedRoute />,
+    children: [
+      {
+        element: <PlatformRoute />,
+        children: [
+          {
+            element: <PlatformShell />,
+            children: [
+              { index: true, element: <PlatformDashboardPage /> },
+              { path: 'firms', element: <PlatformFirmsPage /> },
+              { path: 'firms/:firmId', element: <PlatformFirmDetailPage /> },
+              { path: 'provision', element: <PlatformProvisionPage /> },
+            ],
+          },
+        ],
+      },
+    ],
+  },
+  { path: '*', element: <Navigate to="/app" replace /> },
+])

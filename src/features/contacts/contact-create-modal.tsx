@@ -1,0 +1,247 @@
+import { Building2, Mail, Phone, User, X } from 'lucide-react'
+import { type UseFormReturn } from 'react-hook-form'
+import { Alert } from '@/components/ui/alert'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import type { ContactFormValues } from '@/lib/validations/contact'
+import { cn } from '@/lib/utils'
+
+export function ContactCreateModal({
+  open,
+  error,
+  form,
+  onSubmit,
+  onClose,
+}: {
+  open: boolean
+  error: string | null
+  form: UseFormReturn<ContactFormValues>
+  onSubmit: () => void
+  onClose: () => void
+}) {
+  if (!open) return null
+
+  const kind = form.watch('kind')
+  const isClient = form.watch('is_client')
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-midnight-navy/50 p-4 backdrop-blur-[2px]"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="new-contact-title"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose()
+      }}
+    >
+      <div className="contact-modal w-full max-w-2xl overflow-hidden rounded-2xl border border-border/80 bg-surface shadow-(--shadow-elevated)">
+        <div className="flex items-start justify-between gap-4 border-b border-border/70 bg-warm-ivory/50 px-6 py-5">
+          <div className="flex gap-3">
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-slate-teal/10 text-slate-teal">
+              <User className="h-5 w-5" aria-hidden />
+            </span>
+            <div>
+              <h2 id="new-contact-title" className="text-xl font-semibold tracking-tight text-midnight-navy">
+                New contact
+              </h2>
+              <p className="mt-0.5 text-sm text-muted">
+                Add a person or organization to your firm directory for matters and intake.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            className="rounded-lg p-2 text-muted transition-colors hover:bg-surface hover:text-midnight-navy"
+            onClick={onClose}
+            aria-label="Close"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+
+        <form
+          className="max-h-[min(70vh,640px)] overflow-y-auto px-6 py-5"
+          onSubmit={(e) => {
+            e.preventDefault()
+            onSubmit()
+          }}
+        >
+          {error ? <Alert variant="error" className="mb-4">{error}</Alert> : null}
+
+          <ModalSection title="Contact type">
+            <div className="grid gap-3 sm:grid-cols-2">
+              {(
+                [
+                  {
+                    value: 'person' as const,
+                    label: 'Person',
+                    desc: 'Individual client, witness, or counsel',
+                    icon: User,
+                  },
+                  {
+                    value: 'organization' as const,
+                    label: 'Organization',
+                    desc: 'Company, agency, or institution',
+                    icon: Building2,
+                  },
+                ] as const
+              ).map((opt) => {
+                const Icon = opt.icon
+                const selected = kind === opt.value
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => form.setValue('kind', opt.value, { shouldValidate: true })}
+                    className={cn(
+                      'flex gap-3 rounded-xl border p-4 text-left transition-colors',
+                      selected
+                        ? 'border-slate-teal bg-slate-teal/5 ring-1 ring-slate-teal/25'
+                        : 'border-border hover:border-slate-teal/35',
+                    )}
+                  >
+                    <Icon className={cn('mt-0.5 h-5 w-5 shrink-0', selected ? 'text-slate-teal' : 'text-muted')} />
+                    <div>
+                      <p className="font-semibold text-midnight-navy">{opt.label}</p>
+                      <p className="mt-0.5 text-xs text-muted">{opt.desc}</p>
+                    </div>
+                  </button>
+                )
+              })}
+            </div>
+          </ModalSection>
+
+          <ModalSection title="Identity">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className={cn(kind === 'organization' && 'sm:col-span-2')}>
+                <Label htmlFor="display_name">
+                  {kind === 'organization' ? 'Organization name' : 'Full name'}
+                </Label>
+                <Input
+                  id="display_name"
+                  className="h-11"
+                  placeholder={kind === 'organization' ? 'Acme Corporation' : 'Juan Dela Cruz'}
+                  {...form.register('display_name')}
+                />
+                {form.formState.errors.display_name ? (
+                  <p className="mt-1 text-xs text-deep-burgundy">{form.formState.errors.display_name.message}</p>
+                ) : null}
+              </div>
+              {kind === 'person' ? (
+                <>
+                  <div>
+                    <Label htmlFor="organization_name">Company / employer</Label>
+                    <Input
+                      id="organization_name"
+                      className="h-11"
+                      placeholder="Optional"
+                      {...form.register('organization_name')}
+                    />
+                  </div>
+                  <div>
+                    <Label htmlFor="job_title">Job title</Label>
+                    <Input
+                      id="job_title"
+                      className="h-11"
+                      placeholder="e.g. General Counsel"
+                      {...form.register('job_title')}
+                    />
+                  </div>
+                </>
+              ) : null}
+            </div>
+          </ModalSection>
+
+          <ModalSection title="Contact details">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <Label htmlFor="email" className="flex items-center gap-1.5">
+                  <Mail className="h-3.5 w-3.5 text-muted" aria-hidden />
+                  Email
+                </Label>
+                <Input
+                  id="email"
+                  type="email"
+                  className="h-11"
+                  placeholder="name@example.com"
+                  {...form.register('email')}
+                />
+                {form.formState.errors.email ? (
+                  <p className="mt-1 text-xs text-deep-burgundy">{form.formState.errors.email.message}</p>
+                ) : null}
+              </div>
+              <div>
+                <Label htmlFor="phone" className="flex items-center gap-1.5">
+                  <Phone className="h-3.5 w-3.5 text-muted" aria-hidden />
+                  Phone
+                </Label>
+                <Input id="phone" className="h-11" placeholder="+63 9XX XXX XXXX" {...form.register('phone')} />
+              </div>
+              <div className="sm:col-span-2">
+                <Label htmlFor="notes">Internal notes</Label>
+                <textarea
+                  id="notes"
+                  className="min-h-[88px] w-full rounded-md border border-border bg-surface px-3 py-2 text-sm"
+                  placeholder="Relationship, referral source, or handling instructions (firm-only)."
+                  {...form.register('notes')}
+                />
+              </div>
+            </div>
+          </ModalSection>
+
+          <ModalSection title="Matter & intake">
+            <button
+              type="button"
+              onClick={() => form.setValue('is_client', !isClient)}
+              className={cn(
+                'flex w-full items-start gap-3 rounded-xl border p-4 text-left transition-colors',
+                isClient
+                  ? 'border-muted-gold/50 bg-muted-gold/8'
+                  : 'border-border bg-warm-ivory/40 hover:border-border/90',
+              )}
+            >
+              <span
+                className={cn(
+                  'mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded border',
+                  isClient ? 'border-muted-gold bg-muted-gold text-midnight-navy' : 'border-border bg-surface',
+                )}
+                aria-hidden
+              >
+                {isClient ? '✓' : ''}
+              </span>
+              <div>
+                <p className="font-semibold text-midnight-navy">Mark as client</p>
+                <p className="mt-0.5 text-xs text-muted">
+                  Client contacts appear in intake conversion and matter party pickers by default.
+                </p>
+              </div>
+            </button>
+          </ModalSection>
+        </form>
+
+        <div className="flex flex-col-reverse gap-2 border-t border-border/70 bg-warm-ivory/40 px-6 py-4 sm:flex-row sm:justify-end">
+          <Button type="button" variant="ghost" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button
+            type="button"
+            loading={form.formState.isSubmitting}
+            onClick={() => onSubmit()}
+          >
+            Save contact
+          </Button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function ModalSection({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section className="mb-6 last:mb-0">
+      <h3 className="mb-3 text-[11px] font-bold tracking-[0.14em] text-muted uppercase">{title}</h3>
+      {children}
+    </section>
+  )
+}
