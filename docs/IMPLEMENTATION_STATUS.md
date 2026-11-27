@@ -1,6 +1,6 @@
 # CounselOne — Implementation Status
 
-**Last updated:** 2026-11-27 (Phase 8 + Platform Ops MVP)  
+**Last updated:** 2026-11-27 (Revision 001 Phases A–C + Platform Ops MVP)  
 **Current phase:** 8 — **Overall status:** MVP in repo + in-phase UX (matter create, legal calendar); **approval blocked on migrations + UAT**  
 **Parallel track:** **Platform Ops MVP** (operator console at `/platform`) — implemented in repo; requires migration **`20251206000001_platform_subscription_profiles.sql`**
 
@@ -34,9 +34,12 @@
 
 | Deliverable | Status | Notes |
 |---|---|---|
-| Matter **case create** form (M01 alignment) | **Implemented** | `MatterCreateForm`; needs migration **`20251204000001_matter_case_fields.sql`** |
+| Matter create/edit (Revision 001 Phase A) | **Implemented** | Matter terminology, `case_title`, conditional **Case details**; migrations **`20251204000001`** + **`20251208000001`** |
+| Multi-currency (Revision 001 Phase B) | **Implemented** | Migration **`20251209000001`**; per-currency UI filters; mixed-currency invoice guard |
+| Calendar OAuth/sync (Revision 001 Phase C) | **Implemented (blocked on creds)** | Migration **`20251210000001`** + Edge Functions; live sync **unverified** |
 | **Legal Calendar** page (M03 partial) | **Implemented** | `LegalCalendarPanel`; matter tab still uses `DeadlinePanel` |
-| Calendar **Import** / **Sync** tab | **Explicit placeholder** | ICS export works; import + OAuth sync **not** claimed complete |
+| Calendar **Import** | **Planned** | ICS/CSV export works; ICS import still not built |
+| Calendar **Google/Outlook sync** | **Implemented (config required)** | Settings → Calendar integrations; outbound sync via Edge |
 
 ### Fixes applied (this re-audit)
 
@@ -60,7 +63,7 @@
 | **E01** offices / practice groups / matter assign | **MVP done** | `/practice-groups`, RPCs, `user_can_access_matter` |
 | **E02** templates / versioning | **Deferred** | Not complete |
 | **M09** governance MVP | **Partial** | System roles, matter team, restricted |
-| **M01** matter create w/ court, team, parties | **Partial** | New form; overview tab not yet full mirror of create |
+| **M01** matter create w/ court, team, parties | **Partial** | Phase A form + overview parity; practice area removed from matter UI only |
 | **M03** legal calendar UX | **Partial** | Month grid + tabs; Wk/Day are list-style; sync deferred |
 | **§15** `/team` vs `/practice-groups` | **Partial** | Documented split |
 | **§18** two-firm / restricted | **NOT VERIFIED** | Needs live UAT |

@@ -70,6 +70,41 @@ Source: `20251128000001_phase2_matters_contacts_intake.sql`
 
 All Phase 2 tables have RLS enabled. Matter SELECT/UPDATE uses `user_can_access_matter`. Firm isolation on `firm_id` for contacts, leads, and related rows. Conflict and conversion RPCs are `SECURITY DEFINER` with permission checks inside the function body.
 
+### Matter case fields (in-phase UX)
+
+Source: `20251204000001_matter_case_fields.sql` — `matter_category`, `client_role`, court/case columns.
+
+### Revision 001 Phase A
+
+Source: `20251208000001_revision_a_matter_fields.sql`
+
+- **matters.case_title** — Official court case title (litigation); **matters.title** = firm matter name; **reference_number** = internal matter number; **docket_number** = court docket
+- **matter_litigation_snapshots** — JSON archive when litigation details cleared (SELECT via `user_can_access_matter`)
+- **archive_and_clear_matter_litigation(p_matter_id, p_reason)** — SECURITY DEFINER; requires `matter.edit`
+
+`practice_area_id` on `matters` retained for history; matter UI no longer writes it.
+
+### Revision 001 Phase B
+
+Source: `20251209000001_revision_b_currency.sql`
+
+- **normalize_currency_code(p_code)** — Validates ISO 4217-style 3-letter codes; raises `invalid_currency_code`
+- **create_time_entry** / **create_expense** / **create_cashbook_entry** — Optional `p_currency`; defaults to firm or billing-rate currency when omitted
+- **create_draft_invoice_from_unbilled** — Raises `mixed_currency_not_allowed` when unbilled time and expenses for the matter use more than one currency
+
+Existing monetary tables already store `currency` (char(3)); Phase B wires RPC validation and UI filtering so totals are not mixed across currencies without conversion.
+
+### Revision 001 Phase C
+
+Source: `20251210000001_revision_c_calendar_integration.sql`
+
+- **calendar_integrations** — Per user, per firm, per provider; connection metadata, calendar list JSON, sync/share settings (no tokens in client-readable rows)
+- **calendar_integration_secrets** — OAuth tokens; RLS enabled with **no** authenticated policies (Edge Functions + service role only)
+- **calendar_event_mappings** — Maps CounselOne `calendar_events` / `tasks` to external provider event IDs (duplicate prevention)
+- RPCs: `list_my_calendar_integrations`, `update_calendar_integration_settings`, `disconnect_calendar_integration`
+
+Edge: `calendar-oauth-start`, `calendar-oauth-callback`, `calendar-sync`. CounselOne → provider push only (authoritative source); generic external titles by default.
+
 ---
 
 ## Phase 3 — Documents (M02)

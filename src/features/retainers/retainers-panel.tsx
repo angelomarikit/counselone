@@ -8,7 +8,10 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select } from '@/components/ui/select'
 import { EmptyState } from '@/components/layout/empty-state'
+import { CurrencyFilter } from '@/components/ui/currency-filter'
 import { useFirm } from '@/features/firms/firm-provider'
+import { normalizeCurrencyCode } from '@/lib/currencies'
+import { uniqueCurrencyCodes } from '@/lib/currency-aggregate'
 import { formatMoney } from '@/lib/money'
 import { supabase } from '@/lib/supabase'
 import { cn } from '@/lib/utils'
@@ -33,7 +36,9 @@ type StatusFilter = 'all' | 'active' | 'inactive'
 
 export function RetainersPanel({ firmId }: { firmId: string }) {
   const queryClient = useQueryClient()
-  const { hasPermission } = useFirm()
+  const { firm, hasPermission } = useFirm()
+  const defaultCurrency = normalizeCurrencyCode(firm?.default_currency)
+  const [currencyFilter, setCurrencyFilter] = useState(defaultCurrency)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [sidebarMode, setSidebarMode] = useState<SidebarMode>('create')
@@ -104,19 +109,28 @@ export function RetainersPanel({ firmId }: { firmId: string }) {
 
   const stats = useMemo(() => {
     const list = retainersQuery.data ?? []
-    const active = list.filter((r) => r.status === 'active').length
-    const remaining = list
+    const cur = normalizeCurrencyCode(currencyFilter)
+    const inCurrency = list.filter((r) => normalizeCurrencyCode(r.currency) === cur)
+    const active = inCurrency.filter((r) => r.status === 'active').length
+    const remaining = inCurrency
       .filter((r) => r.status === 'active')
       .reduce((s, r) => s + (Number(r.included_hours) + Number(r.rollover_hours) - Number(r.hours_used)), 0)
-    return { active, total: list.length, remaining }
-  }, [retainersQuery.data])
+    return {
+      active,
+      total: inCurrency.length,
+      remaining,
+      currencies: uniqueCurrencyCodes(list, (r) => r.currency),
+    }
+  }, [retainersQuery.data, currencyFilter])
 
   const filteredRows = useMemo(() => {
     const list = retainersQuery.data ?? []
-    if (statusFilter === 'all') return list
-    if (statusFilter === 'active') return list.filter((r) => r.status === 'active')
-    return list.filter((r) => r.status !== 'active')
-  }, [retainersQuery.data, statusFilter])
+    const cur = normalizeCurrencyCode(currencyFilter)
+    let scoped = list.filter((r) => normalizeCurrencyCode(r.currency) === cur)
+    if (statusFilter === 'all') return scoped
+    if (statusFilter === 'active') return scoped.filter((r) => r.status === 'active')
+    return scoped.filter((r) => r.status !== 'active')
+  }, [retainersQuery.data, statusFilter, currencyFilter])
 
   const selectedRetainer = useMemo(() => {
     const list = retainersQuery.data ?? []
@@ -192,6 +206,13 @@ export function RetainersPanel({ firmId }: { firmId: string }) {
   return (
     <div className="workspace-full space-y-6">
       {error ? <Alert variant="error">{error}</Alert> : null}
+
+      <CurrencyFilter
+        value={currencyFilter}
+        currencies={stats.currencies}
+        firmDefault={defaultCurrency}
+        onChange={setCurrencyFilter}
+      />
 
       <div className="grid gap-4 lg:grid-cols-[1fr_auto] lg:items-stretch">
         <div className="retainer-hero">

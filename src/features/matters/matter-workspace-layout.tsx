@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { NavLink, Navigate, useParams } from 'react-router-dom'
 import { PageHeader } from '@/components/layout/page-header'
@@ -81,7 +82,11 @@ export function MatterWorkspaceLayout() {
     <>
       <PageHeader
         title={matter.title}
-        description={`${matter.reference_number}${matter.docket_number ? ` · Docket ${matter.docket_number}` : ''}`}
+        description={
+          matter.matter_category === 'litigation' && matter.docket_number
+            ? `Matter ${matter.reference_number} · Docket ${matter.docket_number}`
+            : `Matter ${matter.reference_number}`
+        }
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <Badge className="capitalize">{matter.status.replaceAll('_', ' ')}</Badge>
@@ -121,24 +126,41 @@ function MatterTabContent({
   tab: string
   ctx: { matter: MatterRecord; refetch: () => void }
 }) {
-  switch (tab) {
-    case 'overview':
-      return <MatterOverviewTab {...ctx} />
-    case 'parties':
-      return <MatterPartiesTab {...ctx} />
-    case 'documents':
-      return <MatterDocumentsTab matter={ctx.matter} />
-    case 'tasks':
-      return <MatterTasksTab matter={ctx.matter} />
-    case 'deadlines':
-      return <MatterDeadlinesTab matter={ctx.matter} />
-    case 'financials':
-      return <MatterFinancialsTab matter={ctx.matter} />
-    case 'notes':
-      return <MatterNotesTab {...ctx} />
-    case 'activity':
-      return <MatterActivityTab {...ctx} />
-    default:
-      return <Navigate to={`/app/${ctx.matter.firm_id}/matters/${ctx.matter.id}/overview`} replace />
+  const [visited, setVisited] = useState(() => new Set<string>([tab]))
+
+  useEffect(() => {
+    setVisited((prev) => {
+      if (prev.has(tab)) return prev
+      const next = new Set(prev)
+      next.add(tab)
+      return next
+    })
+  }, [tab])
+
+  if (!TABS.some((t) => t.id === tab)) {
+    return <Navigate to={`/app/${ctx.matter.firm_id}/matters/${ctx.matter.id}/overview`} replace />
   }
+
+  const panel = (id: string, content: React.ReactNode) => {
+    if (!visited.has(id)) return null
+    const active = tab === id
+    return (
+      <div key={id} className={active ? undefined : 'hidden'} aria-hidden={!active}>
+        {content}
+      </div>
+    )
+  }
+
+  return (
+    <>
+      {panel('overview', <MatterOverviewTab {...ctx} />)}
+      {panel('parties', <MatterPartiesTab {...ctx} />)}
+      {panel('documents', <MatterDocumentsTab matter={ctx.matter} />)}
+      {panel('tasks', <MatterTasksTab matter={ctx.matter} />)}
+      {panel('deadlines', <MatterDeadlinesTab matter={ctx.matter} />)}
+      {panel('financials', <MatterFinancialsTab matter={ctx.matter} />)}
+      {panel('notes', <MatterNotesTab {...ctx} />)}
+      {panel('activity', <MatterActivityTab {...ctx} />)}
+    </>
+  )
 }

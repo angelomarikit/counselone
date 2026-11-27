@@ -26,6 +26,8 @@ export type NoteVisibility = 'internal' | 'team' | 'restricted'
 export type TaskStatus = 'todo' | 'in_progress' | 'blocked' | 'done' | 'cancelled'
 export type TaskPriority = 'low' | 'normal' | 'high' | 'urgent'
 export type CalendarEventKind = 'deadline' | 'hearing' | 'meeting' | 'reminder' | 'other'
+export type CalendarProvider = 'google' | 'microsoft'
+export type CalendarIntegrationStatus = 'pending' | 'connected' | 'error' | 'disconnected' | 'revoked'
 export type InvoiceStatus = 'draft' | 'issued' | 'partially_paid' | 'paid' | 'void'
 export type ExpenseStatus = 'draft' | 'submitted' | 'approved' | 'rejected'
 export type CashbookEntryKind = 'receipt' | 'disbursement' | 'adjustment'
@@ -470,6 +472,7 @@ export interface Database {
           court_type: string | null
           matter_category: MatterCategory
           client_role: MatterClientRole
+          case_title: string | null
           docket_number: string | null
           jurisdiction: string | null
           is_restricted: boolean
@@ -501,6 +504,7 @@ export interface Database {
           court_type?: string | null
           matter_category?: MatterCategory
           client_role?: MatterClientRole
+          case_title?: string | null
           docket_number?: string | null
           jurisdiction?: string | null
           is_restricted?: boolean
@@ -526,10 +530,36 @@ export interface Database {
           court_type?: string | null
           matter_category?: MatterCategory
           client_role?: MatterClientRole
+          case_title?: string | null
           docket_number?: string | null
           jurisdiction?: string | null
           is_restricted?: boolean
           archived_at?: string | null
+        }
+        Relationships: []
+      }
+      matter_litigation_snapshots: {
+        Row: {
+          id: string
+          firm_id: string
+          matter_id: string
+          snapshot: Json
+          reason: string | null
+          archived_by: string | null
+          archived_at: string
+        }
+        Insert: {
+          id?: string
+          firm_id: string
+          matter_id: string
+          snapshot: Json
+          reason?: string | null
+          archived_by?: string | null
+          archived_at?: string
+        }
+        Update: {
+          snapshot?: Json
+          reason?: string | null
         }
         Relationships: []
       }
@@ -850,6 +880,46 @@ export interface Database {
           due_at?: string | null
           completed_at?: string | null
         }
+        Relationships: []
+      }
+      calendar_integrations: {
+        Row: {
+          id: string
+          firm_id: string
+          user_id: string
+          provider: CalendarProvider
+          account_email: string | null
+          status: CalendarIntegrationStatus
+          selected_calendar_id: string | null
+          selected_calendar_name: string | null
+          available_calendars: Json
+          sync_enabled: boolean
+          sync_tasks: boolean
+          share_settings: Json
+          last_sync_at: string | null
+          last_sync_error: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: Record<string, never>
+        Update: Record<string, never>
+        Relationships: []
+      }
+      calendar_event_mappings: {
+        Row: {
+          id: string
+          firm_id: string
+          integration_id: string
+          source_type: string
+          source_id: string
+          external_event_id: string
+          external_calendar_id: string
+          external_etag: string | null
+          last_pushed_at: string
+          source_updated_at: string
+        }
+        Insert: Record<string, never>
+        Update: Record<string, never>
         Relationships: []
       }
       calendar_events: {
@@ -1344,6 +1414,10 @@ export interface Database {
         Args: { p_firm_id: string }
         Returns: string
       }
+      archive_and_clear_matter_litigation: {
+        Args: { p_matter_id: string; p_reason?: string | null }
+        Returns: Json
+      }
       user_can_access_matter: {
         Args: { p_firm_id: string; p_matter_id: string }
         Returns: boolean
@@ -1450,6 +1524,7 @@ export interface Database {
           p_activity?: string | null
           p_entry_date?: string
           p_billable?: boolean
+          p_currency?: string | null
         }
         Returns: string
       }
@@ -1482,6 +1557,7 @@ export interface Database {
           p_vendor?: string | null
           p_category_id?: string | null
           p_billable?: boolean
+          p_currency?: string | null
         }
         Returns: string
       }
@@ -1510,6 +1586,7 @@ export interface Database {
           p_entry_date?: string
           p_matter_id?: string | null
           p_reference?: string | null
+          p_currency?: string | null
         }
         Returns: string
       }
@@ -1621,6 +1698,25 @@ export interface Database {
       }
       set_matter_restricted: {
         Args: { p_firm_id: string; p_matter_id: string; p_is_restricted: boolean }
+        Returns: undefined
+      }
+      list_my_calendar_integrations: {
+        Args: { p_firm_id: string }
+        Returns: Database['public']['Tables']['calendar_integrations']['Row'][]
+      }
+      update_calendar_integration_settings: {
+        Args: {
+          p_firm_id: string
+          p_integration_id: string
+          p_selected_calendar_id?: string | null
+          p_sync_enabled?: boolean | null
+          p_sync_tasks?: boolean | null
+          p_share_settings?: Json | null
+        }
+        Returns: undefined
+      }
+      disconnect_calendar_integration: {
+        Args: { p_firm_id: string; p_integration_id: string }
         Returns: undefined
       }
     }

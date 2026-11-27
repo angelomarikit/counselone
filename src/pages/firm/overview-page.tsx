@@ -1,4 +1,4 @@
-import { useMemo, type ReactNode } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router-dom'
 import {
@@ -17,7 +17,10 @@ import {
   YAxis,
 } from 'recharts'
 import { BadgeDollarSign, Briefcase, Clock, Timer, UserPlus, Users, type LucideIcon } from 'lucide-react'
-import { firmCurrency, formatMoney } from '@/lib/money'
+import { CurrencyFilter } from '@/components/ui/currency-filter'
+import { normalizeCurrencyCode } from '@/lib/currencies'
+import { sumInCurrency } from '@/lib/currency-aggregate'
+import { formatMoney } from '@/lib/money'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { PageHeader } from '@/components/layout/page-header'
 import { Badge } from '@/components/ui/badge'
@@ -52,6 +55,7 @@ type OverviewData = {
   financialPreview: { month: string; revenue: number; expenses: number }[]
   outstandingAmount: number | null
   unbilledAmount: number | null
+  financialCurrencies: string[]
 }
 
 function lastSixMonthKeys(): string[] {
@@ -78,11 +82,15 @@ export function OverviewPage() {
   const canTime = hasPermission('time.read')
   const canExpense = hasPermission('expense.read')
   const canCashbook = hasPermission('cashbook.read')
+  const defaultCurrency = normalizeCurrencyCode(firm?.default_currency)
+  const [currencyFilter, setCurrencyFilter] = useState(defaultCurrency)
 
   const statsQuery = useQuery({
-    queryKey: ['overview-dashboard', firmId, canBilling, canTime, canExpense, canCashbook],
+    queryKey: ['overview-dashboard', firmId, currencyFilter, canBilling, canTime, canExpense, canCashbook],
     enabled: Boolean(firmId && hasPermission('dashboard.read')),
     queryFn: async (): Promise<OverviewData> => {
+      const currency = normalizeCurrencyCode(currencyFilter)
+      const financialCurrencies = new Set<string>([currency])
       const countFor = (res: { count: number | null; error: { message: string } | null }) =>
         res.error ? 0 : (res.count ?? 0)
 
@@ -149,10 +157,12 @@ export function OverviewPage() {
         const since = monthKeys[0] ? `${monthKeys[0]}-01` : undefined
         const { data: cbRows } = await supabase
           .from('cashbook_entries')
-          .select('entry_date, kind, amount')
+          .select('entry_date, kind, amount, currency')
           .eq('firm_id', firmId!)
           .gte('entry_date', since ?? '2000-01-01')
         for (const row of cbRows ?? []) {
+          financialCurrencies.add(normalizeCurrencyCode(row.currency))
+          if (normalizeCurrencyCode(row.currency) !== currency) continue
           const d = new Date(row.entry_date)
           const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
           if (!financialMap.has(key)) continue
@@ -178,7 +188,13 @@ export function OverviewPage() {
           .eq('firm_id', firmId!)
           .in('status', ['issued', 'partially_paid'])
         if (!invErr && invRows?.length) {
-          outstandingAmount = invRows.reduce((s, r) => s + Number(r.total) - Number(r.amount_paid), 0)
+          for (const r of invRows) financialCurrencies.add(normalizeCurrencyCode(r.currency))
+          outstandingAmount = sumInCurrency(
+            invRows,
+            currency,
+            (r) => Number(r.total) - Number(r.amount_paid),
+            (r) => r.currency,
+          )
         } else if (!invErr) {
           outstandingAmount = 0
         }
@@ -194,7 +210,8 @@ export function OverviewPage() {
             .eq('billable', true)
             .is('invoice_line_id', null)
           if (!teErr && teRows?.length) {
-            sum += teRows.reduce((s, r) => s + Number(r.amount), 0)
+            for (const r of teRows) financialCurrencies.add(normalizeCurrencyCode(r.currency))
+            sum += sumInCurrency(teRows, currency, (r) => Number(r.amount), (r) => r.currency)
           }
         }
         if (canExpense) {
@@ -206,7 +223,8 @@ export function OverviewPage() {
             .eq('status', 'approved')
             .is('invoice_line_id', null)
           if (!exErr && exRows?.length) {
-            sum += exRows.reduce((s, r) => s + Number(r.amount), 0)
+            for (const r of exRows) financialCurrencies.add(normalizeCurrencyCode(r.currency))
+            sum += sumInCurrency(exRows, currency, (r) => Number(r.amount), (r) => r.currency)
           }
         }
         if (canTime || canExpense) {
@@ -224,13 +242,14 @@ export function OverviewPage() {
         financialPreview,
         outstandingAmount,
         unbilledAmount,
+        financialCurrencies: [...financialCurrencies].sort(),
       }
     },
   })
 
   const loading = statsQuery.isLoading
   const data = statsQuery.data
-  const currency = firmCurrency(firm?.default_currency)
+  const currency = normalizeCurrencyCode(currencyFilter)
   const outstandingLabel =
     data?.outstandingAmount != null ? formatMoney(data.outstandingAmount, currency) : loading ? '—' : '—'
   const unbilledHint =
@@ -250,7 +269,7 @@ export function OverviewPage() {
     <>
       <PageHeader
         title="Firm Overview"
-        description="Live workspace metrics for matters and intake. Financial series use your firm currency when billing modules are enabled."
+        description="Live workspace metrics for matters and intake. Financial totals and charts respect the currency filter below (no cross-currency mixing)."
       />
 
       {!hasPermission('dashboard.read') ? (
@@ -261,6 +280,15 @@ export function OverviewPage() {
             <Alert variant="warning">
               Some metrics could not be loaded (database migrations may be pending): {data.loadError}
             </Alert>
+          ) : null}
+
+          {canBilling || canCashbook ? (
+            <CurrencyFilter
+              value={currencyFilter}
+              currencies={data?.financialCurrencies ?? [defaultCurrency]}
+              firmDefault={defaultCurrency}
+              onChange={setCurrencyFilter}
+            />
           ) : null}
 
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">

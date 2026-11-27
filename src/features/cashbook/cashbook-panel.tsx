@@ -9,8 +9,13 @@ import { Label } from '@/components/ui/label'
 import { Select } from '@/components/ui/select'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { EmptyState } from '@/components/layout/empty-state'
+import { CurrencySelect } from '@/components/ui/currency-select'
+import { CurrencyFilter } from '@/components/ui/currency-filter'
 import { useFirm } from '@/features/firms/firm-provider'
+import { normalizeCurrencyCode } from '@/lib/currencies'
+import { sumInCurrency, uniqueCurrencyCodes } from '@/lib/currency-aggregate'
 import { formatMoney } from '@/lib/money'
+import { formatUserError } from '@/lib/user-messages'
 import { supabase } from '@/lib/supabase'
 import { cn } from '@/lib/utils'
 
@@ -51,10 +56,12 @@ const KIND_OPTIONS: { value: CashbookKind; label: string; hint: string }[] = [
 
 export function CashbookPanel({ firmId }: { firmId: string }) {
   const queryClient = useQueryClient()
-  const { hasPermission } = useFirm()
+  const { hasPermission, firm } = useFirm()
+  const defaultCurrency = normalizeCurrencyCode(firm?.default_currency)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [ledgerFilter, setLedgerFilter] = useState<LedgerFilter>('all')
+  const [currencyFilter, setCurrencyFilter] = useState(defaultCurrency)
   const [form, setForm] = useState(() => ({
     kind: 'receipt' as CashbookKind,
     amount: '',
@@ -62,6 +69,7 @@ export function CashbookPanel({ firmId }: { firmId: string }) {
     entry_date: new Date().toISOString().slice(0, 10),
     reference: '',
     matter_id: '',
+    currency: defaultCurrency,
   }))
 
   const mattersQuery = useQuery({
@@ -100,13 +108,27 @@ export function CashbookPanel({ firmId }: { firmId: string }) {
 
   const stats = useMemo(() => {
     const rows = entriesQuery.data ?? []
-    const currency = rows[0]?.currency ?? 'PHP'
-    const receipts = rows.filter((r) => r.kind === 'receipt').reduce((s, r) => s + Number(r.amount), 0)
-    const disbursements = rows.filter((r) => r.kind === 'disbursement').reduce((s, r) => s + Number(r.amount), 0)
+    const currency = normalizeCurrencyCode(currencyFilter)
+    const inCurrency = rows.filter((r) => normalizeCurrencyCode(r.currency) === currency)
+    const receipts = sumInCurrency(inCurrency.filter((r) => r.kind === 'receipt'), currency, (r) => Number(r.amount), (r) => r.currency)
+    const disbursements = sumInCurrency(
+      inCurrency.filter((r) => r.kind === 'disbursement'),
+      currency,
+      (r) => Number(r.amount),
+      (r) => r.currency,
+    )
     const net = receipts - disbursements
-    const autoCount = rows.filter((r) => r.source_type && r.source_type !== 'manual').length
-    return { currency, receipts, disbursements, net, count: rows.length, autoCount }
-  }, [entriesQuery.data])
+    const autoCount = inCurrency.filter((r) => r.source_type && r.source_type !== 'manual').length
+    return {
+      currency,
+      receipts,
+      disbursements,
+      net,
+      count: inCurrency.length,
+      autoCount,
+      currencies: uniqueCurrencyCodes(rows, (r) => r.currency),
+    }
+  }, [entriesQuery.data, currencyFilter])
 
   const filteredRows = useMemo(() => {
     const rows = entriesQuery.data ?? []
@@ -148,9 +170,10 @@ export function CashbookPanel({ firmId }: { firmId: string }) {
       p_entry_date: form.entry_date,
       p_matter_id: form.matter_id || undefined,
       p_reference: form.reference.trim() || undefined,
+      p_currency: normalizeCurrencyCode(form.currency),
     })
     setBusy(false)
-    if (cErr) setError(cErr.message)
+    if (cErr) setError(formatUserError(cErr, 'Could not post this cashbook entry.'))
     else {
       setForm((s) => ({ ...s, amount: '', description: '', reference: '' }))
       await queryClient.invalidateQueries({ queryKey: ['cashbook', firmId] })
@@ -188,6 +211,14 @@ export function CashbookPanel({ firmId }: { firmId: string }) {
           Trust funds excluded · Issuing an invoice does not record cash
         </p>
       </div>
+
+      <CurrencyFilter
+        value={currencyFilter}
+        currencies={stats.currencies}
+        firmDefault={defaultCurrency}
+        onChange={setCurrencyFilter}
+        className="mb-3"
+      />
 
       <div className="metric-ribbon sm:grid-cols-2 xl:grid-cols-4">
         <MetricCell label="Cash in" value={formatMoney(stats.receipts, stats.currency)} icon={ArrowDownLeft} tone="in" />
@@ -253,6 +284,13 @@ export function CashbookPanel({ firmId }: { firmId: string }) {
             </FormSection>
 
             <FormSection title="Amount & date" className="mt-4">
+              <Field label="Currency">
+                <CurrencySelect
+                  value={form.currency}
+                  onChange={(code) => setForm((s) => ({ ...s, currency: code }))}
+                  showSearch={false}
+                />
+              </Field>
               <div className="grid grid-cols-2 gap-3">
                 <Field label="Amount">
                   <Input

@@ -1,5 +1,29 @@
 # Changelog
 
+## 2026-11-27 — Revision 001 Phase C (Calendar integration)
+
+- Migration `20251210000001_revision_c_calendar_integration.sql` — `calendar_integrations`, `calendar_integration_secrets`, `calendar_event_mappings`, settings/disconnect RPCs
+- Edge functions `calendar-oauth-start`, `calendar-oauth-callback`, `calendar-sync` (Google + Microsoft outbound sync; tokens server-side only)
+- Firm **Settings → Calendar integrations** UI; link from Legal Calendar header
+- Live OAuth/sync **unverified** until provider credentials and Edge secrets are deployed (UI does not fake a connection)
+
+## 2026-11-27 — Revision 001 Phase B (Multi-currency)
+
+- Migration `20251209000001_revision_b_currency.sql` — `normalize_currency_code`, optional `p_currency` on create time/expense/cashbook RPCs, mixed-currency guard on `create_draft_invoice_from_unbilled`
+- `CurrencySelect`, `CurrencyFilter`, `currencies.ts`, `currency-aggregate.ts`; `money.ts` formats by ISO code (no USD→PHP hack)
+- Firm settings default currency; currency on time, expenses, cashbook create flows
+- Dashboards/reports aggregate per selected currency (billing, reports, overview, trust, retainers)
+- Platform provision form uses `CurrencySelect`
+- `npm run build` / `npm run lint` **PASS** (2026-11-27)
+
+## 2026-11-27 — Revision 001 Phase A (Matter management)
+
+- Migration `20251208000001_revision_a_matter_fields.sql` — `matters.case_title`, `matter_litigation_snapshots`, RPC `archive_and_clear_matter_litigation`
+- Matter UI terminology (New Matter, Matter name, Matter number, Matter team)
+- Litigation-only **Case details** (merged court + legal fields); practice area removed from matter create/edit
+- Overview tab parity, confirm dialog when downgrading litigation → non-litigation
+- `npm run build` **PASS** (2026-11-27)
+
 ## 2026-11-28 — Phase 2 audit fixes
 
 - Matter parties read-only view; workspace access messaging; invalid tab redirect

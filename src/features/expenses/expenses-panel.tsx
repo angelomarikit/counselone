@@ -9,8 +9,13 @@ import { Label } from '@/components/ui/label'
 import { Select } from '@/components/ui/select'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { EmptyState } from '@/components/layout/empty-state'
+import { CurrencySelect } from '@/components/ui/currency-select'
+import { CurrencyFilter } from '@/components/ui/currency-filter'
 import { useFirm } from '@/features/firms/firm-provider'
+import { normalizeCurrencyCode } from '@/lib/currencies'
+import { sumInCurrency, uniqueCurrencyCodes } from '@/lib/currency-aggregate'
 import { formatMoney } from '@/lib/money'
+import { formatUserError } from '@/lib/user-messages'
 import { supabase } from '@/lib/supabase'
 import { cn } from '@/lib/utils'
 
@@ -49,10 +54,12 @@ const FILTER_OPTIONS: { value: FilterKey; label: string }[] = [
 
 export function ExpensesPanel({ firmId, matterId }: { firmId: string; matterId?: string }) {
   const queryClient = useQueryClient()
-  const { hasPermission } = useFirm()
+  const { hasPermission, firm } = useFirm()
+  const defaultCurrency = normalizeCurrencyCode(firm?.default_currency)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [filter, setFilter] = useState<FilterKey>('all')
+  const [currencyFilter, setCurrencyFilter] = useState(defaultCurrency)
   const [form, setForm] = useState(() => ({
     matter_id: matterId ?? '',
     category_id: '',
@@ -61,6 +68,7 @@ export function ExpensesPanel({ firmId, matterId }: { firmId: string; matterId?:
     amount: '',
     expense_date: new Date().toISOString().slice(0, 10),
     billable: true,
+    currency: defaultCurrency,
   }))
 
   const categoriesQuery = useQuery({
@@ -140,9 +148,10 @@ export function ExpensesPanel({ firmId, matterId }: { firmId: string; matterId?:
       p_vendor: form.vendor.trim() || undefined,
       p_category_id: form.category_id || undefined,
       p_billable: form.billable,
+      p_currency: normalizeCurrencyCode(form.currency),
     })
     setBusy(false)
-    if (cErr) setError(cErr.message)
+    if (cErr) setError(formatUserError(cErr, 'Could not save this expense.'))
     else {
       setForm((s) => ({ ...s, vendor: '', description: '', amount: '' }))
       await queryClient.invalidateQueries({ queryKey: ['expenses', firmId] })
@@ -175,14 +184,25 @@ export function ExpensesPanel({ firmId, matterId }: { firmId: string; matterId?:
 
   const stats = useMemo(() => {
     const rows = expensesQuery.data ?? []
-    const currency = rows[0]?.currency ?? 'PHP'
-    const pending = rows.filter((r) => r.status === 'submitted').length
-    const approvedUnbilled = rows
-      .filter((r) => r.billable && r.status === 'approved' && !r.invoice_line_id)
-      .reduce((s, r) => s + Number(r.amount), 0)
-    const paid = rows.filter((r) => r.paid_on).reduce((s, r) => s + Number(r.amount), 0)
-    return { currency, pending, approvedUnbilled, paid, count: rows.length }
-  }, [expensesQuery.data])
+    const currency = normalizeCurrencyCode(currencyFilter)
+    const inCurrency = rows.filter((r) => normalizeCurrencyCode(r.currency) === currency)
+    const pending = inCurrency.filter((r) => r.status === 'submitted').length
+    const approvedUnbilled = sumInCurrency(
+      inCurrency.filter((r) => r.billable && r.status === 'approved' && !r.invoice_line_id),
+      currency,
+      (r) => Number(r.amount),
+      (r) => r.currency,
+    )
+    const paid = sumInCurrency(inCurrency.filter((r) => r.paid_on), currency, (r) => Number(r.amount), (r) => r.currency)
+    return {
+      currency,
+      pending,
+      approvedUnbilled,
+      paid,
+      count: inCurrency.length,
+      currencies: uniqueCurrencyCodes(rows, (r) => r.currency),
+    }
+  }, [expensesQuery.data, currencyFilter])
 
   const filteredRows = useMemo(() => {
     const rows = expensesQuery.data ?? []
@@ -225,6 +245,14 @@ export function ExpensesPanel({ firmId, matterId }: { firmId: string; matterId?:
         <span className="workflow-pipeline__step">Pay &amp; invoice</span>
         <span className="ml-auto hidden text-muted sm:inline">Approved billable items join draft invoices with time</span>
       </div>
+
+      <CurrencyFilter
+        value={currencyFilter}
+        currencies={stats.currencies}
+        firmDefault={defaultCurrency}
+        onChange={setCurrencyFilter}
+        className="mb-3"
+      />
 
       <div className="metric-ribbon">
         <MetricCell label="In review" value={String(stats.pending)} />
@@ -273,6 +301,13 @@ export function ExpensesPanel({ firmId, matterId }: { firmId: string; matterId?:
 
             <FormSection title="Amounts" className="mt-4">
               <div className="grid grid-cols-2 gap-3">
+                <Field label="Currency" className="col-span-2 sm:col-span-1">
+                  <CurrencySelect
+                    value={form.currency}
+                    onChange={(code) => setForm((s) => ({ ...s, currency: code }))}
+                    showSearch={false}
+                  />
+                </Field>
                 <Field label="Amount">
                   <Input
                     type="number"

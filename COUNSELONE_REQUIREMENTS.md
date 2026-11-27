@@ -247,6 +247,10 @@ Do not represent the entire product as delivered until all confirmed requirement
 - Confirm SaaS tenant onboarding, platform support access and commercialization/subscription scope. Multi-tenant readiness does not imply subscription billing is included.
 - Confirm performance targets, supported browsers, final design details and UAT sign-off owners.
 
-## 20. Starter prompt for Cursor
+## 20. Revision 001 — Phase A (implemented in repo, 2026-11-27)
+
+Matter terminology (Matter name, Matter number, Matter team); litigation **Case details** section with separate `case_title` and `docket_number`; practice area removed from matter create/edit; `matter_litigation_snapshots` + `archive_and_clear_matter_litigation` when changing litigation → non-litigation. Phases B–D (currency, calendar OAuth, engagement agreements) **not** started.
+
+## 21. Starter prompt for Cursor
 
 Read `docs/COUNSELONE_REQUIREMENTS.md` in full. This document is the source of truth for the proposed CounselOne implementation. First inspect the existing repository and list the current stack, routes, components, migrations and gaps against requirements M01–M09 and E01–E09. Create `docs/IMPLEMENTATION_STATUS.md` with a traceability matrix. Plan Phase 1 only, then implement it in small tested steps. Use the exact four brand colors and full-width responsive enterprise layout. Enforce firm isolation, role and matter permissions and audit logging from the foundation. Do not implement unapproved financial rules or integrations, fabricate data as working functionality, disable RLS, or proceed to another phase without reporting completion evidence and blockers. Provide file changes, SQL migrations, test commands/results and a concise manual UAT checklist. Ask for a decision only where a blocked requirement cannot safely proceed; continue independent work where possible.

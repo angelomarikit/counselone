@@ -17,7 +17,10 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select } from '@/components/ui/select'
 import { EmptyState } from '@/components/layout/empty-state'
+import { CurrencyFilter } from '@/components/ui/currency-filter'
 import { useFirm } from '@/features/firms/firm-provider'
+import { normalizeCurrencyCode } from '@/lib/currencies'
+import { uniqueCurrencyCodes } from '@/lib/currency-aggregate'
 import { formatMoney } from '@/lib/money'
 import { supabase } from '@/lib/supabase'
 import { cn } from '@/lib/utils'
@@ -52,7 +55,9 @@ const ACTIONS: { value: FundAction; label: string; short: string; icon: typeof W
 
 export function ClientFundsPanel({ firmId }: { firmId: string }) {
   const queryClient = useQueryClient()
-  const { hasPermission } = useFirm()
+  const { firm, hasPermission } = useFirm()
+  const defaultCurrency = normalizeCurrencyCode(firm?.default_currency)
+  const [currencyFilter, setCurrencyFilter] = useState(defaultCurrency)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [selectedAccountId, setSelectedAccountId] = useState('')
@@ -130,10 +135,16 @@ export function ClientFundsPanel({ firmId }: { firmId: string }) {
 
   const stats = useMemo(() => {
     const accounts = accountsQuery.data ?? []
-    const currency = accounts[0]?.currency ?? 'PHP'
-    const totalBalance = accounts.reduce((s, a) => s + Number(a.balance), 0)
-    return { currency, totalBalance, count: accounts.length }
-  }, [accountsQuery.data])
+    const currency = normalizeCurrencyCode(currencyFilter)
+    const inCurrency = accounts.filter((a) => normalizeCurrencyCode(a.currency) === currency)
+    const totalBalance = inCurrency.reduce((s, a) => s + Number(a.balance), 0)
+    return {
+      currency,
+      totalBalance,
+      count: inCurrency.length,
+      currencies: uniqueCurrencyCodes(accounts, (a) => a.currency),
+    }
+  }, [accountsQuery.data, currencyFilter])
 
   const selectedAccount = useMemo(
     () => (accountsQuery.data ?? []).find((a) => a.id === selectedAccountId) ?? null,
@@ -238,6 +249,13 @@ export function ClientFundsPanel({ firmId }: { firmId: string }) {
   return (
     <div className="workspace-full space-y-6">
       {error ? <Alert variant="error">{error}</Alert> : null}
+
+      <CurrencyFilter
+        value={currencyFilter}
+        currencies={stats.currencies}
+        firmDefault={defaultCurrency}
+        onChange={setCurrencyFilter}
+      />
 
       <div className="grid gap-4 lg:grid-cols-[1fr_auto] lg:items-stretch">
         <div className="trust-hero">

@@ -27,8 +27,10 @@ import { useFirm } from '@/features/firms/firm-provider'
 import { supabase } from '@/lib/supabase'
 import { cn, formatDateTime } from '@/lib/utils'
 
-/** Product standard; additional ISO codes remain available for rare overrides. */
-const CURRENCIES = ['PHP', 'USD', 'EUR', 'GBP', 'SGD', 'AUD'] as const
+import { CalendarIntegrationsSection } from '@/features/settings/calendar-integrations-section'
+import { CurrencySelect } from '@/components/ui/currency-select'
+import { normalizeCurrencyCode } from '@/lib/currencies'
+
 const TIMEZONES = ['Asia/Manila', 'UTC', 'Asia/Singapore', 'America/New_York', 'Europe/London', 'Australia/Sydney'] as const
 
 const schema = z.object({
@@ -207,13 +209,11 @@ export function FirmSettingsPanel({ firmId }: { firmId: string }) {
             <div className="grid gap-x-5 gap-y-6 p-5 sm:grid-cols-2">
               <FormField label="Default currency" icon={Coins}>
                 {canUpdate ? (
-                  <Select id="default_currency" {...form.register('default_currency')}>
-                    {CURRENCIES.map((c) => (
-                      <option key={c} value={c}>
-                        {c}
-                      </option>
-                    ))}
-                  </Select>
+                  <CurrencySelect
+                    id="default_currency"
+                    value={form.watch('default_currency')}
+                    onChange={(code) => form.setValue('default_currency', normalizeCurrencyCode(code), { shouldDirty: true })}
+                  />
                 ) : (
                   <Input disabled value={firm?.default_currency ?? ''} readOnly />
                 )}
@@ -235,7 +235,7 @@ export function FirmSettingsPanel({ firmId }: { firmId: string }) {
                 )}
               </FormField>
               <p className="sm:col-span-2 text-xs text-muted">
-                New matters, trust accounts, and retainer agreements inherit this currency unless overridden by policy.
+                New time entries, expenses, and manual cashbook entries default to this code. Existing records keep their stored currency.
               </p>
             </div>
           </section>
@@ -295,6 +295,8 @@ export function FirmSettingsPanel({ firmId }: { firmId: string }) {
           </nav>
         </aside>
       </div>
+
+      <CalendarIntegrationsSection firmId={firmId} />
     </div>
   )
 }

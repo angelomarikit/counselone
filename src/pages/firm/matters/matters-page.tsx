@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { Plus, Search } from 'lucide-react'
 import { flexRender } from '@tanstack/react-table'
 import {
@@ -26,6 +26,7 @@ type MatterRow = {
   reference_number: string
   title: string
   status: string
+  matter_category: string
   docket_number: string | null
   opened_on: string | null
   client_contact_id: string | null
@@ -37,7 +38,24 @@ export function MattersPage() {
   const { firmId } = useParams<{ firmId: string }>()
   const { hasPermission } = useFirm()
   const queryClient = useQueryClient()
-  const [showCreate, setShowCreate] = useState(false)
+  const [, setSearchParams] = useSearchParams()
+  const [showCreate, setShowCreate] = useState(() => {
+    if (typeof window === 'undefined') return false
+    return new URLSearchParams(window.location.search).get('new') === '1'
+  })
+
+  const setCreateOpen = (open: boolean) => {
+    setShowCreate(open)
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev)
+        if (open) next.set('new', '1')
+        else next.delete('new')
+        return next
+      },
+      { replace: true },
+    )
+  }
   const [globalFilter, setGlobalFilter] = useState('')
   const [statusFilter, setStatusFilter] = useState<string>('all')
   const query = useQuery({
@@ -46,7 +64,7 @@ export function MattersPage() {
     queryFn: async () => {
       const { data, error: qErr } = await supabase
         .from('matters')
-        .select('id, reference_number, title, status, docket_number, opened_on, client_contact_id')
+        .select('id, reference_number, title, status, matter_category, docket_number, opened_on, client_contact_id')
         .eq('firm_id', firmId!)
         .order('created_at', { ascending: false })
       if (qErr) throw qErr
@@ -56,13 +74,19 @@ export function MattersPage() {
 
   const columns = useMemo(
     () => [
-      columnHelper.accessor('reference_number', { header: 'Reference' }),
-      columnHelper.accessor('title', { header: 'Title' }),
+      columnHelper.accessor('reference_number', { header: 'Matter number' }),
+      columnHelper.accessor('title', { header: 'Matter name' }),
       columnHelper.accessor('status', {
         header: 'Status',
         cell: (c) => <span className="capitalize">{String(c.getValue()).replaceAll('_', ' ')}</span>,
       }),
-      columnHelper.accessor('docket_number', { header: 'Docket' }),
+      columnHelper.accessor('docket_number', {
+        header: 'Docket / case no.',
+        cell: (c) => {
+          const row = c.row.original
+          return row.matter_category === 'litigation' ? (c.getValue() as string | null) ?? '—' : '—'
+        },
+      }),
       columnHelper.display({
         id: 'actions',
         header: '',
@@ -107,8 +131,8 @@ export function MattersPage() {
         description="Central register of legal matters for this firm."
         actions={
           hasPermission('matter.create') ? (
-            <Button type="button" onClick={() => setShowCreate((v) => !v)}>
-              <Plus className="h-4 w-4" /> New case
+            <Button type="button" onClick={() => setCreateOpen(!showCreate)}>
+              <Plus className="h-4 w-4" /> New matter
             </Button>
           ) : null
         }
@@ -119,9 +143,9 @@ export function MattersPage() {
           <CardContent className="pt-6">
             <MatterCreateForm
               firmId={firmId}
-              onCancel={() => setShowCreate(false)}
+              onCancel={() => setCreateOpen(false)}
               onCreated={async () => {
-                setShowCreate(false)
+                setCreateOpen(false)
                 await queryClient.invalidateQueries({ queryKey: ['matters', firmId] })
               }}
             />
@@ -136,7 +160,7 @@ export function MattersPage() {
               <Search className="absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted" />
               <Input
                 className="h-10 pl-9"
-                placeholder="Search reference, title, docket…"
+                placeholder="Search matter number, name, docket…"
                 value={globalFilter}
                 onChange={(e) => setGlobalFilter(e.target.value)}
               />

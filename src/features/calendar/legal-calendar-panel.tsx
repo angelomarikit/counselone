@@ -1,4 +1,5 @@
 import { useMemo, useState, useSyncExternalStore } from 'react'
+import { Link } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Bell,
@@ -370,6 +371,12 @@ export function LegalCalendarPanel({ firmId }: { firmId: string }) {
             <Button type="button" variant="ghost" size="sm" className="border border-white/15 text-[#f4f2ed] hover:bg-white/10" onClick={exportIcs}>
               ICS
             </Button>
+            <Link
+              to={`/app/${firmId}/settings#calendar-integrations`}
+              className="inline-flex h-8 items-center rounded-md border border-white/15 px-3 text-sm text-[#f4f2ed] hover:bg-white/10"
+            >
+              Google / Outlook sync
+            </Link>
             <Button
               type="button"
               variant="ghost"

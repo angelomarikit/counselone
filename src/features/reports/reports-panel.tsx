@@ -18,8 +18,11 @@ import { Alert } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { CurrencyFilter } from '@/components/ui/currency-filter'
 import { useFirm } from '@/features/firms/firm-provider'
-import { firmCurrency, formatMoney } from '@/lib/money'
+import { normalizeCurrencyCode } from '@/lib/currencies'
+import { uniqueCurrencyCodes } from '@/lib/currency-aggregate'
+import { formatMoney } from '@/lib/money'
 import { supabase } from '@/lib/supabase'
 import { cn } from '@/lib/utils'
 
@@ -55,17 +58,24 @@ type MatterRow = {
   currency: string
 }
 
+type ReportPayload = {
+  rows: MatterRow[]
+  currencies: string[]
+}
+
 export function ReportsPanel({ firmId }: { firmId: string }) {
   const { hasPermission, firm } = useFirm()
+  const defaultCurrency = normalizeCurrencyCode(firm?.default_currency)
+  const [currencyFilter, setCurrencyFilter] = useState(defaultCurrency)
   const [exportMsg, setExportMsg] = useState<string | null>(null)
   const [search, setSearch] = useState('')
   const [openOnly, setOpenOnly] = useState(false)
 
   const reportQuery = useQuery({
-    queryKey: ['reports-matter-financials', firmId],
+    queryKey: ['reports-matter-financials', firmId, currencyFilter],
     enabled: hasPermission('report.read'),
-    queryFn: async () => {
-      const currency = firmCurrency(firm?.default_currency)
+    queryFn: async (): Promise<ReportPayload> => {
+      const currency = normalizeCurrencyCode(currencyFilter)
       const { data: matters, error: mErr } = await supabase
         .from('matters')
         .select('id, reference_number, title')
@@ -75,14 +85,14 @@ export function ReportsPanel({ firmId }: { firmId: string }) {
 
       const { data: timeRows } = await supabase
         .from('time_entries')
-        .select('matter_id, amount')
+        .select('matter_id, amount, currency')
         .eq('firm_id', firmId)
         .eq('billable', true)
         .is('invoice_line_id', null)
 
       const { data: expenseRows } = await supabase
         .from('expenses')
-        .select('matter_id, amount')
+        .select('matter_id, amount, currency')
         .eq('firm_id', firmId)
         .eq('billable', true)
         .eq('status', 'approved')
@@ -93,17 +103,27 @@ export function ReportsPanel({ firmId }: { firmId: string }) {
         .select('matter_id, total, amount_paid, status, currency')
         .eq('firm_id', firmId)
 
+      const currencies = [
+        ...uniqueCurrencyCodes(timeRows ?? [], (t) => t.currency),
+        ...uniqueCurrencyCodes(expenseRows ?? [], (e) => e.currency),
+        ...uniqueCurrencyCodes(invoices ?? [], (i) => i.currency),
+      ]
+      const currencyOptions = [...new Set(currencies.map((c) => normalizeCurrencyCode(c)))].sort()
+
       const timeByMatter = new Map<string, number>()
       for (const t of timeRows ?? []) {
+        if (normalizeCurrencyCode(t.currency) !== currency) continue
         timeByMatter.set(t.matter_id, (timeByMatter.get(t.matter_id) ?? 0) + Number(t.amount))
       }
       const expByMatter = new Map<string, number>()
       for (const e of expenseRows ?? []) {
+        if (normalizeCurrencyCode(e.currency) !== currency) continue
         expByMatter.set(e.matter_id, (expByMatter.get(e.matter_id) ?? 0) + Number(e.amount))
       }
       const outByMatter = new Map<string, number>()
       const colByMatter = new Map<string, number>()
       for (const inv of invoices ?? []) {
+        if (normalizeCurrencyCode(inv.currency) !== currency) continue
         colByMatter.set(inv.matter_id, (colByMatter.get(inv.matter_id) ?? 0) + Number(inv.amount_paid))
         if (inv.status === 'issued' || inv.status === 'partially_paid') {
           outByMatter.set(inv.matter_id, (outByMatter.get(inv.matter_id) ?? 0) + (Number(inv.total) - Number(inv.amount_paid)))
@@ -118,17 +138,23 @@ export function ReportsPanel({ firmId }: { firmId: string }) {
         unbilledExpenses: expByMatter.get(m.id) ?? 0,
         outstanding: outByMatter.get(m.id) ?? 0,
         collected: colByMatter.get(m.id) ?? 0,
-        currency: firmCurrency(invoices?.find((i) => i.matter_id === m.id)?.currency ?? currency),
+        currency,
       }))
 
       rows.sort((a, b) => b.outstanding + b.unbilledTime + b.unbilledExpenses - (a.outstanding + a.unbilledTime + a.unbilledExpenses))
-      return rows
+      return { rows, currencies: currencyOptions.length ? currencyOptions : [currency] }
     },
   })
 
+  const reportRows = useMemo(() => reportQuery.data?.rows ?? [], [reportQuery.data?.rows])
+  const reportCurrencies = useMemo(
+    () => reportQuery.data?.currencies ?? [defaultCurrency],
+    [reportQuery.data?.currencies, defaultCurrency],
+  )
+
   const totals = useMemo(() => {
-    const rows = reportQuery.data ?? []
-    const currency = firmCurrency(firm?.default_currency)
+    const rows = reportRows
+    const currency = normalizeCurrencyCode(currencyFilter)
     const unbilledTime = rows.reduce((s, r) => s + r.unbilledTime, 0)
     const unbilledExpenses = rows.reduce((s, r) => s + r.unbilledExpenses, 0)
     const outstanding = rows.reduce((s, r) => s + r.outstanding, 0)
@@ -149,7 +175,7 @@ export function ReportsPanel({ firmId }: { firmId: string }) {
       mattersWithBalance,
       collectionRate,
     }
-  }, [reportQuery.data, firm?.default_currency])
+  }, [reportRows, currencyFilter])
 
   const pieData = useMemo(() => {
     const items = [
@@ -162,7 +188,7 @@ export function ReportsPanel({ firmId }: { firmId: string }) {
   }, [totals])
 
   const topMattersChart = useMemo(() => {
-    const rows = reportQuery.data ?? []
+    const rows = reportRows
     return rows
       .map((r) => ({
         matter: r.reference_number,
@@ -172,10 +198,10 @@ export function ReportsPanel({ firmId }: { firmId: string }) {
       }))
       .filter((r) => r.total > 0)
       .slice(0, 8)
-  }, [reportQuery.data])
+  }, [reportRows])
 
   const tableRows = useMemo(() => {
-    let rows = reportQuery.data ?? []
+    let rows = reportRows
     const q = search.trim().toLowerCase()
     if (q) {
       rows = rows.filter(
@@ -186,10 +212,10 @@ export function ReportsPanel({ firmId }: { firmId: string }) {
       rows = rows.filter((r) => r.unbilledTime + r.unbilledExpenses + r.outstanding > 0)
     }
     return rows
-  }, [reportQuery.data, search, openOnly])
+  }, [reportRows, search, openOnly])
 
   const exportCsv = () => {
-    const rows = reportQuery.data ?? []
+    const rows = reportRows
     if (!rows.length) {
       setExportMsg('No rows to export.')
       return
@@ -218,6 +244,13 @@ export function ReportsPanel({ firmId }: { firmId: string }) {
     <div className="workspace-full space-y-6">
       {exportMsg ? <Alert variant="success">{exportMsg}</Alert> : null}
       {reportQuery.error ? <Alert variant="error">{(reportQuery.error as Error).message}</Alert> : null}
+
+      <CurrencyFilter
+        value={currencyFilter}
+        currencies={reportCurrencies}
+        firmDefault={defaultCurrency}
+        onChange={setCurrencyFilter}
+      />
 
       <div className="grid gap-4 lg:grid-cols-[1fr_auto] lg:items-stretch">
         <div className="reports-hero">
@@ -371,7 +404,7 @@ export function ReportsPanel({ firmId }: { firmId: string }) {
             variant="secondary"
             className="border-white/25 bg-white/10 text-[#f4f2ed] hover:bg-white/20"
             onClick={exportCsv}
-            disabled={!reportQuery.data?.length}
+            disabled={!reportRows.length}
           >
             <Download className="h-4 w-4" /> Export CSV
           </Button>

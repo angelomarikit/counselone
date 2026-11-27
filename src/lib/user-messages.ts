@@ -19,6 +19,15 @@ const RPC_MESSAGES: Record<string, string> = {
   conflict_not_cleared: 'Run a conflict check and record a decision before converting this inquiry.',
   duplicate_slug: 'That workspace name is already in use.',
   invoice_not_found: 'That invoice could not be found.',
+  mixed_currency_not_allowed:
+    'Unbilled time and expenses must share one currency before creating a draft invoice. Filter by currency or record items separately.',
+  invalid_currency_code: 'Choose a valid 3-letter ISO currency code.',
+  integration_not_found: 'That calendar connection could not be found.',
+  calendar_oauth_not_configured: 'Calendar OAuth is not configured on the server.',
+  calendar_provider_not_configured: 'This calendar provider is not configured yet.',
+  integration_not_connected: 'Connect your calendar account before syncing.',
+  sync_disabled: 'Turn on synchronization for this connection first.',
+  calendar_not_selected: 'Choose a target calendar before syncing.',
 }
 
 const CODE_MESSAGES: Record<string, string> = {
@@ -96,7 +105,11 @@ function looksTechnical(message: string): boolean {
 
 export const SAVE_SUCCESS = {
   caseCreated: (title: string) => ({
-    title: 'Case saved',
+    title: 'Matter saved',
+    message: `"${title}" has been added to your matters.`,
+  }),
+  matterCreated: (title: string) => ({
+    title: 'Matter saved',
     message: `"${title}" has been added to your matters.`,
   }),
   contactSaved: (name: string) => ({
@@ -129,7 +142,7 @@ export const SAVE_SUCCESS = {
   },
   matterUpdated: {
     title: 'Changes saved',
-    message: 'This case was updated successfully.',
+    message: 'This matter was updated successfully.',
   },
   conflictRecorded: {
     title: 'Decision recorded',

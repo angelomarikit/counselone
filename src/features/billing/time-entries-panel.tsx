@@ -9,7 +9,11 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select } from '@/components/ui/select'
 import { EmptyState } from '@/components/layout/empty-state'
+import { CurrencySelect } from '@/components/ui/currency-select'
+import { CurrencyFilter } from '@/components/ui/currency-filter'
 import { useFirm } from '@/features/firms/firm-provider'
+import { normalizeCurrencyCode } from '@/lib/currencies'
+import { sumInCurrency, uniqueCurrencyCodes } from '@/lib/currency-aggregate'
 import { formatMoney } from '@/lib/money'
 import { supabase } from '@/lib/supabase'
 import { cn } from '@/lib/utils'
@@ -30,15 +34,18 @@ type TimeRow = {
 
 export function TimeEntriesPanel({ firmId, matterId }: { firmId: string; matterId?: string }) {
   const queryClient = useQueryClient()
-  const { hasPermission } = useFirm()
+  const { hasPermission, firm } = useFirm()
+  const defaultCurrency = normalizeCurrencyCode(firm?.default_currency)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [currencyFilter, setCurrencyFilter] = useState(defaultCurrency)
   const [form, setForm] = useState(() => ({
     matter_id: matterId ?? '',
     hours: '1',
     description: '',
     entry_date: new Date().toISOString().slice(0, 10),
     billable: true,
+    currency: defaultCurrency,
   }))
 
   const mattersQuery = useQuery({
@@ -102,6 +109,7 @@ export function TimeEntriesPanel({ firmId, matterId }: { firmId: string; matterI
       p_description: form.description.trim() || null,
       p_entry_date: form.entry_date,
       p_billable: form.billable,
+      p_currency: normalizeCurrencyCode(form.currency),
     })
     setBusy(false)
     if (cErr) setError(cErr.message)
@@ -113,12 +121,25 @@ export function TimeEntriesPanel({ firmId, matterId }: { firmId: string; matterI
 
   const stats = useMemo(() => {
     const rows = entriesQuery.data ?? []
-    const currency = rows[0]?.currency ?? 'PHP'
-    const totalHours = rows.reduce((s, r) => s + r.duration_minutes, 0) / 60
-    const unbilled = rows.filter((r) => r.billable && !r.invoice_line_id).reduce((s, r) => s + Number(r.amount), 0)
-    const billed = rows.filter((r) => r.invoice_line_id).reduce((s, r) => s + Number(r.amount), 0)
-    return { currency, totalHours, unbilled, billed, count: rows.length }
-  }, [entriesQuery.data])
+    const currency = normalizeCurrencyCode(currencyFilter)
+    const inCurrency = rows.filter((r) => normalizeCurrencyCode(r.currency) === currency)
+    const totalHours = inCurrency.reduce((s, r) => s + r.duration_minutes, 0) / 60
+    const unbilled = sumInCurrency(
+      inCurrency.filter((r) => r.billable && !r.invoice_line_id),
+      currency,
+      (r) => Number(r.amount),
+      (r) => r.currency,
+    )
+    const billed = sumInCurrency(inCurrency, currency, (r) => Number(r.amount), (r) => r.currency)
+    return {
+      currency,
+      totalHours,
+      unbilled,
+      billed,
+      count: inCurrency.length,
+      currencies: uniqueCurrencyCodes(rows, (r) => r.currency),
+    }
+  }, [entriesQuery.data, currencyFilter])
 
   const rows = entriesQuery.data ?? []
 
@@ -136,6 +157,14 @@ export function TimeEntriesPanel({ firmId, matterId }: { firmId: string; matterI
             : (entriesQuery.error as Error).message}
         </Alert>
       ) : null}
+
+      <CurrencyFilter
+        value={currencyFilter}
+        currencies={stats.currencies}
+        firmDefault={defaultCurrency}
+        onChange={setCurrencyFilter}
+        className="mb-2"
+      />
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard label="Unbilled" value={formatMoney(stats.unbilled, stats.currency)} accent="teal" />
@@ -184,6 +213,13 @@ export function TimeEntriesPanel({ firmId, matterId }: { firmId: string; matterI
               </Field>
               <Field label="Date">
                 <Input type="date" value={form.entry_date} onChange={(e) => setForm((s) => ({ ...s, entry_date: e.target.value }))} />
+              </Field>
+              <Field label="Currency">
+                <CurrencySelect
+                  value={form.currency}
+                  onChange={(code) => setForm((s) => ({ ...s, currency: code }))}
+                  showSearch={false}
+                />
               </Field>
               <Field label="Description" className={matterId ? 'lg:col-span-2' : 'lg:col-span-2'}>
                 <Input

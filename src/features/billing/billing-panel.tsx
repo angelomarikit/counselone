@@ -10,7 +10,11 @@ import { Label } from '@/components/ui/label'
 import { Select } from '@/components/ui/select'
 import { EmptyState } from '@/components/layout/empty-state'
 import { useFirm } from '@/features/firms/firm-provider'
-import { firmCurrency, formatMoney } from '@/lib/money'
+import { CurrencyFilter } from '@/components/ui/currency-filter'
+import { normalizeCurrencyCode } from '@/lib/currencies'
+import { sumInCurrency, uniqueCurrencyCodes } from '@/lib/currency-aggregate'
+import { formatMoney } from '@/lib/money'
+import { formatUserError } from '@/lib/user-messages'
 import { supabase } from '@/lib/supabase'
 import { cn } from '@/lib/utils'
 
@@ -38,6 +42,8 @@ export function BillingPanel({ firmId }: { firmId: string }) {
   const { firm, hasPermission } = useFirm()
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const defaultCurrency = normalizeCurrencyCode(firm?.default_currency)
+  const [currencyFilter, setCurrencyFilter] = useState(defaultCurrency)
   const [draftMatterId, setDraftMatterId] = useState('')
   const [paymentInvoiceId, setPaymentInvoiceId] = useState('')
   const [paymentAmount, setPaymentAmount] = useState('')
@@ -57,7 +63,7 @@ export function BillingPanel({ firmId }: { firmId: string }) {
     queryFn: async () => {
       const { data, error: qErr } = await supabase
         .from('time_entries')
-        .select('id, amount, duration_minutes, description')
+        .select('id, amount, duration_minutes, description, currency')
         .eq('firm_id', firmId)
         .eq('matter_id', draftMatterId)
         .eq('billable', true)
@@ -73,7 +79,7 @@ export function BillingPanel({ firmId }: { firmId: string }) {
     queryFn: async () => {
       const { data, error: qErr } = await supabase
         .from('expenses')
-        .select('id, amount, description')
+        .select('id, amount, description, currency')
         .eq('firm_id', firmId)
         .eq('matter_id', draftMatterId)
         .eq('billable', true)
@@ -84,10 +90,12 @@ export function BillingPanel({ firmId }: { firmId: string }) {
     },
   })
 
-  const unbilledSum =
-    (unbilledQuery.data ?? []).reduce((s, t) => s + Number(t.amount), 0) +
-    (unbilledExpensesQuery.data ?? []).reduce((s, e) => s + Number(e.amount), 0)
-  const unbilledCurrency = firmCurrency(firm?.default_currency)
+  const unbilledSum = useMemo(() => {
+    const cur = normalizeCurrencyCode(currencyFilter)
+    const timeSum = sumInCurrency(unbilledQuery.data ?? [], cur, (t) => Number(t.amount), (t) => t.currency)
+    const expSum = sumInCurrency(unbilledExpensesQuery.data ?? [], cur, (e) => Number(e.amount), (e) => e.currency)
+    return timeSum + expSum
+  }, [unbilledQuery.data, unbilledExpensesQuery.data, currencyFilter])
 
   const invoicesQuery = useQuery({
     queryKey: ['invoices', firmId],
@@ -128,7 +136,7 @@ export function BillingPanel({ firmId }: { firmId: string }) {
       p_matter_id: draftMatterId,
     })
     setBusy(false)
-    if (cErr) setError(cErr.message)
+    if (cErr) setError(formatUserError(cErr, 'Could not create the draft invoice.'))
     else {
       await queryClient.invalidateQueries({ queryKey: ['invoices', firmId] })
       await queryClient.invalidateQueries({ queryKey: ['time-entries', firmId] })
@@ -168,15 +176,26 @@ export function BillingPanel({ firmId }: { firmId: string }) {
 
   const stats = useMemo(() => {
     const invoices = invoicesQuery.data ?? []
-    const currency = invoices[0]?.currency ?? 'PHP'
-    const outstanding = invoices
-      .filter((i) => i.status === 'issued' || i.status === 'partially_paid')
-      .reduce((s, i) => s + Number(i.total) - Number(i.amount_paid), 0)
-    const collected = invoices.reduce((s, i) => s + Number(i.amount_paid), 0)
-    const drafts = invoices.filter((i) => i.status === 'draft').length
-    const issued = invoices.filter((i) => i.status !== 'draft' && i.status !== 'void').length
-    return { currency, outstanding, collected, drafts, issued }
-  }, [invoicesQuery.data])
+    const currency = normalizeCurrencyCode(currencyFilter)
+    const inCurrency = invoices.filter((i) => normalizeCurrencyCode(i.currency) === currency)
+    const outstanding = sumInCurrency(
+      inCurrency.filter((i) => i.status === 'issued' || i.status === 'partially_paid'),
+      currency,
+      (i) => Number(i.total) - Number(i.amount_paid),
+      (i) => i.currency,
+    )
+    const collected = sumInCurrency(inCurrency, currency, (i) => Number(i.amount_paid), (i) => i.currency)
+    const drafts = inCurrency.filter((i) => i.status === 'draft').length
+    const issued = inCurrency.filter((i) => i.status !== 'draft' && i.status !== 'void').length
+    return {
+      currency,
+      outstanding,
+      collected,
+      drafts,
+      issued,
+      currencies: uniqueCurrencyCodes(invoices, (i) => i.currency),
+    }
+  }, [invoicesQuery.data, currencyFilter])
 
   const invoices = invoicesQuery.data ?? []
   const payable = invoices.filter((i) => i.status === 'issued' || i.status === 'partially_paid')
@@ -189,6 +208,14 @@ export function BillingPanel({ firmId }: { firmId: string }) {
   return (
     <div className="workspace-full">
       {error ? <Alert variant="error">{error}</Alert> : null}
+
+      <CurrencyFilter
+        value={currencyFilter}
+        currencies={stats.currencies}
+        firmDefault={defaultCurrency}
+        onChange={setCurrencyFilter}
+        className="mb-3"
+      />
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard label="Outstanding" value={formatMoney(stats.outstanding, stats.currency)} accent="gold" />
@@ -229,7 +256,7 @@ export function BillingPanel({ firmId }: { firmId: string }) {
                 {draftMatterId ? (
                   <p className="text-xs text-muted">
                     {unbilledQuery.data?.length ?? 0} time · {unbilledExpensesQuery.data?.length ?? 0} expenses ·{' '}
-                    {formatMoney(unbilledSum, unbilledCurrency)} ready to invoice
+                    {formatMoney(unbilledSum, normalizeCurrencyCode(currencyFilter))} ready to invoice
                   </p>
                 ) : (
                   <p className="text-xs text-muted">Select a matter to load unbilled time and approved expenses.</p>

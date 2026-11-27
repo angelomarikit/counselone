@@ -1,11 +1,12 @@
 import { useState, type ReactNode } from 'react'
-import { useForm } from 'react-hook-form'
+import { Controller, useForm } from 'react-hook-form'
 import { z } from 'zod'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Building2, Check, Copy, Shield } from 'lucide-react'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { CurrencySelect } from '@/components/ui/currency-select'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { supabase } from '@/lib/supabase'
@@ -179,13 +180,19 @@ export function PlatformProvisionForm() {
                   <TwoColGrid>
                     <Field>
                       <Label htmlFor="default_currency">Default currency</Label>
-                      <Input
-                        id="default_currency"
-                        className="h-11 w-full uppercase"
-                        maxLength={3}
-                        placeholder="PHP"
-                        {...form.register('default_currency')}
+                      <Controller
+                        name="default_currency"
+                        control={form.control}
+                        render={({ field }) => (
+                          <CurrencySelect
+                            id="default_currency"
+                            value={field.value}
+                            onChange={field.onChange}
+                            showSearch
+                          />
+                        )}
                       />
+                      <FieldError message={form.formState.errors.default_currency?.message} />
                     </Field>
                     <Field>
                       <Label htmlFor="timezone">Timezone</Label>

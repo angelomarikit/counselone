@@ -1,5 +1,49 @@
 # CounselOne testing checklist
 
+## Revision 001 Phase C — calendar integration (2026-11-27)
+
+**Prerequisites:** Migration `20251210000001_revision_c_calendar_integration.sql`; deploy Edge Functions; set `CALENDAR_OAUTH_*` and provider client secrets in Supabase project secrets.
+
+| Test | Expected |
+|---|---|
+| Settings → Calendar integrations | Google + Microsoft cards; no fake “connected” without OAuth |
+| Connect (no server secrets) | Clear error: OAuth not configured |
+| Connect (with Google creds) | Redirect to Google; callback returns to settings with success banner |
+| Privacy defaults | External events use generic titles; matter names not exported by default |
+| Sync now | Creates/updates provider events; `calendar_event_mappings` rows; no duplicate on second sync |
+| Disconnect | Removes integration + server tokens |
+| `npm run build` / `npm run lint` | PASS (static) |
+
+**Live provider UAT:** NOT RUN until Google Cloud + Microsoft app registration complete.
+
+## Revision 001 Phase B — multi-currency (2026-11-27)
+
+**Prerequisites:** Migration `20251209000001_revision_b_currency.sql` (after Phase A migrations).
+
+| Test | Expected |
+|---|---|
+| Firm default currency (Settings) | Saves 3-letter code; used as default on new time/expense/cashbook |
+| Create time entry in USD | Row stores `currency = USD`; amount formatted as USD in lists |
+| Currency filter on Billing / Reports / Overview | KPIs and charts change with filter; no mixed-currency totals |
+| Draft invoice — mixed currencies on one matter | RPC error `mixed_currency_not_allowed`; friendly message in UI |
+| Draft invoice — single currency unbilled | Draft creates; invoice `currency` matches lines |
+| Client funds / Retainers hero stats | Totals respect currency filter |
+| Platform provision | Currency picker (not free-text) |
+| `npm run build` / `npm run lint` | PASS (static — 2026-11-27) |
+
+## Revision 001 Phase A — matter management (2026-11-27)
+
+**Prerequisites:** Migrations `20251204000001_matter_case_fields.sql` and `20251208000001_revision_a_matter_fields.sql`.
+
+| Test | Expected |
+|---|---|
+| Create **litigation** matter | Case details visible; case title required; matter number auto-assigned (`reference_number` ≠ docket) |
+| Create **non-litigation** matter | No case details; litigation columns null in DB |
+| Register labels | **New matter**, columns **Matter number** / **Matter name** |
+| Edit litigation → non-litigation with court data | Confirm dialog; snapshot row; fields cleared |
+| Practice groups page | Still manages `practice_areas`; matter form has no practice area picker |
+| `npm run build` / `npm run lint` | PASS (static — 2026-11-27) |
+
 ## Phase 8 re-audit — automated (2026-11-27, second pass)
 
 | Command | Result | Executor |
