@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Navigate, useNavigate } from 'react-router-dom'
+import { Link, Navigate, useNavigate } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
 import { z } from 'zod'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -56,6 +56,19 @@ export function LoginPage() {
     <AuthLayout
       title="Sign in to your account"
       subtitle="Pilot access only. Use the email and password issued for your firm or platform administrator account."
+      footer={
+        <p className="text-xs text-muted">
+          <Link to="/privacy" className="text-slate-teal hover:underline">
+            Privacy Policy
+          </Link>
+          <span aria-hidden className="px-2">
+            ·
+          </span>
+          <Link to="/terms" className="text-slate-teal hover:underline">
+            Terms of Service
+          </Link>
+        </p>
+      }
     >
       <form className="space-y-5" onSubmit={onSubmit}>
         {error ? <Alert variant="error">{error}</Alert> : null}

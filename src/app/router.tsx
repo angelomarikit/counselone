@@ -6,6 +6,8 @@ import { PostLoginEntry } from '@/features/auth/post-login-entry'
 import { ProtectedRoute } from '@/features/auth/protected-route'
 import { InviteAcceptEntry } from '@/pages/auth/invite-accept-entry'
 import { LoginPage } from '@/pages/auth/login-page'
+import { PrivacyPolicyPage } from '@/pages/legal/privacy-policy-page'
+import { TermsOfServicePage } from '@/pages/legal/terms-of-service-page'
 import { AppHomeRedirect } from '@/pages/app/app-home-redirect'
 import { AuditPage } from '@/pages/firm/audit-page'
 import { FirmSettingsPage } from '@/pages/firm/settings-page'
@@ -50,6 +52,8 @@ function FirmLayout() {
 export const router = createBrowserRouter([
   { path: '/', element: <PostLoginEntry /> },
   { path: '/login', element: <LoginPage /> },
+  { path: '/privacy', element: <PrivacyPolicyPage /> },
+  { path: '/terms', element: <TermsOfServicePage /> },
   // Pilot: forgot-password unlinked; route omitted until self-service recovery is enabled
   { path: '/invite/accept', element: <InviteAcceptEntry /> },
   {
