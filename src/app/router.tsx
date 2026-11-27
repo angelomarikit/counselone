@@ -2,6 +2,7 @@ import { createBrowserRouter, Navigate } from 'react-router-dom'
 import { AppShell } from '@/components/layout/app-shell'
 import { FirmProvider } from '@/features/firms/firm-provider'
 import { PlatformRoute } from '@/features/auth/platform-route'
+import { PostLoginEntry } from '@/features/auth/post-login-entry'
 import { ProtectedRoute } from '@/features/auth/protected-route'
 import { InviteAcceptEntry } from '@/pages/auth/invite-accept-entry'
 import { LoginPage } from '@/pages/auth/login-page'
@@ -16,7 +17,11 @@ import { PlatformShell } from '@/components/layout/platform-shell'
 import { PlatformDashboardPage } from '@/pages/platform/platform-dashboard-page'
 import { PlatformFirmDetailPage } from '@/pages/platform/platform-firm-detail-page'
 import { PlatformFirmsPage } from '@/pages/platform/platform-firms-page'
+import { PlatformInvoicesPage } from '@/pages/platform/platform-invoices-page'
 import { PlatformProvisionPage } from '@/pages/platform/platform-provision-page'
+import { PlatformReportsPage } from '@/pages/platform/platform-reports-page'
+import { PlatformSettingsPage } from '@/pages/platform/platform-settings-page'
+import { PlatformSubscriptionsPage } from '@/pages/platform/platform-subscriptions-page'
 import { MatterWorkspaceLayout } from '@/features/matters/matter-workspace-layout'
 import { MattersPage } from '@/pages/firm/matters/matters-page'
 import { ContactsPage } from '@/pages/firm/contacts/contacts-page'
@@ -43,7 +48,7 @@ function FirmLayout() {
 }
 
 export const router = createBrowserRouter([
-  { path: '/', element: <Navigate to="/app" replace /> },
+  { path: '/', element: <PostLoginEntry /> },
   { path: '/login', element: <LoginPage /> },
   // Pilot: forgot-password unlinked; route omitted until self-service recovery is enabled
   { path: '/invite/accept', element: <InviteAcceptEntry /> },
@@ -102,6 +107,10 @@ export const router = createBrowserRouter([
               { index: true, element: <PlatformDashboardPage /> },
               { path: 'firms', element: <PlatformFirmsPage /> },
               { path: 'firms/:firmId', element: <PlatformFirmDetailPage /> },
+              { path: 'subscriptions', element: <PlatformSubscriptionsPage /> },
+              { path: 'invoices', element: <PlatformInvoicesPage /> },
+              { path: 'reports', element: <PlatformReportsPage /> },
+              { path: 'settings', element: <PlatformSettingsPage /> },
               { path: 'provision', element: <PlatformProvisionPage /> },
             ],
           },
@@ -109,5 +118,5 @@ export const router = createBrowserRouter([
       },
     ],
   },
-  { path: '*', element: <Navigate to="/app" replace /> },
+  { path: '*', element: <PostLoginEntry /> },
 ])

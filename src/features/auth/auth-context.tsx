@@ -51,12 +51,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     void supabase.auth.getSession().then(({ data }) => {
       if (!mounted) return
       setSession(data.session)
-      setIsLoading(false)
+      if (!data.session) setIsLoading(false)
     })
 
     const { data: subscription } = supabase.auth.onAuthStateChange((_event, nextSession) => {
       setSession(nextSession)
-      setIsLoading(false)
+      if (!nextSession) setIsLoading(false)
     })
 
     return () => {
@@ -66,14 +66,31 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [isConfigured])
 
   useEffect(() => {
-    if (!session?.user.id || !isConfigured) {
+    if (!isConfigured) return
+
+    if (!session) {
       setProfile(null)
       setIsPlatformAdmin(false)
+      setIsLoading(false)
       return
     }
-    void loadProfile(session.user.id)
-    void loadPlatformAdmin()
-  }, [isConfigured, loadPlatformAdmin, loadProfile, session?.user.id])
+
+    if (!session.user.id) {
+      setIsLoading(false)
+      return
+    }
+
+    let cancelled = false
+    setIsLoading(true)
+
+    void Promise.all([loadProfile(session.user.id), loadPlatformAdmin()]).finally(() => {
+      if (!cancelled) setIsLoading(false)
+    })
+
+    return () => {
+      cancelled = true
+    }
+  }, [isConfigured, loadPlatformAdmin, loadProfile, session])
 
   const signOut = useCallback(async () => {
     await supabase.auth.signOut()

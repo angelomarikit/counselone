@@ -16,6 +16,18 @@ function pageMeta(pathname: string): { title: string; subtitle?: string } {
       subtitle: 'Search tenants and manage subscription profiles.',
     }
   }
+  if (pathname.startsWith('/platform/subscriptions')) {
+    return { title: 'Firm subscriptions', subtitle: 'Billing profiles and manual invoices per firm.' }
+  }
+  if (pathname.startsWith('/platform/invoices')) {
+    return { title: 'Invoices', subtitle: 'Draft, send, and record subscription payments.' }
+  }
+  if (pathname.startsWith('/platform/reports')) {
+    return { title: 'Reports', subtitle: 'Revenue and subscription analytics.' }
+  }
+  if (pathname.startsWith('/platform/settings')) {
+    return { title: 'Settings', subtitle: 'Platform billing identity and invoice defaults.' }
+  }
   if (pathname.startsWith('/platform/provision')) {
     return {
       title: 'Provision firm',

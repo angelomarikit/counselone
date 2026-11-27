@@ -33,6 +33,7 @@ export type FundLedgerEntryType = 'deposit' | 'refund' | 'disbursement' | 'invoi
 export type RetainerStatus = 'active' | 'expired' | 'closed'
 export type FirmAccountType = 'partner' | 'standard' | 'trial' | 'suspended_billing'
 export type FirmBillingStatus = 'none' | 'payment_pending' | 'active' | 'past_due'
+export type PlatformInvoiceStatus = 'draft' | 'sent' | 'paid' | 'void'
 
 export interface Database {
   public: {
@@ -1271,6 +1272,66 @@ export interface Database {
         }
         Returns: undefined
       }
+      platform_dashboard_metrics: {
+        Args: Record<string, never>
+        Returns: Json
+      }
+      platform_list_invoices: {
+        Args: {
+          p_firm_id?: string
+          p_status?: PlatformInvoiceStatus
+          p_limit?: number
+        }
+        Returns: {
+          id: string
+          firm_id: string
+          firm_name: string
+          invoice_number: string
+          amount_php: number
+          due_date: string
+          status: PlatformInvoiceStatus
+          sent_to_email: string | null
+          sent_at: string | null
+          paid_at: string | null
+          period_label: string | null
+          created_at: string
+        }[]
+      }
+      platform_create_invoice: {
+        Args: {
+          p_firm_id: string
+          p_amount_php?: number
+          p_due_date: string
+          p_period_label?: string
+          p_operator_notes?: string
+        }
+        Returns: string
+      }
+      platform_send_invoice: {
+        Args: { p_invoice_id: string; p_sent_to_email: string }
+        Returns: undefined
+      }
+      platform_mark_invoice_paid: {
+        Args: { p_invoice_id: string }
+        Returns: undefined
+      }
+      platform_get_operator_settings: {
+        Args: Record<string, never>
+        Returns: Json
+      }
+      platform_upsert_operator_settings: {
+        Args: {
+          p_billing_entity_name: string
+          p_support_email?: string
+          p_default_due_days?: number
+          p_invoice_footer_notes?: string
+        }
+        Returns: undefined
+      }
+      platform_reports_summary: {
+        Args: Record<string, never>
+        Returns: Json
+      }
       has_permission: {
         Args: { p_firm_id: string; p_permission_code: string }
         Returns: boolean
@@ -1567,6 +1628,7 @@ export interface Database {
       firm_status: FirmStatus
       firm_account_type: FirmAccountType
       firm_billing_status: FirmBillingStatus
+      platform_invoice_status: PlatformInvoiceStatus
       membership_status: MembershipStatus
       invitation_status: InvitationStatus
       contact_kind: ContactKind

@@ -18,6 +18,7 @@ const RPC_MESSAGES: Record<string, string> = {
   lead_not_found: 'This inquiry could not be found.',
   conflict_not_cleared: 'Run a conflict check and record a decision before converting this inquiry.',
   duplicate_slug: 'That workspace name is already in use.',
+  invoice_not_found: 'That invoice could not be found.',
 }
 
 const CODE_MESSAGES: Record<string, string> = {
