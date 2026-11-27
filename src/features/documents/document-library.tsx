@@ -225,6 +225,31 @@ export function DocumentLibrary({
     await downloadDocument(version.storage_path, version.file_name)
   }
 
+  const archiveDocument = async (documentId: string, title: string) => {
+    if (!window.confirm(`Remove "${title}" from this library? The file stays in storage for audit purposes.`)) return
+    setBusy(true)
+    setError(null)
+    const { error: updateErr } = await supabase
+      .from('documents')
+      .update({ archived_at: new Date().toISOString() })
+      .eq('id', documentId)
+      .eq('firm_id', firmId)
+    if (updateErr) {
+      setBusy(false)
+      setError(formatUserError(updateErr, 'Could not delete this document.'))
+      return
+    }
+    await supabase.rpc('log_audit_event', {
+      p_firm_id: firmId,
+      p_action: 'document.archived',
+      p_entity_type: 'document',
+      p_entity_id: documentId,
+    })
+    setSearchResults(null)
+    await queryClient.invalidateQueries({ queryKey: ['documents', firmId] })
+    setBusy(false)
+  }
+
   const rows = searchResults
     ? searchResults.map((r) => ({ id: r.document_id, title: r.title, isSearch: true as const }))
     : (docsQuery.data ?? []).map((d) => ({ ...d, isSearch: false as const }))
@@ -279,7 +304,7 @@ export function DocumentLibrary({
             <Alert variant="error">
               {docsQuery.error instanceof Error
                 ? docsQuery.error.message
-                : 'Unable to load documents. Confirm Phase 3 migrations are applied.'}
+                : 'Unable to load documents.'}
             </Alert>
           ) : null}
           <div className="flex flex-col gap-3 sm:flex-row">
@@ -429,6 +454,17 @@ export function DocumentLibrary({
                             Download
                           </Button>
                         ) : null)}
+                      {hasPermission('document.archive') ? (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="danger"
+                          disabled={busy}
+                          onClick={() => void archiveDocument(row.id, row.title)}
+                        >
+                          Delete
+                        </Button>
+                      ) : null}
                     </div>
                   </li>
                 )
@@ -437,10 +473,6 @@ export function DocumentLibrary({
           )}
         </CardContent>
       </Card>
-      <p className="text-xs text-muted">
-        Full-text body indexing and semantic similarity search require a separate approval — Phase 3 uses PostgreSQL
-        title/description search only.
-      </p>
     </div>
   )
 }
