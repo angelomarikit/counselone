@@ -38,9 +38,12 @@ export function TopBar({
           <Breadcrumbs items={breadcrumbs} />
         </div>
 
-        <div className="ml-auto flex items-center gap-2 md:gap-3">
+        <div className="ml-auto flex min-w-0 items-center gap-2 md:gap-3">
           {firmId ? (
-            <GlobalSearch firmId={firmId} className="hidden w-44 sm:block md:w-56 lg:w-64 xl:w-72" />
+            <GlobalSearch
+              firmId={firmId}
+              className="hidden w-64 min-w-[16rem] sm:block md:w-80 lg:w-[22rem] xl:w-[26rem]"
+            />
           ) : null}
 
           <div className="flex shrink-0 items-center gap-2">
