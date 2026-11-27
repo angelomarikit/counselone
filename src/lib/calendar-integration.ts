@@ -64,3 +64,10 @@ export async function runCalendarSync(firmId: string, integrationId: string) {
 export function isCalendarOAuthConfiguredError(code: string | undefined) {
   return code === 'calendar_oauth_not_configured' || code === 'calendar_provider_not_configured'
 }
+
+/** Public URL — must match Google/Microsoft app redirect URI and Supabase secret CALENDAR_OAUTH_REDIRECT_URI. */
+export function calendarOAuthCallbackUrl(): string | null {
+  const { url } = getSupabaseConfig()
+  if (!url) return null
+  return `${url.replace(/\/$/, '')}/functions/v1/calendar-oauth-callback`
+}

@@ -9,6 +9,7 @@ import { Label } from '@/components/ui/label'
 import { Select } from '@/components/ui/select'
 import { useFirm } from '@/features/firms/firm-provider'
 import {
+  calendarOAuthCallbackUrl,
   isCalendarOAuthConfiguredError,
   runCalendarSync,
   startCalendarOAuth,
@@ -44,6 +45,7 @@ const PROVIDERS: { id: CalendarProvider; label: string; hint: string }[] = [
 ]
 
 export function CalendarIntegrationsSection({ firmId }: { firmId: string }) {
+  const oauthCallbackUrl = calendarOAuthCallbackUrl()
   const queryClient = useQueryClient()
   const { hasPermission } = useFirm()
   const [searchParams, setSearchParams] = useSearchParams()
@@ -198,6 +200,23 @@ export function CalendarIntegrationsSection({ firmId }: { firmId: string }) {
           access in this workspace to your selected external calendar. Tokens stay on the server and are never stored in the
           browser.
         </p>
+
+        {oauthCallbackUrl ? (
+          <Alert variant="info">
+            <p className="text-sm">
+              If Google shows <strong>redirect_uri_mismatch</strong>, add this exact URL under Google Cloud → Credentials →
+              your OAuth client → <strong>Authorized redirect URIs</strong> (and set the same value as Supabase secret{' '}
+              <code className="text-xs">CALENDAR_OAUTH_REDIRECT_URI</code>):
+            </p>
+            <p className="mt-2 break-all rounded-md border border-border/80 bg-surface px-2 py-1.5 font-mono text-xs text-midnight-navy">
+              {oauthCallbackUrl}
+            </p>
+            <p className="mt-2 text-xs text-muted">
+              Do not use your Vercel site URL here — only this Supabase callback. After Google signs in, you are redirected back
+              to CounselOne via <code className="text-xs">APP_BASE_URL</code> on the server.
+            </p>
+          </Alert>
+        ) : null}
 
         {error ? <Alert variant="error">{error}</Alert> : null}
         {info ? <Alert variant="success">{info}</Alert> : null}
