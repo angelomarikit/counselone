@@ -1,0 +1,137 @@
+type ErrorLike = {
+  message?: string
+  code?: string
+  details?: string
+  hint?: string
+}
+
+const RPC_MESSAGES: Record<string, string> = {
+  missing_permission: 'You do not have permission to complete this action. Ask your managing partner if you need access.',
+  not_authenticated: 'Your session has expired. Please sign in again.',
+  not_a_member: 'You are not a member of this workspace.',
+  platform_admin_required: 'This action is only available to platform administrators.',
+  firm_not_found: 'This firm workspace could not be found.',
+  missing_calendar_create: 'You do not have permission to add calendar events.',
+  missing_document_create: 'You do not have permission to upload documents.',
+  no_active_membership: 'Your account is not active in this workspace.',
+  matter_not_found: 'This matter could not be found.',
+  lead_not_found: 'This inquiry could not be found.',
+  conflict_not_cleared: 'Run a conflict check and record a decision before converting this inquiry.',
+  duplicate_slug: 'That workspace name is already in use.',
+}
+
+const CODE_MESSAGES: Record<string, string> = {
+  '23505': 'A record with these details already exists.',
+  '42501': 'You do not have permission to save this item.',
+  '23503': 'This item is linked to another record and cannot be saved as entered.',
+  '23502': 'Please fill in all required fields.',
+  PGRST116: 'The record could not be found.',
+}
+
+export function formatUserError(error: unknown, fallback = 'Something went wrong. Please try again.'): string {
+  if (typeof error === 'string') {
+    return friendlyFromText(error) ?? error
+  }
+  if (error instanceof Error) {
+    const friendly = friendlyFromText(error.message)
+    return friendly ?? fallback
+  }
+  if (error && typeof error === 'object' && 'message' in error) {
+    const e = error as ErrorLike
+    const raw = e.message ?? ''
+    const friendly = friendlyFromText(raw)
+    if (friendly) return friendly
+    const codeMsg = e.code ? CODE_MESSAGES[e.code] : undefined
+    if (codeMsg) return codeMsg
+    if (raw.toLowerCase().includes('jwt') || raw.toLowerCase().includes('session')) {
+      return 'Your session has expired. Please sign in again.'
+    }
+    if (raw.includes('Failed to fetch') || raw.includes('NetworkError')) {
+      return 'We could not reach the server. Check your connection and try again.'
+    }
+    if (raw.length > 0 && !looksTechnical(raw)) return raw
+  }
+  return fallback
+}
+
+function friendlyFromText(message: string): string | null {
+  const lower = message.toLowerCase()
+  for (const [key, text] of Object.entries(RPC_MESSAGES)) {
+    if (lower.includes(key)) return text
+  }
+  for (const [key, text] of Object.entries(CODE_MESSAGES)) {
+    if (message.includes(key)) return text
+  }
+  if (lower.includes('row-level security') || lower.includes('rls')) {
+    return 'You do not have permission to save this item.'
+  }
+  if (lower.includes('violates foreign key')) {
+    return 'A related record is missing or was removed. Refresh the page and try again.'
+  }
+  if (lower.includes('duplicate key')) {
+    return 'This record already exists.'
+  }
+  if (lower.includes('schema cache') || lower.includes('could not find the function')) {
+    return 'This feature is not available on the server yet. Your administrator needs to apply the latest database updates in Supabase.'
+  }
+  if (looksTechnical(message)) return null
+  return null
+}
+
+function looksTechnical(message: string): boolean {
+  const lower = message.toLowerCase()
+  return (
+    lower.includes('supabase') ||
+    lower.includes('postgres') ||
+    lower.includes('pgrst') ||
+    lower.includes('schema cache') ||
+    lower.includes('migration') ||
+    lower.includes('rpc') ||
+    lower.includes('sql') ||
+    lower.includes('jwt expired') ||
+    /relation ".*" does not exist/.test(lower)
+  )
+}
+
+export const SAVE_SUCCESS = {
+  caseCreated: (title: string) => ({
+    title: 'Case saved',
+    message: `"${title}" has been added to your matters.`,
+  }),
+  contactSaved: (name: string) => ({
+    title: 'Contact saved',
+    message: `${name} is now in your directory.`,
+  }),
+  inquirySaved: (title: string) => ({
+    title: 'Inquiry saved',
+    message: `"${title}" has been recorded for conflict review.`,
+  }),
+  documentUploaded: (name: string) => ({
+    title: 'Document saved',
+    message: `"${name}" was uploaded successfully.`,
+  }),
+  documentVersion: {
+    title: 'New version saved',
+    message: 'The document version was uploaded successfully.',
+  },
+  folderCreated: (name: string) => ({
+    title: 'Folder created',
+    message: `"${name}" is ready for files.`,
+  }),
+  taskCreated: (title: string) => ({
+    title: 'Task saved',
+    message: `"${title}" has been added to your task list.`,
+  }),
+  calendarEvent: {
+    title: 'Event saved',
+    message: 'The calendar event was added to your legal calendar.',
+  },
+  matterUpdated: {
+    title: 'Changes saved',
+    message: 'This case was updated successfully.',
+  },
+  conflictRecorded: {
+    title: 'Decision recorded',
+    message: 'The conflict review decision has been saved.',
+  },
+} as const

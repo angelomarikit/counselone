@@ -8,7 +8,6 @@ import {
   Gavel,
   HelpCircle,
   Plus,
-  RefreshCw,
   TriangleAlert,
   Upload,
 } from 'lucide-react'
@@ -20,6 +19,8 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select } from '@/components/ui/select'
 import { EmptyState } from '@/components/layout/empty-state'
+import { SaveSuccessModal } from '@/components/ui/save-success-modal'
+import { SAVE_SUCCESS, formatUserError } from '@/lib/user-messages'
 import { useFirm } from '@/features/firms/firm-provider'
 import {
   addMonths,
@@ -75,7 +76,7 @@ type TaskRow = {
 
 type Item = CalendarEventRow | TaskRow
 
-function tabKinds(tab: CalendarTab): readonly string[] | 'tasks' | 'sync' {
+function tabKinds(tab: CalendarTab): readonly string[] | 'tasks' {
   switch (tab) {
     case 'court':
       return ['hearing']
@@ -83,8 +84,6 @@ function tabKinds(tab: CalendarTab): readonly string[] | 'tasks' | 'sync' {
       return ['deadline']
     case 'tasks':
       return 'tasks'
-    case 'sync':
-      return 'sync'
     default:
       return EVENT_KINDS
   }
@@ -121,6 +120,7 @@ export function LegalCalendarPanel({ firmId }: { firmId: string }) {
   const [showTour, setShowTour] = useState(false)
   const [showAdd, setShowAdd] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [success, setSuccess] = useState<{ title: string; message: string } | null>(null)
   const [info, setInfo] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [form, setForm] = useState({
@@ -218,7 +218,6 @@ export function LegalCalendarPanel({ firmId }: { firmId: string }) {
     const events = eventRows
     const tasks = taskRows
     let items: Item[] = []
-    if (kinds === 'sync') return []
     if (kinds === 'tasks') items = tasks
     else {
       const set = new Set(kinds)
@@ -293,8 +292,9 @@ export function LegalCalendarPanel({ firmId }: { firmId: string }) {
       p_kind: form.kind as Database['public']['Tables']['calendar_events']['Row']['kind'],
     })
     setBusy(false)
-    if (cErr) setError(cErr.message)
+    if (cErr) setError(formatUserError(cErr, 'Could not save this event. Please try again.'))
     else {
+      setSuccess(SAVE_SUCCESS.calendarEvent)
       setForm({ title: '', kind: 'deadline', starts_at: '', matter_id: '' })
       setShowAdd(false)
       await queryClient.invalidateQueries({ queryKey: ['legal-calendar-events', firmId] })
@@ -338,11 +338,16 @@ export function LegalCalendarPanel({ firmId }: { firmId: string }) {
     { id: 'court', label: 'Court dates', icon: Gavel },
     { id: 'filing', label: 'Filing deadlines', icon: FileText },
     { id: 'tasks', label: 'Tasks & reminders', icon: Bell },
-    { id: 'sync', label: 'Calendar sync', icon: RefreshCw },
   ]
 
   return (
     <div className="space-y-4">
+      <SaveSuccessModal
+        open={Boolean(success)}
+        title={success?.title ?? ''}
+        message={success?.message}
+        onClose={() => setSuccess(null)}
+      />
       <div className="calendar-hero">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
           <div>
@@ -380,7 +385,7 @@ export function LegalCalendarPanel({ firmId }: { firmId: string }) {
 
       {showTour ? (
         <Alert variant="info">
-          Pick a date on the month grid to see obligations. Use tabs to focus on court dates or filings. Export CSV/ICS for your own backups; Outlook/Google sync is on the Calendar sync tab (coming soon).
+          Pick a date on the month grid to see obligations. Use tabs to focus on court dates or filings. Export CSV or ICS from the header for backups.
         </Alert>
       ) : null}
       {info ? <Alert variant="info">{info}</Alert> : null}
@@ -407,18 +412,7 @@ export function LegalCalendarPanel({ firmId }: { firmId: string }) {
         })}
       </div>
 
-      {tab === 'sync' ? (
-        <Card>
-          <CardContent className="py-10">
-            <EmptyState
-              icon={RefreshCw}
-              title="Calendar sync"
-              description="Authorized Google Calendar and Outlook connections are planned (E07). Events you create here export via ICS today."
-            />
-          </CardContent>
-        </Card>
-      ) : (
-        <>
+      <>
           <div className="flex flex-col gap-3 rounded-xl border border-border/80 bg-surface px-4 py-3 lg:flex-row lg:items-center lg:justify-between">
             <div className="flex flex-wrap items-center gap-2">
               <Button type="button" variant="ghost" size="sm" onClick={() => setMonthCursor((m) => addMonths(m, -1))} aria-label="Previous month">
@@ -598,8 +592,7 @@ export function LegalCalendarPanel({ firmId }: { firmId: string }) {
               </CardContent>
             </Card>
           </div>
-        </>
-      )}
+      </>
 
       {showAdd ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-midnight-navy/40 p-4" role="dialog" aria-modal="true">

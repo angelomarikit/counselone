@@ -10,6 +10,8 @@ import { Label } from '@/components/ui/label'
 import { Select } from '@/components/ui/select'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { EmptyState } from '@/components/layout/empty-state'
+import { SaveSuccessModal } from '@/components/ui/save-success-modal'
+import { SAVE_SUCCESS, formatUserError } from '@/lib/user-messages'
 import { useFirm } from '@/features/firms/firm-provider'
 import { useFirmMemberOptions } from '@/features/tasks/use-firm-member-options'
 import { supabase } from '@/lib/supabase'
@@ -64,6 +66,7 @@ export function TaskPanel({
   const { hasPermission } = useFirm()
   const members = useFirmMemberOptions(firmId)
   const [error, setError] = useState<string | null>(null)
+  const [success, setSuccess] = useState<{ title: string; message: string } | null>(null)
   const [busy, setBusy] = useState(false)
   const [filter, setFilter] = useState<'all' | 'mine' | 'overdue'>('all')
   const [form, setForm] = useState({
@@ -147,8 +150,9 @@ export function TaskPanel({
       p_due_at: dueAt,
     })
     setBusy(false)
-    if (cErr) setError(cErr.message)
+    if (cErr) setError(formatUserError(cErr, 'Could not save this task. Please try again.'))
     else {
+      setSuccess(SAVE_SUCCESS.taskCreated(form.title.trim()))
       setForm({
         title: '',
         description: '',
@@ -168,8 +172,11 @@ export function TaskPanel({
       p_task_id: taskId,
       p_status: status,
     })
-    if (uErr) setError(uErr.message)
-    else await queryClient.invalidateQueries({ queryKey: ['tasks', firmId] })
+    if (uErr) setError(formatUserError(uErr, 'Could not update this task.'))
+    else {
+      setSuccess({ title: 'Task updated', message: 'The task status was saved.' })
+      await queryClient.invalidateQueries({ queryKey: ['tasks', firmId] })
+    }
   }
 
   if (!hasPermission('task.read')) {
@@ -180,6 +187,12 @@ export function TaskPanel({
 
   return (
     <div className="panel-shell">
+      <SaveSuccessModal
+        open={Boolean(success)}
+        title={success?.title ?? ''}
+        message={success?.message}
+        onClose={() => setSuccess(null)}
+      />
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-2">
           <ClipboardList className="h-5 w-5 text-slate-teal" />
@@ -198,11 +211,7 @@ export function TaskPanel({
 
       {error ? <Alert variant="error">{error}</Alert> : null}
       {tasksQuery.error ? (
-        <Alert variant="error">
-          {(tasksQuery.error as Error).message.includes('schema')
-            ? 'Apply migration 20251130000001_phase4_tasks_calendar.sql in Supabase.'
-            : (tasksQuery.error as Error).message}
-        </Alert>
+        <Alert variant="error">{formatUserError(tasksQuery.error, 'Could not load tasks. Refresh the page and try again.')}</Alert>
       ) : null}
 
       <div

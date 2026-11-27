@@ -38,7 +38,7 @@
 | Feature | UI label | Actual |
 |---|---|---|
 | Calendar import | Import button | Info message only |
-| Calendar sync tab | Calendar sync | E07 deferred; ICS export available |
+| Calendar sync tab | Removed (pilot); ICS export in header | E07 / Google later |
 | AI client role | Badge on matter form | No backend auto-detect |
 
 ### UI/UX (static)

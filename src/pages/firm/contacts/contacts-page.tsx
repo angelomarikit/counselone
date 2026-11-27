@@ -16,6 +16,8 @@ import {
 import { PageHeader } from '@/components/layout/page-header'
 import { EmptyState } from '@/components/layout/empty-state'
 import { Alert } from '@/components/ui/alert'
+import { SaveSuccessModal } from '@/components/ui/save-success-modal'
+import { SAVE_SUCCESS, formatUserError } from '@/lib/user-messages'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -42,6 +44,7 @@ export function ContactsPage() {
   const [showCreate, setShowCreate] = useState(false)
   const [globalFilter, setGlobalFilter] = useState('')
   const [error, setError] = useState<string | null>(null)
+  const [success, setSuccess] = useState<{ title: string; message: string } | null>(null)
 
   const query = useQuery({
     queryKey: ['contacts', firmId],
@@ -114,10 +117,11 @@ export function ContactsPage() {
       created_by: user.user?.id,
     })
     if (insErr) {
-      setError(insErr.message)
+      setError(formatUserError(insErr, 'Could not save this contact. Check the details and try again.'))
       return
     }
     closeCreateModal()
+    setSuccess(SAVE_SUCCESS.contactSaved(values.display_name.trim()))
     await queryClient.invalidateQueries({ queryKey: ['contacts', firmId] })
   })
 
@@ -148,6 +152,13 @@ export function ContactsPage() {
         }
       />
 
+      <SaveSuccessModal
+        open={Boolean(success)}
+        title={success?.title ?? ''}
+        message={success?.message}
+        onClose={() => setSuccess(null)}
+      />
+
       <ContactCreateModal
         open={showCreate}
         error={error}
@@ -162,7 +173,7 @@ export function ContactsPage() {
           {query.isLoading ? (
             <p className="text-sm text-muted">Loading…</p>
           ) : query.error ? (
-            <Alert variant="error">{query.error.message}</Alert>
+            <Alert variant="error">{formatUserError(query.error)}</Alert>
           ) : !query.data?.length ? (
             <EmptyState title="No contacts" description="Add contacts for matters and intake." />
           ) : (

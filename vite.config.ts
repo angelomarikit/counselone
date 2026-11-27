@@ -6,11 +6,31 @@ import { defineConfig } from 'vite'
 
 const rootDir = path.dirname(fileURLToPath(import.meta.url))
 
-export default defineConfig({
-  plugins: [react(), tailwindcss()],
+function absoluteOgImageUrl(siteUrl: string | undefined): string | null {
+  if (!siteUrl?.trim()) return null
+  return `${siteUrl.replace(/\/$/, '')}/og-image.jpg`
+}
+
+export default defineConfig(() => {
+  const siteUrl = process.env.VITE_SITE_URL
+  const ogImage = absoluteOgImageUrl(siteUrl)
+
+  return {
+  plugins: [
+    react(),
+    tailwindcss(),
+    {
+      name: 'counselone-og-image-url',
+      transformIndexHtml(html) {
+        if (!ogImage) return html
+        return html.replaceAll('content="/og-image.jpg"', `content="${ogImage}"`)
+      },
+    },
+  ],
   resolve: {
     alias: {
       '@': path.resolve(rootDir, 'src'),
     },
   },
+  }
 })

@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom'
 import { Alert } from '@/components/ui/alert'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { supabase } from '@/lib/supabase'
+import { formatUserError } from '@/lib/user-messages'
 import type { PlatformFirmListRow } from '@/features/platform/platform-firm-types'
 
 export function PlatformDashboardPage() {
@@ -27,7 +28,7 @@ export function PlatformDashboardPage() {
   return (
     <div className="mx-auto w-full max-w-7xl space-y-8">
       {firmsQuery.error ? (
-        <Alert variant="error">{(firmsQuery.error as Error).message}</Alert>
+        <Alert variant="error">{formatUserError(firmsQuery.error, 'Could not load the firm directory. Try again in a moment.')}</Alert>
       ) : null}
 
       <div className="grid gap-4 sm:grid-cols-3">

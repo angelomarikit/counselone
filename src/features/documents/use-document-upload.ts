@@ -1,4 +1,5 @@
 import { supabase } from '@/lib/supabase'
+import { formatUserError } from '@/lib/user-messages'
 
 const BUCKET = 'firm-documents'
 const MAX_BYTES = 50 * 1024 * 1024
@@ -101,24 +102,5 @@ function formatUploadError(
   err: { message?: string; code?: string; details?: string; hint?: string },
   fallback: string,
 ) {
-  const msg = err.message ?? fallback
-  const hintMap: Record<string, string> = {
-    missing_document_create:
-      ' Your user is missing document.create on this firm — run supabase/scripts/grant_workspace_managing_partner.sql then sign in again.',
-    no_active_membership:
-      ' No active firm membership for this workspace — run grant_workspace_managing_partner.sql for this firm.',
-    not_authenticated: ' Session expired — sign in again.',
-  }
-  for (const key of Object.keys(hintMap)) {
-    if (msg.includes(key)) {
-      return new Error(msg + hintMap[key])
-    }
-  }
-  if (msg.includes('row-level security') || err.code === '42501') {
-    return new Error(
-      msg +
-        ' Apply migration 20251129000004_document_upload_rpc.sql (and 000001–000003 if not yet applied), then retry.',
-    )
-  }
-  return new Error([msg, err.details, err.hint].filter(Boolean).join(' '))
+  return new Error(formatUserError(err, fallback))
 }

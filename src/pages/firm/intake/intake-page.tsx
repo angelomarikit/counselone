@@ -7,6 +7,8 @@ import { Plus } from 'lucide-react'
 import { PageHeader } from '@/components/layout/page-header'
 import { EmptyState } from '@/components/layout/empty-state'
 import { Alert } from '@/components/ui/alert'
+import { SaveSuccessModal } from '@/components/ui/save-success-modal'
+import { SAVE_SUCCESS, formatUserError } from '@/lib/user-messages'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -32,6 +34,7 @@ export function IntakePage() {
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [showCreate, setShowCreate] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [success, setSuccess] = useState<{ title: string; message: string } | null>(null)
   const [rationale, setRationale] = useState('')
 
   const leadsQuery = useQuery({
@@ -88,10 +91,11 @@ export function IntakePage() {
       created_by: user.user?.id,
     })
     if (insErr) {
-      setError(insErr.message)
+      setError(formatUserError(insErr, 'Could not save this inquiry. Please try again.'))
       return
     }
     setShowCreate(false)
+    setSuccess(SAVE_SUCCESS.inquirySaved(values.title.trim()))
     form.reset()
     await queryClient.invalidateQueries({ queryKey: ['leads', firmId] })
   })
@@ -100,7 +104,8 @@ export function IntakePage() {
     if (!selectedId) return
     setError(null)
     const { error: rpcErr } = await supabase.rpc('run_lead_conflict_check', { p_lead_id: selectedId })
-    if (rpcErr) setError(rpcErr.message)
+    if (rpcErr) setError(formatUserError(rpcErr, 'Could not run the conflict check. Please try again.'))
+    else setSuccess({ title: 'Conflict check complete', message: 'Review the results below and record your decision.' })
     await queryClient.invalidateQueries({ queryKey: ['lead-detail', selectedId] })
     await queryClient.invalidateQueries({ queryKey: ['leads', firmId] })
   }
@@ -115,7 +120,8 @@ export function IntakePage() {
       p_decision: decision,
       p_rationale: rationale.trim(),
     })
-    if (rpcErr) setError(rpcErr.message)
+    if (rpcErr) setError(formatUserError(rpcErr, 'Could not save your conflict decision. Please try again.'))
+    else setSuccess(SAVE_SUCCESS.conflictRecorded)
     await queryClient.invalidateQueries({ queryKey: ['lead-detail', selectedId] })
     await queryClient.invalidateQueries({ queryKey: ['leads', firmId] })
   }
@@ -124,7 +130,7 @@ export function IntakePage() {
     if (!selectedId || !firmId) return
     const { data, error: rpcErr } = await supabase.rpc('convert_lead_to_matter', { p_lead_id: selectedId })
     if (rpcErr) {
-      setError(rpcErr.message)
+      setError(formatUserError(rpcErr, 'Could not convert this inquiry to a matter. Check conflict status and try again.'))
       return
     }
     const matterId = (data as { matter_id?: string } | null)?.matter_id
@@ -141,6 +147,12 @@ export function IntakePage() {
 
   return (
     <>
+      <SaveSuccessModal
+        open={Boolean(success)}
+        title={success?.title ?? ''}
+        message={success?.message}
+        onClose={() => setSuccess(null)}
+      />
       <PageHeader
         title="Client Intake"
         description="Inquiries, conflict review and conversion to matters."

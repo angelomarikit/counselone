@@ -4,6 +4,8 @@ import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Building2, Gavel, Scale, User, UserPlus, X } from 'lucide-react'
 import { Alert } from '@/components/ui/alert'
+import { SaveSuccessModal } from '@/components/ui/save-success-modal'
+import { SAVE_SUCCESS, formatUserError } from '@/lib/user-messages'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -68,6 +70,7 @@ export function MatterCreateForm({
 }) {
   const { hasPermission } = useFirm()
   const [error, setError] = useState<string | null>(null)
+  const [success, setSuccess] = useState<{ title: string; message: string; matterId: string } | null>(null)
   const canCreateContact = hasPermission('contact.create')
   const [parties, setParties] = useState<PendingParty[]>([])
   const [existingContactId, setExistingContactId] = useState('')
@@ -195,7 +198,7 @@ export function MatterCreateForm({
       .select('id, display_name, kind')
       .single()
     if (insErr || !inserted) {
-      setError(insErr?.message ?? 'Could not create contact')
+      setError(formatUserError(insErr, 'Could not add this contact. Check the details and try again.'))
       return
     }
     setParties((prev) => [
@@ -221,7 +224,7 @@ export function MatterCreateForm({
       p_firm_id: firmId,
     })
     if (refErr) {
-      setError(refErr.message)
+      setError(formatUserError(refErr, 'Could not create this case. Please try again.'))
       return
     }
     const reference_number = refData as string
@@ -258,7 +261,7 @@ export function MatterCreateForm({
       .single()
 
     if (insErr || !inserted) {
-      setError(insErr?.message ?? 'Could not create matter')
+      setError(formatUserError(insErr, 'Could not create this case. Check required fields and try again.'))
       return
     }
 
@@ -294,10 +297,22 @@ export function MatterCreateForm({
       p_metadata: { reference_number },
     })
 
-    onCreated(matterId)
+    const saved = SAVE_SUCCESS.caseCreated(values.title.trim())
+    setSuccess({ ...saved, matterId })
   })
 
   return (
+  <>
+    <SaveSuccessModal
+      open={Boolean(success)}
+      title={success?.title ?? ''}
+      message={success?.message}
+      onClose={() => {
+        const id = success?.matterId
+        setSuccess(null)
+        if (id) onCreated(id)
+      }}
+    />
     <form className="space-y-6" onSubmit={onSubmit}>
       {error ? <Alert variant="error">{error}</Alert> : null}
 
@@ -621,5 +636,6 @@ export function MatterCreateForm({
         </Button>
       </div>
     </form>
+  </>
   )
 }

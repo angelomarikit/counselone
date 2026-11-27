@@ -1,6 +1,6 @@
 export type CalendarUrgency = 'past' | 'critical' | 'soon' | 'normal'
 
-export type CalendarTab = 'all' | 'court' | 'filing' | 'tasks' | 'sync'
+export type CalendarTab = 'all' | 'court' | 'filing' | 'tasks'
 
 export type CalendarView = 'month' | 'week' | 'day' | 'list'
 

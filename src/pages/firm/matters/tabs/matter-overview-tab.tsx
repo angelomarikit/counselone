@@ -1,5 +1,5 @@
 import type { MatterRecord } from '@/features/matters/matter-workspace-layout'
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import type { MatterStatus } from '@/types/database'
 
@@ -16,6 +16,8 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Alert } from '@/components/ui/alert'
+import { SaveSuccessModal } from '@/components/ui/save-success-modal'
+import { SAVE_SUCCESS, formatUserError } from '@/lib/user-messages'
 import { useFirm } from '@/features/firms/firm-provider'
 import { supabase } from '@/lib/supabase'
 
@@ -28,6 +30,7 @@ export function MatterOverviewTab({
 }) {
   const { hasPermission } = useFirm()
   const canEdit = hasPermission('matter.edit')
+  const [success, setSuccess] = useState<{ title: string; message: string } | null>(null)
 
   const form = useForm<OverviewFormValues>({
     defaultValues: {
@@ -65,7 +68,7 @@ export function MatterOverviewTab({
       })
       .eq('id', matter.id)
     if (error) {
-      form.setError('root', { message: error.message })
+      form.setError('root', { message: formatUserError(error, 'Could not save changes to this case.') })
       return
     }
     if (prevStatus !== values.status) {
@@ -83,11 +86,18 @@ export function MatterOverviewTab({
       p_entity_type: 'matter',
       p_entity_id: matter.id,
     })
+    setSuccess(SAVE_SUCCESS.matterUpdated)
     void refetch()
   })
 
   return (
     <div className="grid gap-6 lg:grid-cols-2">
+      <SaveSuccessModal
+        open={Boolean(success)}
+        title={success?.title ?? ''}
+        message={success?.message}
+        onClose={() => setSuccess(null)}
+      />
       <Card>
         <CardHeader>
           <CardTitle>Summary</CardTitle>

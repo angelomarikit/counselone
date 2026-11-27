@@ -7,6 +7,8 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { EmptyState } from '@/components/layout/empty-state'
+import { SaveSuccessModal } from '@/components/ui/save-success-modal'
+import { SAVE_SUCCESS, formatUserError } from '@/lib/user-messages'
 import { useFirm } from '@/features/firms/firm-provider'
 import { downloadDocument, uploadDocumentFile } from '@/features/documents/use-document-upload'
 import { supabase } from '@/lib/supabase'
@@ -45,6 +47,7 @@ export function DocumentLibrary({
     null,
   )
   const [error, setError] = useState<string | null>(null)
+  const [success, setSuccess] = useState<{ title: string; message: string } | null>(null)
   const [uploadTitle, setUploadTitle] = useState('')
   const [newFolderName, setNewFolderName] = useState('')
   const [busy, setBusy] = useState(false)
@@ -119,7 +122,7 @@ export function DocumentLibrary({
       p_matter_id: matterId ?? null,
       p_limit: 30,
     })
-    if (sErr) setError(sErr.message)
+    if (sErr) setError(formatUserError(sErr, 'Search could not be completed.'))
     else setSearchResults((data ?? []) as { document_id: string; title: string; rank: number }[])
   }
 
@@ -136,8 +139,9 @@ export function DocumentLibrary({
       })
       setSearchResults(null)
       await queryClient.invalidateQueries({ queryKey: ['documents', firmId] })
+      setSuccess(SAVE_SUCCESS.documentVersion)
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Version upload failed')
+      setError(formatUserError(e, 'Could not upload this document version. Check the file and try again.'))
     } finally {
       setBusy(false)
       versionTargetId.current = null
@@ -159,10 +163,10 @@ export function DocumentLibrary({
       setUploadTitle('')
       setSearchResults(null)
       await queryClient.invalidateQueries({ queryKey: ['documents', firmId] })
+      const displayName = uploadTitle.trim() || file.name
+      setSuccess(SAVE_SUCCESS.documentUploaded(displayName))
     } catch (e) {
-      setError(
-        e instanceof Error ? e.message : typeof e === 'object' && e && 'message' in e ? String((e as { message: unknown }).message) : 'Upload failed',
-      )
+      setError(formatUserError(e, 'Could not upload this document. Check the file type (PDF, Word, Excel, images) and try again.'))
     } finally {
       setBusy(false)
       if (fileRef.current) fileRef.current.value = ''
@@ -186,16 +190,10 @@ export function DocumentLibrary({
     })
     setFolderBusy(false)
     if (insErr) {
-      const msg = insErr.message
-      if (msg.includes('folder_name_required')) {
-        setError('Enter a folder name.')
-      } else if (msg.includes('duplicate key') || msg.includes('unique')) {
-        setError('A folder with this name already exists at this level.')
-      } else {
-        setError(msg)
-      }
+      setError(formatUserError(insErr, 'Could not create this folder. Please try again.'))
       return
     }
+    setSuccess(SAVE_SUCCESS.folderCreated(name))
     setNewFolderName('')
     if (typeof folderIdCreated === 'string') {
       setFolderId(folderIdCreated)
@@ -212,7 +210,7 @@ export function DocumentLibrary({
       .eq('id', documentId)
       .single()
     if (dErr || !doc?.current_version_id) {
-      setError(dErr?.message ?? 'No file version available')
+      setError(formatUserError(dErr, 'This file is not ready to download yet.'))
       return
     }
     const { data: version, error: vErr } = await supabase
@@ -221,7 +219,7 @@ export function DocumentLibrary({
       .eq('id', doc.current_version_id)
       .single()
     if (vErr || !version || version.upload_status !== 'ready') {
-      setError(vErr?.message ?? 'File not ready for download')
+      setError(formatUserError(vErr, 'This file is not ready to download yet.'))
       return
     }
     await downloadDocument(version.storage_path, version.file_name)
@@ -237,6 +235,12 @@ export function DocumentLibrary({
 
   return (
     <div className="space-y-4">
+      <SaveSuccessModal
+        open={Boolean(success)}
+        title={success?.title ?? ''}
+        message={success?.message}
+        onClose={() => setSuccess(null)}
+      />
       <Card>
         <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 space-y-0">
           <CardTitle>{title}</CardTitle>

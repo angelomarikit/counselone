@@ -6,6 +6,7 @@ import { Alert } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { supabase } from '@/lib/supabase'
+import { formatUserError } from '@/lib/user-messages'
 import { formatDateTime } from '@/lib/utils'
 import {
   accountTypeLabel,
@@ -56,7 +57,7 @@ export function PlatformFirmsPage() {
       </div>
 
       {firmsQuery.error ? (
-        <Alert variant="error">{(firmsQuery.error as Error).message}</Alert>
+        <Alert variant="error">{formatUserError(firmsQuery.error, 'Could not load firms. Try again in a moment.')}</Alert>
       ) : null}
 
       <div className="overflow-hidden rounded-xl border border-border bg-surface shadow-sm">
