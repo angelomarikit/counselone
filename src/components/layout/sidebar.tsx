@@ -17,6 +17,9 @@ export function Sidebar({
 }) {
   const { firmId } = useParams<{ firmId: string }>()
   const { firm, hasPermission } = useFirm()
+  const logoSrc = firm?.logo_url
+    ? `${firm.logo_url}${firm.logo_url.includes('?') ? '&' : '?'}v=${encodeURIComponent(firm.updated_at)}`
+    : ''
 
   const base = firmId ? `/app/${firmId}` : '/app'
 
@@ -33,8 +36,8 @@ export function Sidebar({
         <div className="flex h-16 items-center justify-between border-b border-white/10 px-3">
           {!collapsed ? (
             <div className="flex min-w-0 items-center gap-2 px-2">
-              {firm?.logo_url ? (
-                <img src={firm.logo_url} alt="" className="h-9 w-auto max-w-[140px] object-contain object-left" />
+              {logoSrc ? (
+                <img src={logoSrc} alt="" className="h-9 w-auto max-w-[140px] object-contain object-left" />
               ) : (
                 <div className="min-w-0">
                   <div className="truncate font-display text-xl font-semibold tracking-tight text-warm-ivory">
@@ -44,8 +47,8 @@ export function Sidebar({
                 </div>
               )}
             </div>
-          ) : firm?.logo_url ? (
-            <img src={firm.logo_url} alt="" className="mx-auto h-8 w-8 rounded object-contain" />
+          ) : logoSrc ? (
+            <img src={logoSrc} alt="" className="mx-auto h-8 w-8 rounded object-contain" />
           ) : (
             <div className="mx-auto font-display text-sm font-semibold text-muted-gold">C1</div>
           )}

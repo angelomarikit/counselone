@@ -12,7 +12,6 @@ import {
   ExternalLink,
   Globe2,
   Hash,
-  ImageIcon,
   Scale,
   Shield,
   Users,
@@ -29,6 +28,7 @@ import { cn, formatDateTime } from '@/lib/utils'
 
 import { CalendarIntegrationsSection } from '@/features/settings/calendar-integrations-section'
 import { FirmBrandPalettePicker } from '@/features/settings/firm-brand-palette-picker'
+import { FirmLogoUploadField } from '@/features/settings/firm-logo-upload-field'
 import { CurrencySelect } from '@/components/ui/currency-select'
 import { DEFAULT_BRAND_PALETTE_ID, applyFirmBrandToDocument } from '@/lib/firm-brand-palettes'
 import { normalizeCurrencyCode } from '@/lib/currencies'
@@ -257,45 +257,25 @@ export function FirmSettingsPanel({ firmId }: { firmId: string }) {
               <span className="font-display text-base font-semibold">Branding &amp; colors</span>
             </div>
             <div className="space-y-6 p-5">
-              <FormField
-                label="Firm logo"
-                hint="HTTPS URL to your logo — shown in the workspace sidebar. Save to apply."
-                icon={ImageIcon}
-              >
-                <Input
-                  id="logo_url"
-                  type="url"
-                  disabled={!canUpdate}
-                  placeholder="https://your-cdn.example/firm-logo.png"
-                  {...form.register('logo_url')}
-                />
-                {form.formState.errors.logo_url ? <FieldError message={form.formState.errors.logo_url.message} /> : null}
-              </FormField>
-              {(form.watch('logo_url') || firm?.logo_url) ? (
-                <div className="flex items-center gap-3 rounded-lg border border-border/80 bg-warm-ivory/40 p-3">
-                  <img
-                    src={(form.watch('logo_url') || firm?.logo_url) ?? ''}
-                    alt=""
-                    className="h-12 w-auto max-w-[160px] object-contain"
-                    onError={(e) => {
-                      e.currentTarget.style.display = 'none'
-                    }}
-                  />
-                  <span className="text-xs text-muted">Logo preview</span>
-                </div>
-              ) : null}
+              <FirmLogoUploadField
+                firmId={firmId}
+                logoUrl={form.watch('logo_url') ?? ''}
+                cacheBust={firm?.updated_at}
+                disabled={!canUpdate}
+                onLogoUrlChange={(url) => form.setValue('logo_url', url, { shouldDirty: true, shouldValidate: true })}
+              />
+              <input type="hidden" {...form.register('logo_url')} />
 
-              <div className="space-y-2">
-                <p className="text-xs font-medium text-midnight-navy">Workspace color palette</p>
-                <p className="text-[11px] text-muted">
-                  Choose a preset for navigation, accents, and page background. Changes preview live; save to apply for your firm.
-                </p>
+              <FormField
+                label="Workspace color palette"
+                hint="Navigation, accents, and backgrounds. Previews live; save to apply for your firm."
+              >
                 <FirmBrandPalettePicker
                   value={form.watch('brand_palette_id')}
                   disabled={!canUpdate}
                   onChange={(id) => form.setValue('brand_palette_id', id, { shouldDirty: true })}
                 />
-              </div>
+              </FormField>
             </div>
           </section>
 
@@ -309,7 +289,11 @@ export function FirmSettingsPanel({ firmId }: { firmId: string }) {
         </form>
 
         <aside className="min-w-0 space-y-5 xl:sticky xl:top-4 xl:self-start">
-          <WorkspaceInfoCard firmId={firmId} meta={workspaceMeta} hasLogo={Boolean(firm?.logo_url)} />
+          <WorkspaceInfoCard
+            firmId={firmId}
+            meta={workspaceMeta}
+            hasLogo={Boolean(form.watch('logo_url') || firm?.logo_url)}
+          />
           <nav className="composer-aside composer-aside--team space-y-2.5">
             <p className="pb-1 text-[11px] font-semibold uppercase tracking-wider text-slate-teal">Related</p>
             <SettingsLink to={`/app/${firmId}/settings/profile`} icon={Users} label="Your profile" desc="Personal account" />

@@ -1,5 +1,5 @@
-import { FIRM_BRAND_PALETTES, type FirmBrandPalette } from '@/lib/firm-brand-palettes'
-import { cn } from '@/lib/utils'
+import { Select } from '@/components/ui/select'
+import { FIRM_BRAND_PALETTES, getFirmBrandPalette } from '@/lib/firm-brand-palettes'
 
 export function FirmBrandPalettePicker({
   value,
@@ -10,56 +10,29 @@ export function FirmBrandPalettePicker({
   disabled?: boolean
   onChange: (paletteId: string) => void
 }) {
-  return (
-    <div className="grid gap-3 sm:grid-cols-2">
-      {FIRM_BRAND_PALETTES.map((palette) => (
-        <PaletteCard
-          key={palette.id}
-          palette={palette}
-          selected={value === palette.id}
-          disabled={disabled}
-          onSelect={() => onChange(palette.id)}
-        />
-      ))}
-    </div>
-  )
-}
+  const selected = getFirmBrandPalette(value)
+  const { midnightNavy, mutedGold, warmIvory, slateTeal } = selected.colors
 
-function PaletteCard({
-  palette,
-  selected,
-  disabled,
-  onSelect,
-}: {
-  palette: FirmBrandPalette
-  selected: boolean
-  disabled?: boolean
-  onSelect: () => void
-}) {
-  const { midnightNavy, mutedGold, warmIvory, slateTeal } = palette.colors
   return (
-    <button
-      type="button"
-      disabled={disabled}
-      onClick={onSelect}
-      className={cn(
-        'rounded-xl border p-3 text-left transition-shadow',
-        selected ? 'border-slate-teal ring-2 ring-slate-teal/40 shadow-(--shadow-card)' : 'border-border/80 hover:border-border',
-        disabled && 'cursor-not-allowed opacity-60',
-      )}
-    >
-      <div className="flex gap-2">
+    <div className="space-y-2">
+      <Select value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)}>
+        {FIRM_BRAND_PALETTES.map((palette) => (
+          <option key={palette.id} value={palette.id}>
+            {palette.name}
+          </option>
+        ))}
+      </Select>
+      <div className="flex items-center gap-2">
         {[midnightNavy, mutedGold, warmIvory, slateTeal].map((hex) => (
           <span
             key={hex}
-            className="h-8 w-8 shrink-0 rounded-md border border-black/10 shadow-inner"
+            className="h-5 w-5 shrink-0 rounded border border-black/10"
             style={{ backgroundColor: hex }}
             aria-hidden
           />
         ))}
+        <span className="text-[11px] text-muted">{selected.description}</span>
       </div>
-      <p className="mt-2 text-sm font-semibold text-midnight-navy">{palette.name}</p>
-      <p className="text-[11px] leading-snug text-muted">{palette.description}</p>
-    </button>
+    </div>
   )
 }
