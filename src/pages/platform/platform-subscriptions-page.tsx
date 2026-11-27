@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
+import { AppLoader } from '@/components/layout/app-loader'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -14,6 +15,7 @@ import {
 } from '@/features/platform/platform-firm-types'
 import { formatPhp } from '@/features/platform/platform-billing-types'
 import { supabase } from '@/lib/supabase'
+import { anyQueryError, anyQueryLoading } from '@/lib/query-ui'
 import { formatUserError } from '@/lib/user-messages'
 
 export function PlatformSubscriptionsPage() {
@@ -82,6 +84,13 @@ export function PlatformSubscriptionsPage() {
     await queryClient.invalidateQueries({ queryKey: ['platform-dashboard-metrics'] })
   }
 
+  const loading = anyQueryLoading(firmsQuery, invoicesQuery)
+  const loadError = anyQueryError(firmsQuery, invoicesQuery)
+
+  if (loading) {
+    return <AppLoader variant="content" label="Loading firm subscriptions…" />
+  }
+
   return (
     <div className="mx-auto w-full max-w-7xl space-y-6">
       <SaveSuccessModal
@@ -97,10 +106,8 @@ export function PlatformSubscriptionsPage() {
       </div>
 
       {error ? <Alert variant="error">{error}</Alert> : null}
-      {(firmsQuery.error || invoicesQuery.error) ? (
-        <Alert variant="error">
-          {formatUserError(firmsQuery.error ?? invoicesQuery.error, 'Could not load subscription data.')}
-        </Alert>
+      {loadError ? (
+        <Alert variant="error">{formatUserError(loadError, 'Could not load subscription data.')}</Alert>
       ) : null}
 
       <Card>

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
+import { AppLoader } from '@/components/layout/app-loader'
 import { Alert } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -12,6 +13,7 @@ import { Select } from '@/components/ui/select'
 import { formatPhp } from '@/features/platform/platform-billing-types'
 import type { PlatformFirmListRow } from '@/features/platform/platform-firm-types'
 import { supabase } from '@/lib/supabase'
+import { anyQueryLoading, showQueryError } from '@/lib/query-ui'
 import { formatUserError } from '@/lib/user-messages'
 import type { PlatformInvoiceStatus } from '@/types/database'
 
@@ -118,6 +120,10 @@ export function PlatformInvoicesPage() {
     }
   }
 
+  if (anyQueryLoading(invoicesQuery, firmsQuery)) {
+    return <AppLoader variant="content" label="Loading invoices…" />
+  }
+
   return (
     <div className="mx-auto w-full max-w-7xl space-y-6">
       <SaveSuccessModal
@@ -138,7 +144,7 @@ export function PlatformInvoicesPage() {
       </div>
 
       {error ? <Alert variant="error">{error}</Alert> : null}
-      {invoicesQuery.error ? (
+      {showQueryError(invoicesQuery) ? (
         <Alert variant="error">{formatUserError(invoicesQuery.error)}</Alert>
       ) : null}
 

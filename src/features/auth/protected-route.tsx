@@ -1,7 +1,7 @@
 import { Navigate, Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from '@/features/auth/auth-context'
+import { AppLoader } from '@/components/layout/app-loader'
 import { Alert } from '@/components/ui/alert'
-import { Skeleton } from '@/components/ui/skeleton'
 
 export function ProtectedRoute() {
   const { session, isLoading, isConfigured, profile } = useAuth()
@@ -20,12 +20,7 @@ export function ProtectedRoute() {
   }
 
   if (isLoading) {
-    return (
-      <div className="space-y-3 p-8">
-        <Skeleton className="h-8 w-48" />
-        <Skeleton className="h-32 w-full" />
-      </div>
-    )
+    return <AppLoader label="Signing you in…" />
   }
 
   if (!session) {

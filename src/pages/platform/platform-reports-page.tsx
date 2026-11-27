@@ -11,6 +11,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts'
+import { AppLoader } from '@/components/layout/app-loader'
 import { Alert } from '@/components/ui/alert'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import {
@@ -19,6 +20,7 @@ import {
   parsePlatformDashboardMetrics,
 } from '@/features/platform/platform-billing-types'
 import { supabase } from '@/lib/supabase'
+import { showQueryError } from '@/lib/query-ui'
 import { formatUserError } from '@/lib/user-messages'
 
 const CHART = { navy: '#172B3A', gold: '#B89A62', teal: '#344B50' }
@@ -37,6 +39,10 @@ export function PlatformReportsPage() {
     },
   })
 
+  if (reportQuery.isLoading || reportQuery.isFetching) {
+    return <AppLoader variant="content" label="Loading reports…" />
+  }
+
   const metrics = parsePlatformDashboardMetrics(reportQuery.data?.metrics)
   const salesChart = metrics.sales_by_month.map((r) => ({
     month: formatMonthLabel(r.month),
@@ -51,7 +57,7 @@ export function PlatformReportsPage() {
         <p className="text-sm text-muted">Platform revenue and subscription billing summary.</p>
       </div>
 
-      {reportQuery.error ? (
+      {showQueryError(reportQuery) ? (
         <Alert variant="error">{formatUserError(reportQuery.error)}</Alert>
       ) : null}
 

@@ -1,5 +1,5 @@
 import { Navigate } from 'react-router-dom'
-import { Skeleton } from '@/components/ui/skeleton'
+import { AppLoader } from '@/components/layout/app-loader'
 import { getPostLoginPath } from '@/config/auth-pilot'
 import { useAuth } from '@/features/auth/auth-context'
 
@@ -12,12 +12,7 @@ export function PostLoginEntry() {
   }
 
   if (isLoading) {
-    return (
-      <div className="space-y-3 p-8">
-        <Skeleton className="h-8 w-48" />
-        <Skeleton className="h-32 w-full" />
-      </div>
-    )
+    return <AppLoader label="Preparing your workspace…" />
   }
 
   if (!session) {

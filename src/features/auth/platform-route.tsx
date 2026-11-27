@@ -1,11 +1,14 @@
 import { Outlet } from 'react-router-dom'
+import { AppLoader } from '@/components/layout/app-loader'
 import { useAuth } from '@/features/auth/auth-context'
 import { Alert } from '@/components/ui/alert'
 
 export function PlatformRoute() {
   const { isPlatformAdmin, isLoading } = useAuth()
 
-  if (isLoading) return null
+  if (isLoading) {
+    return <AppLoader label="Loading platform console…" />
+  }
 
   if (!isPlatformAdmin) {
     return (

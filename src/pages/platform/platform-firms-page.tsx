@@ -2,10 +2,12 @@ import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { Search } from 'lucide-react'
+import { AppLoader } from '@/components/layout/app-loader'
 import { Alert } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { supabase } from '@/lib/supabase'
+import { showQueryError } from '@/lib/query-ui'
 import { formatUserError } from '@/lib/user-messages'
 import { formatDateTime } from '@/lib/utils'
 import {
@@ -38,6 +40,10 @@ export function PlatformFirmsPage() {
 
   const rows = firmsQuery.data ?? []
 
+  if (firmsQuery.isLoading) {
+    return <AppLoader variant="content" label="Loading firms…" />
+  }
+
   return (
     <div className="mx-auto w-full max-w-7xl space-y-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
@@ -56,7 +62,7 @@ export function PlatformFirmsPage() {
         </div>
       </div>
 
-      {firmsQuery.error ? (
+      {showQueryError(firmsQuery) ? (
         <Alert variant="error">{formatUserError(firmsQuery.error, 'Could not load firms. Try again in a moment.')}</Alert>
       ) : null}
 

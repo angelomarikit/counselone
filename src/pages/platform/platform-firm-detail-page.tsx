@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router-dom'
 import { ArrowLeft, Mail, Users } from 'lucide-react'
+import { AppLoader } from '@/components/layout/app-loader'
 import { Alert } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent } from '@/components/ui/card'
@@ -12,6 +13,7 @@ import {
   parsePlatformFirmDetail,
 } from '@/features/platform/platform-firm-types'
 import { supabase } from '@/lib/supabase'
+import { showQueryError } from '@/lib/query-ui'
 import { cn, formatDateTime } from '@/lib/utils'
 
 type TabId = 'overview' | 'members' | 'subscription' | 'invitations'
@@ -122,6 +124,10 @@ export function PlatformFirmDetailPage() {
 
   const detail = detailQuery.data
 
+  if (detailQuery.isLoading || detailQuery.isFetching) {
+    return <AppLoader variant="content" label="Loading firm…" />
+  }
+
   return (
     <div className="mx-auto w-full max-w-7xl space-y-6">
       <Link to="/platform/firms" className="inline-flex items-center gap-2 text-sm text-slate-teal hover:underline">
@@ -129,12 +135,12 @@ export function PlatformFirmDetailPage() {
         Back to firms
       </Link>
 
-      {detailQuery.error ? <Alert variant="error">{(detailQuery.error as Error).message}</Alert> : null}
+      {showQueryError(detailQuery) ? (
+        <Alert variant="error">{(detailQuery.error as Error).message}</Alert>
+      ) : null}
 
       <header className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight text-midnight-navy">
-          {detailQuery.isLoading ? 'Loading…' : detail?.firm.name}
-        </h1>
+        <h1 className="text-2xl font-semibold tracking-tight text-midnight-navy">{detail?.firm.name ?? 'Firm'}</h1>
         {detail ? (
           <p className="font-mono text-sm text-muted">
             {detail.firm.slug} · {detail.firm.status}
@@ -167,9 +173,7 @@ export function PlatformFirmDetailPage() {
         ))}
       </nav>
 
-      {detailQuery.isLoading ? (
-        <p className="text-sm text-muted">Loading firm…</p>
-      ) : !detail ? null : tab === 'overview' ? (
+      {!detail ? null : tab === 'overview' ? (
         <Card>
           <CardContent className="grid gap-4 p-6 sm:grid-cols-2">
             <Info label="Legal name" value={detail.firm.legal_name ?? '—'} />
@@ -191,7 +195,9 @@ export function PlatformFirmDetailPage() {
             <Users className="h-4 w-4" />
             Membership metadata only — no matter access from platform.
           </div>
-          {membersQuery.error ? <Alert variant="error">{(membersQuery.error as Error).message}</Alert> : null}
+          {showQueryError(membersQuery) ? (
+            <Alert variant="error">{(membersQuery.error as Error).message}</Alert>
+          ) : null}
           <div className="overflow-hidden rounded-xl border border-border bg-surface">
             <table className="w-full text-left text-sm">
               <thead className="border-b border-border bg-warm-ivory/50 text-xs uppercase text-muted">
@@ -244,7 +250,9 @@ export function PlatformFirmDetailPage() {
             <Mail className="h-4 w-4" />
             Pending and historical invitations for this firm.
           </div>
-          {invitationsQuery.error ? <Alert variant="error">{(invitationsQuery.error as Error).message}</Alert> : null}
+          {showQueryError(invitationsQuery) ? (
+            <Alert variant="error">{(invitationsQuery.error as Error).message}</Alert>
+          ) : null}
           <div className="overflow-hidden rounded-xl border border-border bg-surface">
             <table className="w-full text-left text-sm">
               <thead className="border-b border-border bg-warm-ivory/50 text-xs uppercase text-muted">

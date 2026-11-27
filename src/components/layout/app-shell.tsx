@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Navigate, Outlet, useLocation } from 'react-router-dom'
+import { AppLoader } from '@/components/layout/app-loader'
 import { Sidebar } from '@/components/layout/sidebar'
 import { TopBar } from '@/components/layout/top-bar'
 import { useFirm } from '@/features/firms/firm-provider'
@@ -38,7 +39,9 @@ export function AppShell() {
       >
         <TopBar breadcrumbs={breadcrumbs} onMenuClick={() => setMobileOpen(true)} />
         <main className="w-full flex-1 px-4 py-7 lg:px-10 lg:py-8">
-          {!isLoading && firmId && !firm ? (
+          {isLoading ? (
+            <AppLoader variant="content" label="Loading firm workspace…" />
+          ) : firmId && !firm ? (
             <Navigate to="/app" replace />
           ) : (
             <Outlet />

@@ -13,6 +13,7 @@ import {
 } from 'recharts'
 import { AlertTriangle, Banknote, Building2, CreditCard, Plus } from 'lucide-react'
 import { Link } from 'react-router-dom'
+import { AppLoader } from '@/components/layout/app-loader'
 import { Alert } from '@/components/ui/alert'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import {
@@ -22,6 +23,7 @@ import {
 } from '@/features/platform/platform-billing-types'
 import type { PlatformFirmListRow } from '@/features/platform/platform-firm-types'
 import { supabase } from '@/lib/supabase'
+import { anyQueryError, anyQueryLoading } from '@/lib/query-ui'
 import { formatUserError } from '@/lib/user-messages'
 
 const CHART = { navy: '#172B3A', gold: '#B89A62', teal: '#344B50' }
@@ -68,11 +70,18 @@ export function PlatformDashboardPage() {
     [metrics?.subscriptions_by_type],
   )
 
+  const loading = anyQueryLoading(metricsQuery, firmsQuery)
+  const loadError = anyQueryError(metricsQuery, firmsQuery)
+
+  if (loading) {
+    return <AppLoader variant="content" label="Loading dashboard…" />
+  }
+
   return (
     <div className="mx-auto w-full max-w-7xl space-y-8">
-      {(metricsQuery.error || firmsQuery.error) ? (
+      {loadError ? (
         <Alert variant="error">
-          {formatUserError(metricsQuery.error ?? firmsQuery.error, 'Could not load the dashboard. Try again in a moment.')}
+          {formatUserError(loadError, 'Could not load the dashboard. Try again in a moment.')}
         </Alert>
       ) : null}
 

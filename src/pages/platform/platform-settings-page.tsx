@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { AppLoader } from '@/components/layout/app-loader'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -7,6 +8,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { SaveSuccessModal } from '@/components/ui/save-success-modal'
 import { supabase } from '@/lib/supabase'
+import { showQueryError } from '@/lib/query-ui'
 import { formatUserError } from '@/lib/user-messages'
 
 type Settings = {
@@ -66,6 +68,10 @@ export function PlatformSettingsPage() {
     await queryClient.invalidateQueries({ queryKey: ['platform-operator-settings'] })
   }
 
+  if (settingsQuery.isLoading) {
+    return <AppLoader variant="content" label="Loading settings…" />
+  }
+
   return (
     <div className="mx-auto w-full max-w-2xl space-y-6">
       <SaveSuccessModal
@@ -81,7 +87,7 @@ export function PlatformSettingsPage() {
       </div>
 
       {error ? <Alert variant="error">{error}</Alert> : null}
-      {settingsQuery.error ? (
+      {showQueryError(settingsQuery) ? (
         <Alert variant="error">{formatUserError(settingsQuery.error)}</Alert>
       ) : null}
 

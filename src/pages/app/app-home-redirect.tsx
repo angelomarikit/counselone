@@ -1,6 +1,6 @@
 import { Navigate } from 'react-router-dom'
+import { AppLoader } from '@/components/layout/app-loader'
 import { EmptyState } from '@/components/layout/empty-state'
-import { Skeleton } from '@/components/ui/skeleton'
 import { PILOT_SKIP_NO_WORKSPACE_SCREEN } from '@/config/auth-pilot'
 import { useAuth } from '@/features/auth/auth-context'
 import { useUserFirms } from '@/features/firms/use-firm-context'
@@ -11,12 +11,7 @@ export function AppHomeRedirect() {
   const { data, isLoading, error } = useUserFirms()
 
   if (authLoading) {
-    return (
-      <div className="space-y-3 p-8">
-        <Skeleton className="h-8 w-56" />
-        <Skeleton className="h-24 w-full max-w-xl" />
-      </div>
-    )
+    return <AppLoader label="Preparing your workspace…" />
   }
 
   if (isPlatformAdmin) {
@@ -24,12 +19,7 @@ export function AppHomeRedirect() {
   }
 
   if (isLoading) {
-    return (
-      <div className="space-y-3 p-8">
-        <Skeleton className="h-8 w-56" />
-        <Skeleton className="h-24 w-full max-w-xl" />
-      </div>
-    )
+    return <AppLoader label="Loading firm workspaces…" />
   }
 
   if (error) {
