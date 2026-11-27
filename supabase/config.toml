@@ -1,0 +1,10 @@
+# Supabase local / deploy config (CounselOne)
+
+[functions.calendar-oauth-start]
+verify_jwt = false
+
+[functions.calendar-oauth-callback]
+verify_jwt = false
+
+[functions.calendar-sync]
+verify_jwt = false

@@ -1,6 +1,6 @@
 import 'jsr:@supabase/functions-js/edge-runtime.d.ts'
 import { createClient } from 'npm:@supabase/supabase-js@2.49.1'
-import { corsHeaders, jsonResponse, requireUser } from '../_shared/calendar-oauth.ts'
+import { corsHeaders, corsPreflightResponse, jsonResponse, requireUser } from '../_shared/calendar-oauth.ts'
 import {
   refreshAccessToken,
   toGoogleEvent,
@@ -10,7 +10,7 @@ import {
 } from '../_shared/calendar-sync-helpers.ts'
 
 Deno.serve(async (req) => {
-  if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
+  if (req.method === 'OPTIONS') return corsPreflightResponse()
 
   const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? ''
   const anonKey = Deno.env.get('SUPABASE_ANON_KEY') ?? ''
