@@ -28,7 +28,9 @@ import { supabase } from '@/lib/supabase'
 import { cn, formatDateTime } from '@/lib/utils'
 
 import { CalendarIntegrationsSection } from '@/features/settings/calendar-integrations-section'
+import { FirmBrandPalettePicker } from '@/features/settings/firm-brand-palette-picker'
 import { CurrencySelect } from '@/components/ui/currency-select'
+import { DEFAULT_BRAND_PALETTE_ID, applyFirmBrandToDocument } from '@/lib/firm-brand-palettes'
 import { normalizeCurrencyCode } from '@/lib/currencies'
 
 const TIMEZONES = ['Asia/Manila', 'UTC', 'Asia/Singapore', 'America/New_York', 'Europe/London', 'Australia/Sydney'] as const
@@ -40,6 +42,7 @@ const schema = z.object({
   default_currency: z.string().length(3, 'Use a 3-letter ISO code'),
   timezone: z.string().min(1, 'Timezone is required'),
   logo_url: z.string().url('Enter a valid URL').optional().or(z.literal('')),
+  brand_palette_id: z.string().min(1),
 })
 
 type FormValues = z.infer<typeof schema>
@@ -59,6 +62,7 @@ export function FirmSettingsPanel({ firmId }: { firmId: string }) {
       default_currency: 'PHP',
       timezone: 'Asia/Manila',
       logo_url: '',
+      brand_palette_id: DEFAULT_BRAND_PALETTE_ID,
     },
   })
 
@@ -71,8 +75,15 @@ export function FirmSettingsPanel({ firmId }: { firmId: string }) {
       default_currency: firm.default_currency,
       timezone: firm.timezone,
       logo_url: firm.logo_url ?? '',
+      brand_palette_id: firm.brand_palette_id ?? DEFAULT_BRAND_PALETTE_ID,
     })
   }, [firm, form])
+
+  const palettePreview = form.watch('brand_palette_id')
+  useEffect(() => {
+    if (!firm) return
+    applyFirmBrandToDocument(palettePreview || firm.brand_palette_id)
+  }, [firm, palettePreview])
 
   const workspaceMeta = useMemo(() => {
     if (!firm) return null
@@ -101,6 +112,7 @@ export function FirmSettingsPanel({ firmId }: { firmId: string }) {
         default_currency: values.default_currency.toUpperCase(),
         timezone: values.timezone.trim(),
         logo_url: values.logo_url?.trim() || null,
+        brand_palette_id: values.brand_palette_id,
       })
       .eq('id', firm.id)
 
@@ -242,29 +254,48 @@ export function FirmSettingsPanel({ firmId }: { firmId: string }) {
 
           <section className="ledger-frame overflow-hidden">
             <div className="ledger-frame__bar">
-              <span className="font-display text-base font-semibold">Branding</span>
+              <span className="font-display text-base font-semibold">Branding &amp; colors</span>
             </div>
-            <div className="p-5">
+            <div className="space-y-6 p-5">
               <FormField
-                label="Logo URL"
-                hint="HTTPS link to your firm mark (letterhead / sidebar branding in a future release)"
+                label="Firm logo"
+                hint="HTTPS URL to your logo — shown in the workspace sidebar. Save to apply."
                 icon={ImageIcon}
               >
                 <Input
                   id="logo_url"
                   type="url"
                   disabled={!canUpdate}
-                  placeholder="https://…"
+                  placeholder="https://your-cdn.example/firm-logo.png"
                   {...form.register('logo_url')}
                 />
                 {form.formState.errors.logo_url ? <FieldError message={form.formState.errors.logo_url.message} /> : null}
               </FormField>
-              {firm?.logo_url ? (
-                <div className="mt-4 flex items-center gap-3 rounded-lg border border-border/80 bg-warm-ivory/40 p-3">
-                  <img src={firm.logo_url} alt="" className="h-10 w-auto max-w-[120px] object-contain" />
-                  <span className="text-xs text-muted">Current logo preview</span>
+              {(form.watch('logo_url') || firm?.logo_url) ? (
+                <div className="flex items-center gap-3 rounded-lg border border-border/80 bg-warm-ivory/40 p-3">
+                  <img
+                    src={(form.watch('logo_url') || firm?.logo_url) ?? ''}
+                    alt=""
+                    className="h-12 w-auto max-w-[160px] object-contain"
+                    onError={(e) => {
+                      e.currentTarget.style.display = 'none'
+                    }}
+                  />
+                  <span className="text-xs text-muted">Logo preview</span>
                 </div>
               ) : null}
+
+              <div className="space-y-2">
+                <p className="text-xs font-medium text-midnight-navy">Workspace color palette</p>
+                <p className="text-[11px] text-muted">
+                  Choose a preset for navigation, accents, and page background. Changes preview live; save to apply for your firm.
+                </p>
+                <FirmBrandPalettePicker
+                  value={form.watch('brand_palette_id')}
+                  disabled={!canUpdate}
+                  onChange={(id) => form.setValue('brand_palette_id', id, { shouldDirty: true })}
+                />
+              </div>
             </div>
           </section>
 

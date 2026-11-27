@@ -16,7 +16,7 @@ export function Sidebar({
   onMobileClose: () => void
 }) {
   const { firmId } = useParams<{ firmId: string }>()
-  const { hasPermission } = useFirm()
+  const { firm, hasPermission } = useFirm()
 
   const base = firmId ? `/app/${firmId}` : '/app'
 
@@ -25,19 +25,27 @@ export function Sidebar({
       <MobileSidebarBackdrop mobileOpen={mobileOpen} onMobileClose={onMobileClose} />
       <aside
         className={cn(
-          'fixed inset-y-0 left-0 z-40 flex flex-col border-r border-white/5 bg-linear-to-b from-[#142533] to-midnight-navy text-white shadow-[4px_0_24px_rgba(0,0,0,0.12)] transition-all duration-200',
+          'fixed inset-y-0 left-0 z-40 flex flex-col border-r border-white/5 bg-linear-to-b from-midnight-navy/95 to-midnight-navy text-white shadow-[4px_0_24px_rgba(0,0,0,0.12)] transition-all duration-200',
           collapsed ? 'w-[72px]' : 'w-64',
           mobileOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0',
         )}
       >
         <div className="flex h-16 items-center justify-between border-b border-white/10 px-3">
           {!collapsed ? (
-            <div className="px-2">
-              <div className="font-display text-xl font-semibold tracking-tight text-[#f4f2ed]">CounselOne</div>
-              <div className="text-[10px] font-medium uppercase tracking-[0.2em] text-muted-gold/90">
-                Legal practice
-              </div>
+            <div className="flex min-w-0 items-center gap-2 px-2">
+              {firm?.logo_url ? (
+                <img src={firm.logo_url} alt="" className="h-9 w-auto max-w-[140px] object-contain object-left" />
+              ) : (
+                <div className="min-w-0">
+                  <div className="truncate font-display text-xl font-semibold tracking-tight text-warm-ivory">
+                    {firm?.name ?? 'CounselOne'}
+                  </div>
+                  <div className="text-[10px] font-medium uppercase tracking-[0.2em] text-muted-gold/90">Legal practice</div>
+                </div>
+              )}
             </div>
+          ) : firm?.logo_url ? (
+            <img src={firm.logo_url} alt="" className="mx-auto h-8 w-8 rounded object-contain" />
           ) : (
             <div className="mx-auto font-display text-sm font-semibold text-muted-gold">C1</div>
           )}

@@ -87,6 +87,7 @@ export interface Database {
           default_currency: string
           timezone: string
           logo_url: string | null
+          brand_palette_id: string
           created_at: string
           updated_at: string
           created_by: string | null
@@ -101,6 +102,7 @@ export interface Database {
           default_currency?: string
           timezone?: string
           logo_url?: string | null
+          brand_palette_id?: string
           created_by?: string | null
         }
         Update: {
@@ -110,6 +112,7 @@ export interface Database {
           default_currency?: string
           timezone?: string
           logo_url?: string | null
+          brand_palette_id?: string
           status?: FirmStatus
         }
         Relationships: []

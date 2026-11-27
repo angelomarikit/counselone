@@ -3,6 +3,7 @@ import { Navigate, Outlet, useLocation } from 'react-router-dom'
 import { AppLoader } from '@/components/layout/app-loader'
 import { Sidebar } from '@/components/layout/sidebar'
 import { TopBar } from '@/components/layout/top-bar'
+import { FirmBrandEffect } from '@/features/firms/firm-brand-effect'
 import { useFirm } from '@/features/firms/firm-provider'
 import type { BreadcrumbItem } from '@/components/layout/breadcrumbs'
 
@@ -27,6 +28,7 @@ export function AppShell() {
 
   return (
     <div className="min-h-screen workpane-surface">
+      <FirmBrandEffect paletteId={firm?.brand_palette_id} />
       <Sidebar
         collapsed={collapsed}
         onToggle={() => setCollapsed((v) => !v)}
