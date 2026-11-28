@@ -1,4 +1,5 @@
-import { createBrowserRouter, Navigate } from 'react-router-dom'
+import { createBrowserRouter, Navigate, Outlet } from 'react-router-dom'
+import { RegistrationProvisioningResume } from '@/features/registration/registration-provisioning-resume'
 import { AppShell } from '@/components/layout/app-shell'
 import { FirmProvider } from '@/features/firms/firm-provider'
 import { PlatformRoute } from '@/features/auth/platform-route'
@@ -37,9 +38,14 @@ import { TimePage } from '@/pages/firm/time/time-page'
 import { BillingPage } from '@/pages/firm/billing/billing-page'
 import { ExpensesPage } from '@/pages/firm/expenses/expenses-page'
 import { CashbookPage } from '@/pages/firm/cashbook/cashbook-page'
-import { ReportsPage } from '@/pages/firm/reports/reports-page'
-import { FundsPage } from '@/pages/firm/funds/funds-page'
-import { RetainersPage } from '@/pages/firm/retainers/retainers-page'
+import { FinanceOverviewPage } from '@/pages/firm/finance/finance-overview-page'
+import { FinanceInvoicesPage } from '@/pages/firm/finance/finance-invoices-page'
+import { FinancePaymentsPage } from '@/pages/firm/finance/finance-payments-page'
+import { FinanceReceivablesPage } from '@/pages/firm/finance/finance-receivables-page'
+import { FinanceRetainersTrustPage } from '@/pages/firm/finance/finance-retainers-trust-page'
+import { FinanceTaxPage } from '@/pages/firm/finance/finance-tax-page'
+import { FinanceReportsPage } from '@/pages/firm/finance/finance-reports-page'
+import { FinanceBillingSettingsPage } from '@/pages/firm/finance/finance-billing-settings-page'
 import { PracticeGroupsPage } from '@/pages/firm/practice-groups/practice-groups-page'
 import { GovernancePage } from '@/pages/firm/governance/governance-page'
 
@@ -51,7 +57,19 @@ function FirmLayout() {
   )
 }
 
+function RootLayout() {
+  return (
+    <>
+      <RegistrationProvisioningResume />
+      <Outlet />
+    </>
+  )
+}
+
 export const router = createBrowserRouter([
+  {
+    element: <RootLayout />,
+    children: [
   { path: '/', element: <LandingPage /> },
   { path: '/login', element: <LoginPage /> },
   { path: '/register', element: <RegisterPage /> },
@@ -92,10 +110,18 @@ export const router = createBrowserRouter([
           { path: 'time', element: <TimePage /> },
           { path: 'billing', element: <BillingPage /> },
           { path: 'expenses', element: <ExpensesPage /> },
+          { path: 'finance/overview', element: <FinanceOverviewPage /> },
+          { path: 'finance/invoices', element: <FinanceInvoicesPage /> },
+          { path: 'finance/payments', element: <FinancePaymentsPage /> },
+          { path: 'finance/receivables', element: <FinanceReceivablesPage /> },
+          { path: 'finance/retainers-trust', element: <FinanceRetainersTrustPage /> },
+          { path: 'finance/tax', element: <FinanceTaxPage /> },
+          { path: 'finance/reports', element: <FinanceReportsPage /> },
+          { path: 'finance/billing-settings', element: <FinanceBillingSettingsPage /> },
           { path: 'cashbook', element: <CashbookPage /> },
-          { path: 'funds', element: <FundsPage /> },
-          { path: 'retainers', element: <RetainersPage /> },
-          { path: 'reports', element: <ReportsPage /> },
+          { path: 'funds', element: <Navigate to="../finance/retainers-trust" replace /> },
+          { path: 'retainers', element: <Navigate to="../finance/retainers-trust" replace /> },
+          { path: 'reports', element: <Navigate to="../finance/reports" replace /> },
           { path: 'practice-groups', element: <PracticeGroupsPage /> },
           { path: 'governance', element: <GovernancePage /> },
         ],
@@ -127,4 +153,6 @@ export const router = createBrowserRouter([
     ],
   },
   { path: '*', element: <PostLoginEntry /> },
+    ],
+  },
 ])
