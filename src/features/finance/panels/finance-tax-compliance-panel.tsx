@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -7,8 +7,11 @@ import { Label } from '@/components/ui/label'
 import { FinanceDataTable } from '@/features/finance/components/finance-data-table'
 import { FinanceKpiGrid } from '@/features/finance/components/finance-kpi-grid'
 import { FinanceSampleBanner } from '@/features/finance/components/finance-sample-banner'
+import { FinanceExportToolbar } from '@/features/finance/components/finance-export-toolbar'
 import { FinanceSectionTabs } from '@/features/finance/components/finance-section-tabs'
 import { BIR_CALENDAR, BIR_PROFILE_SAMPLE } from '@/features/finance/finance-sample-data'
+import type { FinanceExportSection } from '@/lib/finance-report-export'
+import { formatMoney } from '@/lib/money'
 
 const TABS = [
   { id: 'overview', label: 'Tax Overview' },
@@ -39,15 +42,101 @@ const READINESS = [
   { id: '7', area: 'Production invoicing readiness', status: 'Blocked — Phase 1' },
 ]
 
-export function FinanceTaxCompliancePanel() {
+type BirProfile = typeof BIR_PROFILE_SAMPLE
+
+export function FinanceTaxCompliancePanel({
+  birProfile = BIR_PROFILE_SAMPLE,
+  scopeLabel = 'law firm',
+  suppressBanner = false,
+}: {
+  birProfile?: BirProfile
+  scopeLabel?: string
+  suppressBanner?: boolean
+}) {
   const [tab, setTab] = useState('overview')
+
+  const taxKpis = useMemo(
+    () => [
+      { label: 'Gross invoiced sales', value: 2847500 },
+      { label: 'VATable sales', value: 0 },
+      { label: 'VAT-exempt sales', value: 2847500 },
+      { label: 'Zero-rated sales', value: 0 },
+      { label: 'Output VAT', value: 0 },
+      { label: 'Eligible input VAT', value: 12400 },
+      { label: 'Estimated net VAT', value: 0 },
+      { label: 'Estimated percentage tax', value: 85425 },
+    ],
+    [],
+  )
+
+  const exportSections: FinanceExportSection[] = useMemo(() => {
+    const tabLabel = TABS.find((t) => t.id === tab)?.label ?? tab
+    const base: FinanceExportSection[] = [
+      { title: 'Export context', headers: ['Field', 'Value'], rows: [['Tab', tabLabel], ['Scope', scopeLabel]] },
+    ]
+
+    if (tab === 'overview') {
+      base.push({
+        title: 'Tax overview',
+        headers: ['Metric', 'Amount (PHP)'],
+        rows: taxKpis.map((k) => [k.label, formatMoney(k.value)]),
+      })
+    }
+    if (tab === 'registration') {
+      base.push({
+        title: 'BIR registration profile',
+        headers: ['Field', 'Value'],
+        rows: [
+          ['Registered name', birProfile.registeredName],
+          ['Trade name', birProfile.tradeName],
+          ['TIN', birProfile.tin],
+          ['Branch', birProfile.branchCode],
+          ['RDO', birProfile.rdo],
+          ['VAT status', birProfile.vatStatus],
+          ['Address', birProfile.address],
+        ],
+      })
+    }
+    if (tab === 'calendar') {
+      base.push({
+        title: 'Compliance calendar',
+        headers: ['Date', 'Obligation', 'Status'],
+        rows: BIR_CALENDAR.map((c) => [c.date, c.obligation, c.status]),
+      })
+    }
+    if (tab === 'readiness') {
+      base.push({
+        title: 'Compliance readiness',
+        headers: ['Area', 'Status'],
+        rows: READINESS.map((r) => [r.area, r.status]),
+      })
+    }
+    if (tab === 'reports') {
+      base.push({
+        title: 'BIR working papers',
+        headers: ['Form'],
+        rows: BIR_FORMS.map((f) => [f]),
+      })
+    }
+    return base
+  }, [tab, birProfile, scopeLabel, taxKpis])
+
+  const fileBase = scopeLabel.includes('operator')
+    ? 'counselone-platform-bir-compliance'
+    : 'counselone-firm-bir-compliance'
 
   return (
     <>
-      <FinanceSampleBanner />
+      <FinanceExportToolbar
+        reportTitle="Tax Compliance (BIR)"
+        subtitle={`${scopeLabel} · ${TABS.find((t) => t.id === tab)?.label ?? tab}`}
+        fileBaseName={fileBase}
+        sections={exportSections}
+      />
+      {suppressBanner ? null : <FinanceSampleBanner />}
       <Alert variant="warning" className="mb-6">
-        Tax preparation working papers only. CounselOne does not represent your firm or this platform as BIR-accredited.
-        Official returns require accountant review and manual filing confirmation.
+        Tax preparation working papers for the {scopeLabel} only. CounselOne is not represented as BIR-accredited unless
+        verified. Official returns require accountant review and manual filing confirmation.
       </Alert>
       <FinanceSectionTabs tabs={TABS} active={tab} onChange={setTab} />
 
@@ -72,16 +161,16 @@ export function FinanceTaxCompliancePanel() {
             <CardTitle className="text-base">BIR registration profile (sample)</CardTitle>
           </CardHeader>
           <CardContent className="grid gap-4 sm:grid-cols-2">
-            <Field label="Registered business name" value={BIR_PROFILE_SAMPLE.registeredName} />
-            <Field label="Trade name" value={BIR_PROFILE_SAMPLE.tradeName} />
-            <Field label="TIN" value={BIR_PROFILE_SAMPLE.tin} />
-            <Field label="Branch code" value={BIR_PROFILE_SAMPLE.branchCode} />
-            <Field label="RDO" value={BIR_PROFILE_SAMPLE.rdo} />
-            <Field label="VAT / Non-VAT" value={BIR_PROFILE_SAMPLE.vatStatus} />
+            <Field label="Registered business name" value={birProfile.registeredName} />
+            <Field label="Trade name" value={birProfile.tradeName} />
+            <Field label="TIN" value={birProfile.tin} />
+            <Field label="Branch code" value={birProfile.branchCode} />
+            <Field label="RDO" value={birProfile.rdo} />
+            <Field label="VAT / Non-VAT" value={birProfile.vatStatus} />
             <div className="sm:col-span-2">
-              <Field label="Registered address" value={BIR_PROFILE_SAMPLE.address} />
+              <Field label="Registered address" value={birProfile.address} />
             </div>
-            <p className="sm:col-span-2 text-xs text-muted">{BIR_PROFILE_SAMPLE.readiness}</p>
+            <p className="sm:col-span-2 text-xs text-muted">{birProfile.readiness}</p>
             <Button type="button" disabled variant="primary" className="w-fit">
               Upload Form 2303 (Phase 1)
             </Button>

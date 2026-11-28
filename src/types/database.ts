@@ -1312,6 +1312,24 @@ export interface Database {
         Args: { p_firm_id: string }
         Returns: Json
       }
+      get_firm_billing_overview: {
+        Args: { p_firm_id: string; p_currency?: string | null }
+        Returns: Json
+      }
+      get_firm_saas_invoices: {
+        Args: { p_firm_id: string; p_limit?: number }
+        Returns: {
+          id: string
+          invoice_number: string
+          amount_php: number
+          due_date: string
+          status: PlatformInvoiceStatus
+          period_label: string | null
+          sent_at: string | null
+          paid_at: string | null
+          created_at: string
+        }[]
+      }
       provision_self_service_trial_workspace: {
         Args: {
           p_firm_name: string
@@ -1405,6 +1423,176 @@ export interface Database {
       }
       platform_mark_invoice_paid: {
         Args: { p_invoice_id: string }
+        Returns: undefined
+      }
+      platform_list_payment_methods: {
+        Args: { p_include_archived?: boolean }
+        Returns: {
+          id: string
+          method_type: string
+          name: string
+          account_holder: string
+          account_number: string
+          bank_name: string | null
+          instructions: string
+          notes: string | null
+          sort_order: number
+          enabled: boolean
+          archived: boolean
+          qr_storage_path: string | null
+        }[]
+      }
+      platform_upsert_payment_method: {
+        Args: {
+          p_id?: string | null
+          p_method_type: string
+          p_name: string
+          p_account_holder?: string
+          p_account_number?: string
+          p_bank_name?: string | null
+          p_instructions?: string
+          p_notes?: string | null
+          p_sort_order?: number
+          p_enabled?: boolean
+          p_archived?: boolean
+          p_qr_storage_path?: string | null
+        }
+        Returns: string
+      }
+      firm_list_enabled_payment_methods: {
+        Args: Record<string, never>
+        Returns: {
+          id: string
+          method_type: string
+          name: string
+          account_holder: string
+          account_number: string
+          bank_name: string | null
+          instructions: string
+          qr_storage_path: string | null
+          sort_order: number
+        }[]
+      }
+      submit_firm_subscription_payment: {
+        Args: {
+          p_firm_id: string
+          p_plan_id: string
+          p_plan_name: string
+          p_billing_cycle: string
+          p_payment_method_id: string
+          p_sender_name: string
+          p_transaction_ref: string
+          p_expected_amount_php: number
+          p_submitted_amount_php: number
+          p_paid_on?: string
+          p_remarks?: string
+          p_proof_file_name?: string
+          p_proof_storage_path?: string
+        }
+        Returns: Json
+      }
+      firm_attach_payment_proof: {
+        Args: {
+          p_firm_id: string
+          p_reference: string
+          p_proof_file_name: string
+          p_proof_storage_path: string
+        }
+        Returns: undefined
+      }
+      firm_get_payment_submission: {
+        Args: { p_firm_id: string; p_reference: string }
+        Returns: Json
+      }
+      platform_list_payment_submissions: {
+        Args: { p_status?: string | null; p_limit?: number }
+        Returns: {
+          id: string
+          reference: string
+          firm_id: string
+          firm_name: string
+          plan_id: string
+          plan_name: string
+          billing_cycle: string
+          payment_method_name: string
+          expected_amount_php: number
+          submitted_amount_php: number
+          transaction_ref: string
+          paid_on: string
+          status: string
+          submitted_at: string
+          proof_file_name: string | null
+        }[]
+      }
+      platform_review_payment_submission: {
+        Args: { p_submission_id: string; p_action: string; p_admin_remarks?: string }
+        Returns: Json
+      }
+      get_firm_workspace_banners: {
+        Args: { p_firm_id: string }
+        Returns: Json
+      }
+      get_firm_billing_notification_settings: {
+        Args: { p_firm_id: string }
+        Returns: Json
+      }
+      upsert_firm_billing_notification_settings: {
+        Args: {
+          p_firm_id: string
+          p_client_reminder_days_before?: number
+          p_trial_reminder_days_before?: number
+          p_auto_client_reminders_enabled?: boolean
+        }
+        Returns: undefined
+      }
+      list_firm_notification_deliveries: {
+        Args: { p_firm_id: string; p_limit?: number }
+        Returns: {
+          id: string
+          kind: string
+          channel: string
+          status: string
+          recipient_email: string | null
+          subject: string
+          created_at: string
+        }[]
+      }
+      platform_list_email_templates: {
+        Args: Record<string, never>
+        Returns: {
+          template_key: string
+          audience: string
+          title: string
+          description: string
+          subject_template: string
+          body_template: string
+          variable_hints: string[]
+        }[]
+      }
+      platform_upsert_email_template: {
+        Args: { p_template_key: string; p_subject_template: string; p_body_template: string }
+        Returns: undefined
+      }
+      firm_list_client_email_templates: {
+        Args: { p_firm_id: string }
+        Returns: {
+          template_key: string
+          audience: string
+          title: string
+          description: string
+          subject_template: string
+          body_template: string
+          variable_hints: string[]
+          is_override: boolean
+        }[]
+      }
+      firm_upsert_client_email_template: {
+        Args: {
+          p_firm_id: string
+          p_template_key: string
+          p_subject_template: string
+          p_body_template: string
+        }
         Returns: undefined
       }
       platform_get_operator_settings: {

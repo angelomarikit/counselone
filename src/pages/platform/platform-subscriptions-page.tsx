@@ -18,7 +18,7 @@ import { supabase } from '@/lib/supabase'
 import { anyQueryError, anyQueryLoading } from '@/lib/query-ui'
 import { formatUserError } from '@/lib/user-messages'
 
-export function PlatformSubscriptionsPage() {
+export function PlatformSubscriptionsPage({ embedded = false }: { embedded?: boolean }) {
   const queryClient = useQueryClient()
   const [error, setError] = useState<string | null>(null)
   const [success, setSuccess] = useState<{ title: string; message: string } | null>(null)
@@ -100,10 +100,12 @@ export function PlatformSubscriptionsPage() {
         onClose={() => setSuccess(null)}
       />
 
-      <div>
-        <h1 className="text-2xl font-semibold text-midnight-navy">Firm subscriptions</h1>
-        <p className="text-sm text-muted">Billing profiles, monthly amounts, and manual subscription invoices.</p>
-      </div>
+      {!embedded ? (
+        <div>
+          <h1 className="text-2xl font-semibold text-midnight-navy">Firm subscriptions</h1>
+          <p className="text-sm text-muted">Billing profiles, monthly amounts, and manual subscription invoices.</p>
+        </div>
+      ) : null}
 
       {error ? <Alert variant="error">{error}</Alert> : null}
       {loadError ? (

@@ -16,14 +16,32 @@ function pageMeta(pathname: string): { title: string; subtitle?: string } {
       subtitle: 'Search tenants and manage subscription profiles.',
     }
   }
-  if (pathname.startsWith('/platform/subscriptions')) {
-    return { title: 'Firm subscriptions', subtitle: 'Billing profiles and manual invoices per firm.' }
+  if (pathname.startsWith('/platform/finance/subscription-billing') || pathname.startsWith('/platform/subscriptions')) {
+    return { title: 'Subscription Billing', subtitle: 'Firm plans, trials, and subscription invoices.' }
   }
-  if (pathname.startsWith('/platform/invoices')) {
-    return { title: 'Invoices', subtitle: 'Draft, send, and record subscription payments.' }
+  if (pathname.startsWith('/platform/finance/overview')) {
+    return { title: 'Financial Overview', subtitle: 'Platform subscription revenue and operating metrics.' }
   }
-  if (pathname.startsWith('/platform/reports')) {
-    return { title: 'Reports', subtitle: 'Revenue and subscription analytics.' }
+  if (pathname.startsWith('/platform/finance/invoices') || pathname.startsWith('/platform/invoices')) {
+    return { title: 'Invoices', subtitle: 'Subscription invoices to registered firms.' }
+  }
+  if (pathname.startsWith('/platform/finance/reports') || pathname.startsWith('/platform/reports')) {
+    return { title: 'Financial Reports', subtitle: 'Operator revenue and subscription analytics.' }
+  }
+  if (pathname.startsWith('/platform/finance/payment-verification')) {
+    return { title: 'Payment Verification', subtitle: 'Review firm subscription payment proofs.' }
+  }
+  if (pathname.startsWith('/platform/finance/payment-settings')) {
+    return { title: 'Payment Settings', subtitle: 'QR codes and manual payment methods.' }
+  }
+  if (pathname.startsWith('/platform/finance/payment-history')) {
+    return { title: 'Payment History', subtitle: 'Verified subscription payment submissions.' }
+  }
+  if (pathname.startsWith('/platform/finance/')) {
+    return { title: 'Billing & Finance', subtitle: 'CounselOne platform financial operations.' }
+  }
+  if (pathname.startsWith('/platform/settings/email-templates')) {
+    return { title: 'Email templates', subtitle: 'Edit automated messages sent to firms and clients.' }
   }
   if (pathname.startsWith('/platform/settings')) {
     return { title: 'Settings', subtitle: 'Platform billing identity and invoice defaults.' }

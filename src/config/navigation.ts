@@ -11,6 +11,7 @@ import {
   Gavel,
   Landmark,
   LayoutDashboard,
+  Mail,
   Scale,
   CreditCard,
   Settings,
@@ -107,8 +108,8 @@ export const NAV_GROUPS: NavGroup[] = [
     ],
   },
   {
-    id: 'billing-finance',
-    label: 'Billing & Finance',
+    id: 'firm-billing',
+    label: 'Firm Billing',
     items: [
       {
         id: 'finance-overview',
@@ -168,7 +169,7 @@ export const NAV_GROUPS: NavGroup[] = [
       },
       {
         id: 'finance-tax',
-        label: 'Tax Compliance (BIR)',
+        label: 'Firm Tax Compliance (BIR)',
         path: 'finance/tax',
         icon: Landmark,
         permission: 'settings.read',
@@ -188,6 +189,14 @@ export const NAV_GROUPS: NavGroup[] = [
         path: 'finance/billing-settings',
         icon: Settings,
         permission: 'settings.read',
+        phaseAvailable: 5,
+      },
+      {
+        id: 'finance-email-templates',
+        label: 'Email templates',
+        path: 'finance/email-templates',
+        icon: Mail,
+        permission: 'billing.read',
         phaseAvailable: 5,
       },
     ],
@@ -220,14 +229,6 @@ export const NAV_GROUPS: NavGroup[] = [
         icon: Shield,
         permission: 'audit.read',
         phaseAvailable: 1,
-      },
-      {
-        id: 'subscription',
-        label: 'Subscription',
-        path: 'subscription',
-        icon: CreditCard,
-        permission: 'settings.read',
-        phaseAvailable: 8,
       },
       {
         id: 'settings',

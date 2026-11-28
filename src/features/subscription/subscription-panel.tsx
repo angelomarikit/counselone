@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { Armchair, CreditCard, Sparkles } from 'lucide-react'
 import { Alert } from '@/components/ui/alert'
@@ -8,7 +9,10 @@ import { useFirm } from '@/features/firms/firm-provider'
 import { supabase } from '@/lib/supabase'
 import type { FirmAccountType, FirmBillingStatus } from '@/types/database'
 import { accountTypeLabel, billingStatusLabel } from '@/features/platform/platform-firm-types'
+import { formatPhp } from '@/features/platform/platform-billing-types'
+import { MANUAL_PAYMENT_PHASE1_NOTICE } from '@/features/manual-payments/payment-method-session'
 import { SubscriptionBillingPreview } from '@/features/subscription/subscription-billing-preview'
+import { MARKETING_PRICING_CATALOG } from '@/lib/marketing-pricing'
 
 function formatPhpMonthly(amount: number) {
   return `₱${new Intl.NumberFormat('en-PH', { maximumFractionDigits: 0 }).format(amount)}/mo`
@@ -20,6 +24,14 @@ type SubscriptionPayload = {
   monthly_amount_php: number
   billing_status: string
   active_member_count: number
+  is_trialing?: boolean
+  trial_days_remaining?: number | null
+  trial_expired?: boolean
+  trial_ends_at?: string | null
+  subscription_plan?: string | null
+  billing_interval?: string | null
+  pending_payment_reference?: string | null
+  subscription_period_ends_at?: string | null
 }
 
 export function SubscriptionPanel({ firmId }: { firmId: string }) {
@@ -37,7 +49,21 @@ export function SubscriptionPanel({ firmId }: { firmId: string }) {
     },
   })
 
+  const saasInvoicesQuery = useQuery({
+    queryKey: ['firm-saas-invoices', firmId],
+    enabled: Boolean(firmId && hasPermission('settings.read')),
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc('get_firm_saas_invoices', { p_firm_id: firmId, p_limit: 25 })
+      if (error) throw error
+      return data ?? []
+    },
+  })
+
   const sub = subscriptionQuery.data
+  const pendingRef = sub?.pending_payment_reference
+  const planName =
+    sub?.subscription_plan &&
+    MARKETING_PRICING_CATALOG.packages.find((p) => p.id === sub.subscription_plan)?.name
   const activeUsers = sub?.active_member_count ?? 0
   const seatLimit = sub?.seat_limit ?? 10
   const seatsAvailable = Math.max(0, seatLimit - activeUsers)
@@ -55,27 +81,31 @@ export function SubscriptionPanel({ firmId }: { firmId: string }) {
 
   return (
     <div className="mx-auto w-full max-w-3xl space-y-6">
-      <header className="flex flex-wrap items-start justify-between gap-4">
-        <div className="flex items-start gap-3">
-          <span className="flex h-11 w-11 items-center justify-center rounded-xl border border-border/80 bg-surface shadow-sm">
-            <CreditCard className="h-5 w-5 text-midnight-navy" aria-hidden />
-          </span>
-          <div>
-            <h1 className="text-2xl font-semibold tracking-tight text-midnight-navy">Subscription</h1>
-            <p className="text-sm text-muted">
-              {subscriptionQuery.isLoading ? 'Loading…' : `${accountLabel} account`}
-            </p>
-          </div>
-        </div>
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <p className="text-sm text-muted">
+          {subscriptionQuery.isLoading ? 'Loading account…' : `${accountLabel} account · CounselOne subscription billing`}
+        </p>
         {isPartner ? (
           <span className="subscription-partner-badge">
             <Sparkles className="h-3.5 w-3.5" aria-hidden />
             Partner
           </span>
         ) : null}
-      </header>
+      </div>
 
+      <Alert variant="info">{MANUAL_PAYMENT_PHASE1_NOTICE}</Alert>
       {info ? <Alert variant="info">{info}</Alert> : null}
+      {pendingRef ? (
+        <Alert variant="warning">
+          Payment <strong>{pendingRef}</strong> is awaiting verification.{' '}
+          <Link
+            to={`/app/${firmId}/settings/subscription/payment/${encodeURIComponent(pendingRef)}`}
+            className="font-medium text-slate-teal underline"
+          >
+            View status
+          </Link>
+        </Alert>
+      ) : null}
 
       {isPartner ? (
         <div className="subscription-partner-banner">
@@ -114,7 +144,99 @@ export function SubscriptionPanel({ firmId }: { firmId: string }) {
                     : billingStatusLabel(sub.billing_status as FirmBillingStatus)
               }
             />
+            <DetailRow
+              label="Free trial"
+              value={
+                subscriptionQuery.isLoading || !sub
+                  ? '—'
+                  : sub.is_trialing && typeof sub.trial_days_remaining === 'number'
+                    ? `${sub.trial_days_remaining} day${sub.trial_days_remaining === 1 ? '' : 's'} remaining`
+                    : sub.trial_expired
+                      ? 'Trial ended'
+                      : 'Not on trial'
+              }
+            />
+            <DetailRow
+              label="Plan"
+              value={subscriptionQuery.isLoading || !sub ? '—' : planName ?? sub.subscription_plan ?? accountLabel}
+            />
+            <DetailRow
+              label="Pending payment"
+              value={pendingRef ? `${pendingRef} (awaiting verification)` : 'None'}
+            />
+            <DetailRow
+              label="Next renewal"
+              value={
+                subscriptionQuery.isLoading || !sub
+                  ? '—'
+                  : sub.trial_ends_at && sub.is_trialing
+                    ? new Date(sub.trial_ends_at).toLocaleDateString('en-PH', { dateStyle: 'medium' })
+                    : 'Set when billing is active'
+              }
+            />
           </dl>
+        </CardContent>
+      </Card>
+
+      <Card className="border-border/80 shadow-sm">
+        <CardContent className="space-y-4 px-5 py-5">
+          <h2 className="text-base font-semibold text-midnight-navy">Plan & payments</h2>
+          <p className="text-sm text-muted">
+            View available plans, complete subscription payments, and download CounselOne subscription invoices.
+            Self-service upgrades will connect to existing registration pricing when enabled.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Link
+              to={`/app/${firmId}/settings/subscription/checkout`}
+              className={`inline-flex h-10 items-center rounded-lg border px-4 text-sm font-medium ${
+                canManage && !isPartner
+                  ? 'border-midnight-navy bg-midnight-navy text-white'
+                  : 'pointer-events-none border-border opacity-50'
+              }`}
+            >
+              Subscribe / renew
+            </Link>
+            <Link
+              to={`/app/${firmId}/settings/subscription/checkout?plan=professional`}
+              className="inline-flex h-10 items-center rounded-lg border border-border px-4 text-sm font-medium text-midnight-navy hover:bg-warm-ivory"
+            >
+              View plans
+            </Link>
+            <Button type="button" variant="ghost" disabled title="Payment history — Phase 2 backend">
+              Payment history
+            </Button>
+          </div>
+          <div className="overflow-x-auto rounded-lg border border-border">
+            <table className="min-w-full text-sm">
+              <thead className="bg-warm-ivory/60 text-left text-xs uppercase text-muted">
+                <tr>
+                  <th className="px-3 py-2">Invoice</th>
+                  <th className="px-3 py-2">Period</th>
+                  <th className="px-3 py-2">Due</th>
+                  <th className="px-3 py-2">Amount</th>
+                  <th className="px-3 py-2">Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {(saasInvoicesQuery.data ?? []).map((inv) => (
+                  <tr key={inv.id}>
+                    <td className="px-3 py-2 font-mono text-xs">{inv.invoice_number}</td>
+                    <td className="px-3 py-2">{inv.period_label ?? '—'}</td>
+                    <td className="px-3 py-2">{inv.due_date}</td>
+                    <td className="px-3 py-2 tabular-nums">{formatPhp(Number(inv.amount_php))}</td>
+                    <td className="px-3 py-2 capitalize text-muted">{inv.status}</td>
+                  </tr>
+                ))}
+                {!saasInvoicesQuery.data?.length && !saasInvoicesQuery.isLoading ? (
+                  <tr>
+                    <td colSpan={5} className="px-3 py-4 text-muted">
+                      No CounselOne subscription invoices yet.
+                    </td>
+                  </tr>
+                ) : null}
+              </tbody>
+            </table>
+          </div>
         </CardContent>
       </Card>
 

@@ -22,11 +22,9 @@ import { PlatformShell } from '@/components/layout/platform-shell'
 import { PlatformDashboardPage } from '@/pages/platform/platform-dashboard-page'
 import { PlatformFirmDetailPage } from '@/pages/platform/platform-firm-detail-page'
 import { PlatformFirmsPage } from '@/pages/platform/platform-firms-page'
-import { PlatformInvoicesPage } from '@/pages/platform/platform-invoices-page'
 import { PlatformProvisionPage } from '@/pages/platform/platform-provision-page'
-import { PlatformReportsPage } from '@/pages/platform/platform-reports-page'
 import { PlatformSettingsPage } from '@/pages/platform/platform-settings-page'
-import { PlatformSubscriptionsPage } from '@/pages/platform/platform-subscriptions-page'
+import { PlatformEmailTemplatesPage } from '@/pages/platform/platform-email-templates-page'
 import { MatterWorkspaceLayout } from '@/features/matters/matter-workspace-layout'
 import { MattersPage } from '@/pages/firm/matters/matters-page'
 import { ContactsPage } from '@/pages/firm/contacts/contacts-page'
@@ -46,6 +44,22 @@ import { FinanceRetainersTrustPage } from '@/pages/firm/finance/finance-retainer
 import { FinanceTaxPage } from '@/pages/firm/finance/finance-tax-page'
 import { FinanceReportsPage } from '@/pages/firm/finance/finance-reports-page'
 import { FinanceBillingSettingsPage } from '@/pages/firm/finance/finance-billing-settings-page'
+import { FinanceEmailTemplatesPage } from '@/pages/firm/finance/finance-email-templates-page'
+import { PlatformFinanceOverviewPage } from '@/pages/platform/finance/platform-finance-overview-page'
+import { PlatformFinanceSubscriptionBillingPage } from '@/pages/platform/finance/platform-finance-subscription-billing-page'
+import { PlatformFinanceInvoicesPage } from '@/pages/platform/finance/platform-finance-invoices-page'
+import { PlatformFinancePaymentsPage } from '@/pages/platform/finance/platform-finance-payments-page'
+import { PlatformFinanceReceivablesPage } from '@/pages/platform/finance/platform-finance-receivables-page'
+import { PlatformFinanceRecurringPage } from '@/pages/platform/finance/platform-finance-recurring-page'
+import { PlatformFinanceExpensesPage } from '@/pages/platform/finance/platform-finance-expenses-page'
+import { PlatformFinanceTaxPage } from '@/pages/platform/finance/platform-finance-tax-page'
+import { PlatformFinanceReportsPage } from '@/pages/platform/finance/platform-finance-reports-page'
+import { PlatformFinanceBillingSettingsPage } from '@/pages/platform/finance/platform-finance-settings-page'
+import { PlatformPaymentSettingsPage } from '@/pages/platform/finance/platform-payment-settings-page'
+import { PlatformPaymentVerificationPage } from '@/pages/platform/finance/platform-payment-verification-page'
+import { PlatformPaymentHistoryPage } from '@/pages/platform/finance/platform-payment-history-page'
+import { SubscriptionCheckoutPage } from '@/pages/firm/subscription-checkout-page'
+import { SubscriptionPaymentStatusPage } from '@/pages/firm/subscription-payment-status-page'
 import { PracticeGroupsPage } from '@/pages/firm/practice-groups/practice-groups-page'
 import { GovernancePage } from '@/pages/firm/governance/governance-page'
 
@@ -89,9 +103,11 @@ export const router = createBrowserRouter([
           { index: true, element: <Navigate to="overview" replace /> },
           { path: 'overview', element: <OverviewPage /> },
           { path: 'team', element: <TeamPage /> },
-          { path: 'subscription', element: <SubscriptionPage /> },
+          { path: 'subscription', element: <Navigate to="settings/subscription" replace /> },
           { path: 'settings', element: <FirmSettingsPage /> },
           { path: 'settings/subscription', element: <SubscriptionPage /> },
+          { path: 'settings/subscription/checkout', element: <SubscriptionCheckoutPage /> },
+          { path: 'settings/subscription/payment/:paymentRef', element: <SubscriptionPaymentStatusPage /> },
           { path: 'settings/profile', element: <ProfileSettingsPage /> },
           { path: 'audit', element: <AuditPage /> },
           {
@@ -118,6 +134,7 @@ export const router = createBrowserRouter([
           { path: 'finance/tax', element: <FinanceTaxPage /> },
           { path: 'finance/reports', element: <FinanceReportsPage /> },
           { path: 'finance/billing-settings', element: <FinanceBillingSettingsPage /> },
+          { path: 'finance/email-templates', element: <FinanceEmailTemplatesPage /> },
           { path: 'cashbook', element: <CashbookPage /> },
           { path: 'funds', element: <Navigate to="../finance/retainers-trust" replace /> },
           { path: 'retainers', element: <Navigate to="../finance/retainers-trust" replace /> },
@@ -141,10 +158,24 @@ export const router = createBrowserRouter([
               { index: true, element: <PlatformDashboardPage /> },
               { path: 'firms', element: <PlatformFirmsPage /> },
               { path: 'firms/:firmId', element: <PlatformFirmDetailPage /> },
-              { path: 'subscriptions', element: <PlatformSubscriptionsPage /> },
-              { path: 'invoices', element: <PlatformInvoicesPage /> },
-              { path: 'reports', element: <PlatformReportsPage /> },
+              { path: 'finance/overview', element: <PlatformFinanceOverviewPage /> },
+              { path: 'finance/subscription-billing', element: <PlatformFinanceSubscriptionBillingPage /> },
+              { path: 'finance/invoices', element: <PlatformFinanceInvoicesPage /> },
+              { path: 'finance/payments', element: <PlatformFinancePaymentsPage /> },
+              { path: 'finance/payment-verification', element: <PlatformPaymentVerificationPage /> },
+              { path: 'finance/payment-history', element: <PlatformPaymentHistoryPage /> },
+              { path: 'finance/payment-settings', element: <PlatformPaymentSettingsPage /> },
+              { path: 'finance/receivables', element: <PlatformFinanceReceivablesPage /> },
+              { path: 'finance/recurring-billing', element: <PlatformFinanceRecurringPage /> },
+              { path: 'finance/expenses', element: <PlatformFinanceExpensesPage /> },
+              { path: 'finance/tax', element: <PlatformFinanceTaxPage /> },
+              { path: 'finance/reports', element: <PlatformFinanceReportsPage /> },
+              { path: 'finance/billing-settings', element: <PlatformFinanceBillingSettingsPage /> },
+              { path: 'subscriptions', element: <Navigate to="../finance/subscription-billing" replace /> },
+              { path: 'invoices', element: <Navigate to="../finance/invoices" replace /> },
+              { path: 'reports', element: <Navigate to="../finance/reports" replace /> },
               { path: 'settings', element: <PlatformSettingsPage /> },
+              { path: 'settings/email-templates', element: <PlatformEmailTemplatesPage /> },
               { path: 'provision', element: <PlatformProvisionPage /> },
             ],
           },

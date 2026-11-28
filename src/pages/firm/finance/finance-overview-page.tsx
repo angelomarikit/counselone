@@ -6,7 +6,7 @@ export function FinanceOverviewPage() {
     <>
       <PageHeader
         title="Financial Overview"
-        description="Revenue, collections, receivables, expenses, retainers, and estimated tax liabilities at a glance."
+        description="Your law firm's revenue, collections, receivables, retainers, and expenses — separate from CounselOne subscription billing."
       />
       <FinanceOverviewPanel />
     </>

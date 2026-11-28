@@ -30,7 +30,7 @@ type InvoiceRow = {
   period_label: string | null
 }
 
-export function PlatformInvoicesPage() {
+export function PlatformInvoicesPage({ embedded = false }: { embedded?: boolean }) {
   const queryClient = useQueryClient()
   const [error, setError] = useState<string | null>(null)
   const [success, setSuccess] = useState<{ title: string; message: string } | null>(null)
@@ -134,10 +134,14 @@ export function PlatformInvoicesPage() {
       />
 
       <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold text-midnight-navy">Invoices</h1>
-          <p className="text-sm text-muted">Create, send, and track platform subscription invoices.</p>
-        </div>
+        {!embedded ? (
+          <div>
+            <h1 className="text-2xl font-semibold text-midnight-navy">Invoices</h1>
+            <p className="text-sm text-muted">Create, send, and track platform subscription invoices.</p>
+          </div>
+        ) : (
+          <p className="text-sm text-muted">Create, send, and verify subscription invoices to registered firms.</p>
+        )}
         <Button type="button" onClick={() => setShowCreate(true)}>
           New invoice
         </Button>

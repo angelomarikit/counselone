@@ -20,12 +20,12 @@ const SAMPLE_PAYMENTS = [
   { id: 'p2', date: '2026-11-20', method: 'GCash', client: 'Tan & Associates', gross: 20000, wht: 0, allocated: 20000, balance: 0 },
 ]
 
-export function FinancePaymentsPanel() {
+export function FinancePaymentsPanel({ suppressBanner = false }: { suppressBanner?: boolean }) {
   const [tab, setTab] = useState('history')
 
   return (
     <>
-      <FinanceSampleBanner />
+      {suppressBanner ? null : <FinanceSampleBanner />}
       <FinanceSectionTabs tabs={TABS} active={tab} onChange={setTab} />
       <FinanceFiltersBar />
       <p className="mb-4 text-sm text-muted">

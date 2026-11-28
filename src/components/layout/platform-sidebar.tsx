@@ -1,29 +1,12 @@
 import { NavLink } from 'react-router-dom'
+import type { LucideIcon } from 'lucide-react'
+import { ChevronLeft, ChevronRight } from 'lucide-react'
 import {
-  Building2,
-  ChevronLeft,
-  ChevronRight,
-  CreditCard,
-  LayoutDashboard,
-  Receipt,
-  Settings,
-  UserPlus,
-  BarChart3,
-} from 'lucide-react'
+  PLATFORM_NAV_ADMIN,
+  PLATFORM_NAV_BILLING_FINANCE,
+  PLATFORM_NAV_OVERVIEW,
+} from '@/config/platform-navigation'
 import { cn } from '@/lib/utils'
-
-const NAV_MAIN = [
-  { to: '/platform', label: 'Dashboard', icon: LayoutDashboard, end: true },
-  { to: '/platform/firms', label: 'Firms', icon: Building2, end: false },
-  { to: '/platform/subscriptions', label: 'Firm subscriptions', icon: CreditCard, end: false },
-  { to: '/platform/invoices', label: 'Invoices', icon: Receipt, end: false },
-  { to: '/platform/reports', label: 'Reports', icon: BarChart3, end: false },
-] as const
-
-const NAV_SYSTEM = [
-  { to: '/platform/settings', label: 'Settings', icon: Settings, end: false },
-  { to: '/platform/provision', label: 'Provision firm', icon: UserPlus, end: false },
-] as const
 
 export function PlatformSidebar({
   collapsed,
@@ -75,8 +58,15 @@ export function PlatformSidebar({
         </div>
 
         <nav className="flex-1 overflow-y-auto px-2 py-4">
-          <NavGroup title="Billing" collapsed={collapsed} items={NAV_MAIN} onMobileClose={onMobileClose} />
-          <NavGroup title="Admin" collapsed={collapsed} items={NAV_SYSTEM} onMobileClose={onMobileClose} className="mt-6" />
+          <NavGroup title="Overview" collapsed={collapsed} items={PLATFORM_NAV_OVERVIEW} onMobileClose={onMobileClose} />
+          <NavGroup
+            title="Billing & Finance"
+            collapsed={collapsed}
+            items={PLATFORM_NAV_BILLING_FINANCE}
+            onMobileClose={onMobileClose}
+            className="mt-6"
+          />
+          <NavGroup title="Admin" collapsed={collapsed} items={PLATFORM_NAV_ADMIN} onMobileClose={onMobileClose} className="mt-6" />
         </nav>
 
         {!collapsed ? (
@@ -98,7 +88,7 @@ function NavGroup({
 }: {
   title: string
   collapsed: boolean
-  items: readonly { to: string; label: string; icon: typeof LayoutDashboard; end: boolean }[]
+  items: readonly { to: string; label: string; icon: LucideIcon; end: boolean }[]
   onMobileClose: () => void
   className?: string
 }) {

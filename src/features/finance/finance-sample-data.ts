@@ -1,7 +1,7 @@
 /** Phase 1 — illustrative sample data only. Not production financial records. */
 
 export const FINANCE_SAMPLE_NOTICE =
-  'Sample financial data shown for interface design and layout testing. Production records and BIR filings are not created in Phase 1.'
+  'Sample data for your firm\'s own billing workspace (not CounselOne SaaS charges). Production records and BIR filings are not created in Phase 1.'
 
 export const FINANCE_KPIS = [
   { id: 'invoiced', label: 'Total invoiced revenue', value: 2847500, trend: '+12.4%' },

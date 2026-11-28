@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react'
 import { Navigate, Outlet, useLocation } from 'react-router-dom'
-import { TrialAnnouncementBar, type TrialBarDays } from '@/features/subscription/trial-announcement-bar'
-import { useFirmTrialBanner } from '@/features/subscription/use-firm-trial-banner'
+import { TrialAnnouncementBar } from '@/features/subscription/trial-announcement-bar'
+import { SubscriptionPaymentDueBar } from '@/features/subscription/subscription-payment-due-bar'
+import { useFirmWorkspaceBanners } from '@/features/subscription/use-firm-workspace-banners'
 import { AppLoader } from '@/components/layout/app-loader'
 import { Sidebar } from '@/components/layout/sidebar'
 import { TopBar } from '@/components/layout/top-bar'
@@ -14,11 +15,8 @@ export function AppShell() {
   const [mobileOpen, setMobileOpen] = useState(false)
   const location = useLocation()
   const { firm, firmId, isLoading, hasPermission } = useFirm()
-  const trialBanner = useFirmTrialBanner(firmId, Boolean(firmId))
-  const trialDaysRemaining =
-    trialBanner.mode === 'hidden'
-      ? null
-      : (Math.max(0, trialBanner.daysRemaining) as TrialBarDays)
+  const { trial: trialBanner, paymentDue } = useFirmWorkspaceBanners(firmId, Boolean(firmId))
+  const canManageBilling = hasPermission('settings.update')
 
   const breadcrumbs = useMemo(() => {
     const parts = location.pathname.split('/').filter(Boolean)
@@ -47,10 +45,21 @@ export function AppShell() {
         className={`flex min-h-screen flex-col transition-[margin] duration-200 ${collapsed ? 'lg:ml-[72px]' : 'lg:ml-64'}`}
       >
         <TopBar breadcrumbs={breadcrumbs} onMenuClick={() => setMobileOpen(true)} />
-        {trialDaysRemaining !== null && firmId ? (
+        {trialBanner && firmId ? (
           <TrialAnnouncementBar
-            daysRemaining={trialDaysRemaining}
-            canManageBilling={hasPermission('settings.update')}
+            daysRemaining={trialBanner.daysRemaining}
+            canManageBilling={canManageBilling}
+            trialEndsAt={trialBanner.trialEndsAt}
+            hoursRemaining={trialBanner.hoursRemaining}
+          />
+        ) : null}
+        {paymentDue && firmId ? (
+          <SubscriptionPaymentDueBar
+            invoiceNumber={paymentDue.invoiceNumber}
+            dueDate={paymentDue.dueDate}
+            amountPhp={paymentDue.amountPhp}
+            daysUntilDue={paymentDue.daysUntilDue}
+            canManageBilling={canManageBilling}
           />
         ) : null}
         <main className="w-full flex-1 px-4 py-7 lg:px-10 lg:py-8">

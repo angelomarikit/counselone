@@ -139,7 +139,7 @@ export function PlatformDashboardPage() {
       <Card>
         <CardHeader className="flex flex-row items-center justify-between border-b border-border">
           <CardTitle className="text-lg">Invoices nearing due date</CardTitle>
-          <Link to="/platform/invoices" className="text-sm text-slate-teal hover:underline">
+          <Link to="/platform/finance/invoices" className="text-sm text-slate-teal hover:underline">
             All invoices
           </Link>
         </CardHeader>
@@ -170,8 +170,8 @@ export function PlatformDashboardPage() {
             <Plus className="h-4 w-4" />
             Provision firm
           </ActionLink>
-          <ActionLink to="/platform/subscriptions">Firm subscriptions</ActionLink>
-          <ActionLink to="/platform/invoices">Invoices</ActionLink>
+          <ActionLink to="/platform/finance/subscription-billing">Subscription billing</ActionLink>
+          <ActionLink to="/platform/finance/invoices">Invoices</ActionLink>
         </CardContent>
       </Card>
 

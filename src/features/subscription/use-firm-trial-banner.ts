@@ -38,7 +38,11 @@ export function useFirmTrialBanner(firmId: string | undefined, enabled: boolean)
   const sub = subscriptionQuery.data
   if (!sub) return { mode: 'hidden' as const }
 
-  if (sub.billing_status === 'active' || sub.account_type === 'partner') {
+  if (sub.account_type === 'partner') {
+    return { mode: 'hidden' as const }
+  }
+
+  if (sub.billing_status === 'active' && !sub.is_trialing && !sub.trial_expired) {
     return { mode: 'hidden' as const }
   }
 

@@ -298,7 +298,12 @@ export function FirmSettingsPanel({ firmId }: { firmId: string }) {
             <p className="pb-1 text-[11px] font-semibold uppercase tracking-wider text-slate-teal">Related</p>
             <SettingsLink to={`/app/${firmId}/settings/profile`} icon={Users} label="Your profile" desc="Personal account" />
             {hasPermission('settings.read') ? (
-              <SettingsLink to={`/app/${firmId}/subscription`} icon={CreditCard} label="Subscription" desc="Plan & billing (Xendit)" />
+              <SettingsLink
+                to={`/app/${firmId}/settings/subscription`}
+                icon={CreditCard}
+                label="Subscription & Plan"
+                desc="Trial, plan, payments, and SaaS invoices from CounselOne"
+              />
             ) : null}
             <SettingsLink to={`/app/${firmId}/team`} icon={Users} label="Team" desc="Members & invites" />
             {hasPermission('governance.read') || hasPermission('team.manage') ? (

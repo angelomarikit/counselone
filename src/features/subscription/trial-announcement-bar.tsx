@@ -7,9 +7,13 @@ export type TrialBarDays = 15 | 10 | 7 | 3 | 1 | 0 | -1
 export function TrialAnnouncementBar({
   daysRemaining,
   canManageBilling,
+  trialEndsAt,
+  hoursRemaining,
 }: {
   daysRemaining: TrialBarDays
   canManageBilling: boolean
+  trialEndsAt?: string
+  hoursRemaining?: number
 }) {
   const { firmId } = useParams<{ firmId: string }>()
   const expired = daysRemaining <= 0
@@ -21,11 +25,20 @@ export function TrialAnnouncementBar({
       ? `Your free trial ends in ${daysRemaining} day${daysRemaining === 1 ? '' : 's'}`
       : `You're on a free trial — ${daysRemaining} day${daysRemaining === 1 ? '' : 's'} remaining`
 
+  const endLabel =
+    trialEndsAt && !expired
+      ? new Date(trialEndsAt).toLocaleString('en-PH', { dateStyle: 'medium', timeStyle: 'short' })
+      : null
+
   const subtext = expired
     ? 'Subscribe to continue using CounselOne.'
     : urgent
-      ? 'Activate your subscription to maintain access to your workspace.'
-      : 'Subscribe to continue enjoying your CounselOne workspace after your trial.'
+      ? endLabel
+        ? `Trial ends ${endLabel}${typeof hoursRemaining === 'number' && hoursRemaining < 72 ? ` (${hoursRemaining}h remaining)` : ''}. Activate your subscription to maintain access.`
+        : 'Activate your subscription to maintain access to your workspace.'
+      : endLabel
+        ? `Trial ends on ${endLabel}. Subscribe to continue after your free trial.`
+        : 'Subscribe to continue enjoying your CounselOne workspace after your trial.'
 
   const ctaLabel = expired ? 'Activate subscription' : 'Subscribe now'
   const Icon = urgent || expired ? AlertTriangle : Calendar

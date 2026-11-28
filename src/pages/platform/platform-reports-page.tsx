@@ -25,7 +25,7 @@ import { formatUserError } from '@/lib/user-messages'
 
 const CHART = { navy: '#172B3A', gold: '#B89A62', teal: '#344B50' }
 
-export function PlatformReportsPage() {
+export function PlatformReportsPage({ embedded = false }: { embedded?: boolean }) {
   const reportQuery = useQuery({
     queryKey: ['platform-reports'],
     queryFn: async () => {
@@ -52,10 +52,12 @@ export function PlatformReportsPage() {
 
   return (
     <div className="mx-auto w-full max-w-7xl space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold text-midnight-navy">Reports</h1>
-        <p className="text-sm text-muted">Platform revenue and subscription billing summary.</p>
-      </div>
+      {!embedded ? (
+        <div>
+          <h1 className="text-2xl font-semibold text-midnight-navy">Reports</h1>
+          <p className="text-sm text-muted">Platform revenue and subscription billing summary.</p>
+        </div>
+      ) : null}
 
       {showQueryError(reportQuery) ? (
         <Alert variant="error">{formatUserError(reportQuery.error)}</Alert>
