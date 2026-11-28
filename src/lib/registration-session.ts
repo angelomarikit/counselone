@@ -1,7 +1,9 @@
 import type { PricingSelection } from '@/lib/marketing-pricing'
 
 /** Phase 1 UI testing — allows Continue without validating step 1. Disable before production onboarding. */
-export const REGISTRATION_BYPASS_STEP1_VALIDATION = true
+export const REGISTRATION_BYPASS_STEP1_VALIDATION = false
+
+export const PENDING_PROVISION_KEY = 'counselone:pending-provision'
 
 const PRICING_KEY = 'counselone:reg-pricing'
 const DRAFT_KEY = 'counselone:reg-draft'

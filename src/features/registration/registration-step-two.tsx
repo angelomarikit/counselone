@@ -16,10 +16,11 @@ type Props = {
   selection: PricingSelection
   onChange: (next: PricingSelection) => void
   onBack: () => void
-  onStartTrial: () => void
+  onStartTrial: () => void | Promise<void>
+  isSubmitting?: boolean
 }
 
-export function RegistrationStepTwo({ selection, onChange, onBack, onStartTrial }: Props) {
+export function RegistrationStepTwo({ selection, onChange, onBack, onStartTrial, isSubmitting }: Props) {
   const breakdown = useMemo(() => calculateMarketingPrice(selection), [selection])
   const { packages, addons, annualDiscountPercent } = MARKETING_PRICING_CATALOG
   const pkg = packages.find((p) => p.id === selection.packageId)!
@@ -168,7 +169,12 @@ export function RegistrationStepTwo({ selection, onChange, onBack, onStartTrial 
           <Button type="button" variant="ghost" onClick={onBack}>
             Back
           </Button>
-          <Button type="button" className="bg-muted-gold text-white hover:bg-[#a68850]" onClick={onStartTrial}>
+          <Button
+            type="button"
+            className="bg-muted-gold text-white hover:bg-[#a68850]"
+            loading={isSubmitting}
+            onClick={() => void onStartTrial()}
+          >
             Start 15-day free trial <ArrowRight className="ml-1 h-4 w-4" />
           </Button>
         </div>
@@ -182,6 +188,7 @@ export function RegistrationStepTwo({ selection, onChange, onBack, onStartTrial 
         annualDiscountPercent={annualDiscountPercent}
         onBack={onBack}
         onStartTrial={onStartTrial}
+        isSubmitting={isSubmitting}
       />
       </div>
     </div>
@@ -288,6 +295,7 @@ function TrialSummaryAside({
   annualDiscountPercent,
   onBack,
   onStartTrial,
+  isSubmitting,
 }: {
   selection: PricingSelection
   pkgName: string
@@ -295,7 +303,8 @@ function TrialSummaryAside({
   recurringAfterTrial: string
   annualDiscountPercent: number
   onBack: () => void
-  onStartTrial: () => void
+  onStartTrial: () => void | Promise<void>
+  isSubmitting?: boolean
 }) {
   const zero = formatMarketingMoney(0, selection.currency)
   const selectedAddons = breakdown.lines.filter((l) => l.label.includes('one-time') || l.label.includes('×') || (l.label !== `${pkgName} (${selection.seats} seat${selection.seats === 1 ? '' : 's'})` && !l.label.startsWith(pkgName)))
@@ -345,10 +354,15 @@ function TrialSummaryAside({
         ) : null}
       </div>
       <p className="mt-4 text-xs leading-relaxed text-warm-ivory/75">
-        Phase 1 preview — no account, workspace or payment is created until Phase 2 is approved.
+        You will not be charged today. Your workspace trial begins after your email is verified.
       </p>
       <div className="mt-auto hidden flex-col gap-3 pt-8 xl:flex">
-        <Button type="button" className="w-full bg-muted-gold text-white hover:bg-[#a68850]" onClick={onStartTrial}>
+        <Button
+          type="button"
+          className="w-full bg-muted-gold text-white hover:bg-[#a68850]"
+          loading={isSubmitting}
+          onClick={() => void onStartTrial()}
+        >
           Start 15-day free trial <ArrowRight className="ml-1 h-4 w-4" />
         </Button>
         <Button type="button" variant="ghost" className="w-full border-white/30 bg-transparent text-warm-ivory hover:bg-white/10" onClick={onBack}>

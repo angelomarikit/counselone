@@ -1312,6 +1312,25 @@ export interface Database {
         Args: { p_firm_id: string }
         Returns: Json
       }
+      provision_self_service_trial_workspace: {
+        Args: {
+          p_firm_name: string
+          p_full_name: string
+          p_phone?: string | null
+          p_job_title?: string | null
+          p_country?: string | null
+          p_team_size?: string | null
+          p_goals?: string | null
+          p_subscription_plan?: string
+          p_seat_limit?: number
+          p_billing_interval?: string
+          p_subscription_currency?: string
+          p_selected_addons?: Json
+          p_pricing_snapshot?: Json
+          p_timezone?: string
+        }
+        Returns: Json
+      }
       platform_list_firms: {
         Args: { p_search?: string; p_limit?: number; p_offset?: number }
         Returns: {
