@@ -181,8 +181,14 @@ export function MarketingPricingSection({
           </div>
         </div>
 
-        <aside className="rounded-2xl bg-midnight-navy p-6 text-warm-ivory shadow-(--shadow-elevated)">
-          <p className="font-display text-lg font-semibold">Estimated total</p>
+        <aside className="relative overflow-hidden rounded-2xl bg-midnight-navy p-6 text-warm-ivory shadow-(--shadow-elevated)">
+          <img
+            src="/marketing/architecture/columns-dark.jpg"
+            alt=""
+            className="pointer-events-none absolute top-0 right-0 h-24 w-32 object-cover object-right opacity-40"
+            loading="lazy"
+          />
+          <p className="relative font-display text-lg font-semibold">Estimated Total</p>
           <ul className="mt-4 space-y-2 border-b border-white/10 pb-4 text-sm text-warm-ivory/85">
             {breakdown.lines.map((line) => (
               <li key={line.label} className="flex justify-between gap-2">
@@ -210,7 +216,7 @@ export function MarketingPricingSection({
             onClick={onRequestPlan}
             className="mt-6 flex w-full items-center justify-center gap-2 rounded-lg bg-muted-gold py-3 text-sm font-medium text-white hover:bg-[#a68850]"
           >
-            Request This Plan <ArrowRight className="h-4 w-4" />
+            Start with this plan <ArrowRight className="h-4 w-4" />
           </button>
           <button type="button" onClick={onBookDemo} className="mt-2 w-full text-sm text-warm-ivory/80 underline">
             Book a Demo
