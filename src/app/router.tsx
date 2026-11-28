@@ -3,6 +3,7 @@ import { AppShell } from '@/components/layout/app-shell'
 import { FirmProvider } from '@/features/firms/firm-provider'
 import { PlatformRoute } from '@/features/auth/platform-route'
 import { PostLoginEntry } from '@/features/auth/post-login-entry'
+import { LandingPage } from '@/pages/marketing/landing-page'
 import { ProtectedRoute } from '@/features/auth/protected-route'
 import { InviteAcceptEntry } from '@/pages/auth/invite-accept-entry'
 import { LoginPage } from '@/pages/auth/login-page'
@@ -50,7 +51,7 @@ function FirmLayout() {
 }
 
 export const router = createBrowserRouter([
-  { path: '/', element: <PostLoginEntry /> },
+  { path: '/', element: <LandingPage /> },
   { path: '/login', element: <LoginPage /> },
   { path: '/privacy', element: <PrivacyPolicyPage /> },
   { path: '/terms', element: <TermsOfServicePage /> },

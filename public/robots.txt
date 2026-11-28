@@ -1,0 +1,10 @@
+User-agent: *
+Allow: /
+Allow: /privacy
+Allow: /terms
+Allow: /login
+Disallow: /app/
+Disallow: /platform/
+Disallow: /invite/
+
+Sitemap: https://counselone.vercel.app/sitemap.xml
