@@ -1,7 +1,11 @@
 import type { ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 
-export const MARKETING_X = 'px-[clamp(1rem,5vw,4.5rem)]'
+/** Edge padding only — content uses full viewport width (no max-width column). */
+export const MARKETING_X =
+  'px-[clamp(1rem,4vw,2.75rem)] sm:px-[clamp(1.25rem,5vw,3.5rem)] lg:px-[clamp(1.5rem,6vw,5rem)]'
+
+export const MARKETING_CONTAINER = cn(MARKETING_X, 'mx-auto w-full max-w-none')
 
 export function MarketingSection({
   id,
@@ -16,7 +20,7 @@ export function MarketingSection({
 }) {
   return (
     <section id={id} className={cn('w-full scroll-mt-24', className)}>
-      <div className={cn(MARKETING_X, 'mx-auto w-full max-w-[1440px]', innerClassName)}>{children}</div>
+      <div className={cn(MARKETING_CONTAINER, innerClassName)}>{children}</div>
     </section>
   )
 }

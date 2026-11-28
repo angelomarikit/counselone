@@ -29,6 +29,9 @@ export type ModuleCard = {
   bullets: string[]
 }
 
+export const MARKETING_TRIAL_CTA_LABEL = 'Start 15 days free trial'
+export const MARKETING_TRIAL_CTA_HREF = '/register'
+
 export const CORE_MODULES: ModuleCard[] = [
   {
     id: 'matter-ops',
@@ -272,6 +275,6 @@ export const FAQ_ITEMS = [
   },
   {
     q: 'How can we schedule a product demonstration?',
-    a: 'Use Book a Demo on this page. Our team will follow up to schedule a walkthrough.',
+    a: 'Choose Start 15 days free trial on this page to register and begin your trial workspace. Our team can follow up if you need a guided walkthrough.',
   },
 ] as const

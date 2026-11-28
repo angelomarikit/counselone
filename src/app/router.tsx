@@ -7,6 +7,7 @@ import { LandingPage } from '@/pages/marketing/landing-page'
 import { ProtectedRoute } from '@/features/auth/protected-route'
 import { InviteAcceptEntry } from '@/pages/auth/invite-accept-entry'
 import { LoginPage } from '@/pages/auth/login-page'
+import { RegisterPage } from '@/pages/auth/register-page'
 import { PrivacyPolicyPage } from '@/pages/legal/privacy-policy-page'
 import { TermsOfServicePage } from '@/pages/legal/terms-of-service-page'
 import { AppHomeRedirect } from '@/pages/app/app-home-redirect'
@@ -53,6 +54,7 @@ function FirmLayout() {
 export const router = createBrowserRouter([
   { path: '/', element: <LandingPage /> },
   { path: '/login', element: <LoginPage /> },
+  { path: '/register', element: <RegisterPage /> },
   { path: '/privacy', element: <PrivacyPolicyPage /> },
   { path: '/terms', element: <TermsOfServicePage /> },
   // Pilot: forgot-password unlinked; route omitted until self-service recovery is enabled
@@ -71,6 +73,7 @@ export const router = createBrowserRouter([
           { path: 'team', element: <TeamPage /> },
           { path: 'subscription', element: <SubscriptionPage /> },
           { path: 'settings', element: <FirmSettingsPage /> },
+          { path: 'settings/subscription', element: <SubscriptionPage /> },
           { path: 'settings/profile', element: <ProfileSettingsPage /> },
           { path: 'audit', element: <AuditPage /> },
           {

@@ -1,13 +1,16 @@
 import { Link } from 'react-router-dom'
 import { MarketingWordmark } from '@/features/marketing/components/marketing-wordmark'
+import { MARKETING_CONTAINER } from '@/features/marketing/components/marketing-section'
 import { scrollToSection } from '@/features/marketing/hooks/use-scroll-spy'
+import { MARKETING_TRIAL_CTA_HREF, MARKETING_TRIAL_CTA_LABEL } from '@/features/marketing/data/marketing-content'
+import { cn } from '@/lib/utils'
 
-export function MarketingFooter({ onBookDemo }: { onBookDemo: () => void }) {
+export function MarketingFooter() {
   const year = new Date().getFullYear()
 
   return (
     <footer className="border-t border-border bg-warm-ivory">
-      <div className="mx-auto max-w-[1440px] px-[clamp(1rem,5vw,4.5rem)] py-14">
+      <div className={cn(MARKETING_CONTAINER, 'py-12 sm:py-14')}>
         <div className="grid gap-10 md:grid-cols-2 lg:grid-cols-5">
           <div className="lg:col-span-2">
             <MarketingWordmark />
@@ -32,16 +35,14 @@ export function MarketingFooter({ onBookDemo }: { onBookDemo: () => void }) {
               ['FAQ', 'integrations'],
               ['Support', null],
             ]}
-            onBookDemo={onBookDemo}
           />
           <FooterCol
             title="Company"
             links={[
               ['About CounselOne', 'platform'],
               ['Contact', null],
-              ['Book a Demo', null],
+              [MARKETING_TRIAL_CTA_LABEL, null],
             ]}
-            onBookDemo={onBookDemo}
           />
         </div>
 
@@ -64,11 +65,9 @@ export function MarketingFooter({ onBookDemo }: { onBookDemo: () => void }) {
 function FooterCol({
   title,
   links,
-  onBookDemo,
 }: {
   title: string
   links: [string, string | null][]
-  onBookDemo?: () => void
 }) {
   return (
     <div>
@@ -76,10 +75,10 @@ function FooterCol({
       <ul className="mt-3 space-y-2 text-sm text-slate-teal">
         {links.map(([label, sectionId]) => (
           <li key={label}>
-            {label === 'Book a Demo' && onBookDemo ? (
-              <button type="button" className="hover:text-midnight-navy" onClick={onBookDemo}>
+            {label === MARKETING_TRIAL_CTA_LABEL ? (
+              <Link to={MARKETING_TRIAL_CTA_HREF} className="hover:text-midnight-navy">
                 {label}
-              </button>
+              </Link>
             ) : label === 'Support' || label === 'Contact' ? (
               <a href="mailto:legal@duecounsel.ph" className="hover:text-midnight-navy">
                 {label}

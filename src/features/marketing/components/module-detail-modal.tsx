@@ -1,15 +1,13 @@
-import { ArrowRight, X } from 'lucide-react'
+import { X } from 'lucide-react'
 import type { ModuleCard } from '@/features/marketing/data/marketing-content'
-import { Button } from '@/components/ui/button'
+import { MarketingTrialCtaLink } from '@/features/marketing/components/marketing-trial-cta-link'
 
 export function ModuleDetailModal({
   module,
   onClose,
-  onBookDemo,
 }: {
   module: ModuleCard | null
   onClose: () => void
-  onBookDemo: () => void
 }) {
   if (!module) return null
   const Icon = module.icon
@@ -34,16 +32,10 @@ export function ModuleDetailModal({
               <li key={b}>{b}</li>
             ))}
           </ul>
-          <Button
-            type="button"
-            className="w-full border-muted-gold bg-muted-gold hover:bg-[#a68850]"
-            onClick={() => {
-              onClose()
-              onBookDemo()
-            }}
-          >
-            Book a Demo <ArrowRight className="h-4 w-4" />
-          </Button>
+          <MarketingTrialCtaLink
+            onClick={onClose}
+            className="w-full justify-center rounded-lg border border-muted-gold bg-muted-gold py-2.5 text-sm font-medium text-white hover:bg-[#a68850]"
+          />
         </div>
       </div>
     </div>

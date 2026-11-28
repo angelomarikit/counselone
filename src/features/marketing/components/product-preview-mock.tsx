@@ -1,14 +1,27 @@
 import { BarChart3, Bell, Search } from 'lucide-react'
+import { cn } from '@/lib/utils'
 
 /** Sanitized demonstration dashboard — not live customer data. */
-export function ProductPreviewMock() {
+export function ProductPreviewMock({ fullWidth = false }: { fullWidth?: boolean }) {
   return (
-    <div className="relative overflow-hidden rounded-2xl border border-midnight-navy/10 bg-surface shadow-(--shadow-elevated)">
+    <div
+      className={cn(
+        'relative overflow-hidden bg-surface',
+        fullWidth
+          ? 'border-t border-midnight-navy/10'
+          : 'rounded-2xl border border-midnight-navy/10 shadow-(--shadow-elevated)',
+      )}
+    >
       <p className="absolute right-3 top-3 z-10 rounded-full bg-midnight-navy/90 px-2.5 py-1 text-[10px] font-medium tracking-wide text-warm-ivory uppercase">
         Demo data
       </p>
-      <div className="flex min-h-[420px] text-[11px] sm:min-h-[480px]">
-        <aside className="hidden w-44 shrink-0 flex-col gap-1 bg-midnight-navy p-3 text-warm-ivory sm:flex">
+      <div
+        className={cn(
+          'flex text-[11px]',
+          fullWidth ? 'min-h-[280px] sm:min-h-[320px]' : 'min-h-[420px] sm:min-h-[480px]',
+        )}
+      >
+        <aside className="hidden w-36 shrink-0 flex-col gap-1 bg-midnight-navy p-3 text-warm-ivory sm:flex lg:w-40">
           <p className="mb-2 font-display text-sm font-semibold">
             Counsel<span className="text-muted-gold">One</span>
           </p>
@@ -25,9 +38,9 @@ export function ProductPreviewMock() {
             </span>
           ))}
         </aside>
-        <div className="min-w-0 flex-1 bg-[#f8f6f2]">
-          <div className="flex items-center gap-2 border-b border-border/80 bg-surface px-3 py-2">
-            <div className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-full border border-border bg-warm-ivory/60 px-2">
+        <div className="min-w-0 flex-1 bg-warm-ivory">
+          <div className="flex items-center gap-2 border-b border-border/80 bg-slate-teal/10 px-3 py-2">
+            <div className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-full border border-border/80 bg-surface px-2">
               <Search className="h-3.5 w-3.5 shrink-0 text-slate-teal" aria-hidden />
               <span className="truncate text-muted">Search matters, contacts, documents…</span>
             </div>

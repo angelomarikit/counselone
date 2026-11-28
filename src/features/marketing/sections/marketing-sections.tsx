@@ -15,7 +15,13 @@ import { HeroProductShowcase } from '@/features/marketing/components/hero-produc
 import { Check } from 'lucide-react'
 import { scrollToSection } from '@/features/marketing/hooks/use-scroll-spy'
 import type { ModuleCard } from '@/features/marketing/data/marketing-content'
-import { CORE_MODULES, ENTERPRISE_CARDS, FAQ_ITEMS, LIFECYCLE_STAGES, SECURITY_CARDS } from '@/features/marketing/data/marketing-content'
+import { MarketingTrialCtaLink } from '@/features/marketing/components/marketing-trial-cta-link'
+import {
+  CORE_MODULES,
+  ENTERPRISE_CARDS,
+  FAQ_ITEMS,
+  LIFECYCLE_STAGES,
+} from '@/features/marketing/data/marketing-content'
 import { cn } from '@/lib/utils'
 
 const PLATFORM_CARDS = [
@@ -27,11 +33,11 @@ const PLATFORM_CARDS = [
   { title: 'Governance and Reporting', desc: 'Operational visibility and access controls.', icon: LineChart },
 ] as const
 
-export function HeroSection({ onBookDemo }: { onBookDemo: () => void }) {
+export function HeroSection() {
   return (
-    <MarketingSection className="overflow-hidden bg-warm-ivory pt-12 pb-16 md:pt-16 md:pb-24">
-      <div className="grid items-center gap-12 lg:grid-cols-2">
-        <div className="max-w-xl">
+    <MarketingSection className="overflow-hidden bg-warm-ivory pt-10 pb-14 sm:pt-12 sm:pb-16 md:pt-16 md:pb-24">
+      <div className="grid items-center gap-8 sm:gap-10 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.88fr)] lg:gap-10 lg:items-center xl:grid-cols-[minmax(0,54%)_minmax(0,44%)] xl:gap-12">
+        <div className="min-w-0 sm:pl-8 md:pl-14 lg:pl-24 xl:pl-32 2xl:pl-40">
           <p className="flex items-center gap-2 text-[11px] font-semibold tracking-[0.22em] text-muted-gold uppercase">
             <span className="h-px w-8 bg-muted-gold" aria-hidden />
             Legal practice management, reimagined
@@ -39,18 +45,12 @@ export function HeroSection({ onBookDemo }: { onBookDemo: () => void }) {
           <h1 className="mt-4 font-display text-[clamp(2rem,4vw,3.15rem)] leading-[1.08] font-semibold text-midnight-navy">
             Modern legal practice management for high-performing firms
           </h1>
-          <p className="mt-5 text-base leading-relaxed text-slate-teal">
+          <p className="mt-5 max-w-[26rem] text-base leading-[1.55] text-pretty text-slate-teal sm:max-w-[28rem] md:max-w-[30rem] lg:max-w-[32rem] xl:max-w-[34rem]">
             CounselOne brings matters, documents, workflows, billing and firm operations together in one connected
             platform, helping legal teams work efficiently, serve clients better and grow with confidence.
           </p>
           <div className="mt-8 flex flex-wrap gap-3">
-            <button
-              type="button"
-              onClick={onBookDemo}
-              className="inline-flex h-11 items-center gap-2 rounded-lg bg-muted-gold px-5 text-sm font-medium text-white hover:bg-[#a68850]"
-            >
-              Book a Demo <ArrowRight className="h-4 w-4" />
-            </button>
+            <MarketingTrialCtaLink className="h-11 rounded-lg bg-muted-gold px-5 text-sm font-medium text-white hover:bg-[#a68850] sm:text-base" />
             <button
               type="button"
               onClick={() => scrollToSection('features')}
@@ -76,35 +76,31 @@ export function HeroSection({ onBookDemo }: { onBookDemo: () => void }) {
 
 export function PlatformSection() {
   return (
-    <MarketingSection id="platform" className="relative overflow-hidden bg-warm-ivory py-16 md:py-24">
-      <img
-        src="/marketing/architecture/columns-light.jpg"
-        alt=""
-        className="pointer-events-none absolute top-8 right-0 hidden h-72 w-auto max-w-[42%] object-cover object-right opacity-90 lg:block"
-        loading="lazy"
-      />
-      <SectionEyebrow>The CounselOne platform</SectionEyebrow>
-      <div className="relative mt-3 max-w-3xl">
-        <SectionTitle>An integrated platform for the business of law</SectionTitle>
-        <span className="mt-4 inline-block h-0.5 w-12 bg-muted-gold" aria-hidden />
-        <p className="mt-4 text-sm leading-relaxed text-slate-teal md:text-base">
+    <MarketingSection id="platform" className="bg-warm-ivory pt-16 pb-8 md:pt-24 md:pb-10">
+      <div className="mx-auto max-w-4xl text-center">
+        <SectionEyebrow>The CounselOne platform</SectionEyebrow>
+        <div className="mt-3">
+          <SectionTitle>An integrated platform for the business of law</SectionTitle>
+          <span className="mx-auto mt-4 block h-0.5 w-12 bg-muted-gold" aria-hidden />
+        </div>
+        <p className="mx-auto mt-6 max-w-3xl text-sm leading-relaxed text-slate-teal sm:text-base">
           CounselOne combines legal matter management, documents, workflows, billing, client funds and firm governance into
           one connected workspace.
         </p>
       </div>
-      <div className="relative mt-12 grid gap-3 sm:grid-cols-2 xl:grid-cols-6">
+      <div className="mt-8 grid grid-cols-1 gap-4 sm:mt-10 sm:grid-cols-2 sm:gap-5 lg:grid-cols-3 2xl:grid-cols-6">
         {PLATFORM_CARDS.map((card) => {
           const Icon = card.icon
           return (
             <div
               key={card.title}
-              className="rounded-xl border border-border/80 bg-surface p-4 shadow-sm transition-shadow hover:shadow-(--shadow-card)"
+              className="min-h-[10.5rem] rounded-2xl border border-border/80 bg-surface p-5 shadow-sm transition-shadow hover:shadow-(--shadow-card) sm:min-h-[11rem] sm:p-6"
             >
-              <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-muted-gold/15 text-muted-gold">
-                <Icon className="h-4 w-4" aria-hidden />
+              <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-muted-gold/15 text-muted-gold">
+                <Icon className="h-5 w-5" aria-hidden />
               </span>
-              <p className="mt-3 font-display text-sm font-semibold text-midnight-navy">{card.title}</p>
-              <p className="mt-1 text-[11px] leading-relaxed text-slate-teal">{card.desc}</p>
+              <p className="mt-4 font-display text-base font-semibold text-midnight-navy md:text-lg">{card.title}</p>
+              <p className="mt-2 text-sm leading-relaxed text-slate-teal">{card.desc}</p>
             </div>
           )
         })}
@@ -115,35 +111,32 @@ export function PlatformSection() {
 
 export function CoreModulesSection({ onLearnMore }: { onLearnMore: (m: ModuleCard) => void }) {
   return (
-    <MarketingSection id="features" className="relative overflow-hidden bg-warm-ivory py-16 md:py-24">
-      <img
-        src="/marketing/architecture/columns-light.jpg"
-        alt=""
-        className="pointer-events-none absolute top-0 right-0 hidden h-48 w-auto max-w-[36%] object-cover object-top opacity-80 lg:block"
-        loading="lazy"
-      />
-      <SectionEyebrow>/ Core modules</SectionEyebrow>
-      <div className="relative mt-3 grid gap-6 lg:grid-cols-[minmax(0,1.1fr)_minmax(200px,1fr)] lg:items-end">
-        <SectionTitle>Powerful, integrated modules for modern legal practice</SectionTitle>
-        <p className="max-w-md border-l-2 border-muted-gold/50 py-1 pl-6 text-sm leading-relaxed text-slate-teal">
+    <MarketingSection id="features" className="bg-warm-ivory py-16 md:py-24">
+      <div className="mx-auto max-w-4xl text-center">
+        <SectionEyebrow>/ Core modules</SectionEyebrow>
+        <div className="mt-3">
+          <SectionTitle>Powerful, integrated modules for modern legal practice</SectionTitle>
+          <span className="mx-auto mt-4 block h-0.5 w-12 bg-muted-gold" aria-hidden />
+        </div>
+        <p className="mx-auto mt-6 max-w-3xl text-sm leading-relaxed text-slate-teal sm:text-base">
           A comprehensive suite of connected legal practice management capabilities for modern law firms and legal teams.
         </p>
       </div>
-      <div className="relative mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="mt-10 grid grid-cols-1 gap-4 sm:mt-12 sm:grid-cols-2 sm:gap-5 lg:grid-cols-3">
         {CORE_MODULES.map((module) => {
           const Icon = module.icon
           return (
             <article
               key={module.id}
-              className="group flex min-h-[150px] flex-col rounded-xl border border-border/70 bg-surface p-4 shadow-sm transition-shadow hover:shadow-(--shadow-card)"
+              className="group flex min-h-[11rem] flex-col rounded-2xl border border-border/70 bg-surface p-5 shadow-sm transition-shadow hover:shadow-(--shadow-card) sm:min-h-[11.5rem] sm:p-6"
             >
-              <div className="flex gap-3">
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-warm-ivory text-midnight-navy">
-                  <Icon className="h-5 w-5" aria-hidden />
+              <div className="flex gap-4">
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-warm-ivory text-midnight-navy sm:h-12 sm:w-12">
+                  <Icon className="h-5 w-5 sm:h-6 sm:w-6" aria-hidden />
                 </span>
                 <div className="min-w-0 flex-1">
-                  <h3 className="font-display text-base font-semibold text-midnight-navy">{module.title}</h3>
-                  <p className="mt-1 text-xs leading-relaxed text-slate-teal">{module.summary}</p>
+                  <h3 className="font-display text-base font-semibold text-midnight-navy sm:text-lg">{module.title}</h3>
+                  <p className="mt-1.5 text-sm leading-relaxed text-slate-teal">{module.summary}</p>
                 </div>
               </div>
               <button
@@ -165,34 +158,43 @@ export function CoreModulesSection({ onLearnMore }: { onLearnMore: (m: ModuleCar
 export function EnterpriseSection() {
   return (
     <MarketingSection id="enterprise" className="bg-midnight-navy py-16 text-warm-ivory md:py-24">
-      <SectionEyebrow light>Enterprise capabilities</SectionEyebrow>
-      <div className="mt-3 grid gap-6 lg:grid-cols-[minmax(0,1.1fr)_minmax(220px,1fr)] lg:items-end">
-        <SectionTitle light>Enterprise capabilities for complex legal organizations</SectionTitle>
-        <p className="border-l border-muted-gold/40 py-1 pl-6 text-sm leading-relaxed text-warm-ivory/75">
+      <div className="mx-auto max-w-4xl text-center">
+        <SectionEyebrow light>Enterprise capabilities</SectionEyebrow>
+        <div className="mt-3">
+          <SectionTitle light>Enterprise capabilities for complex legal organizations</SectionTitle>
+          <span className="mx-auto mt-4 block h-0.5 w-12 bg-muted-gold" aria-hidden />
+        </div>
+        <p className="mx-auto mt-6 max-w-3xl text-sm leading-relaxed text-warm-ivory/80 sm:text-base">
           Power, control, and flexibility to run a large, multi-team practice—with the security, governance, and visibility
           enterprise firms require.
         </p>
       </div>
-      <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {ENTERPRISE_CARDS.map((card) => {
+      <ul className="mt-12 border-t border-white/12 sm:mt-14 md:columns-2 md:[column-gap:2.75rem] lg:columns-3 lg:[column-gap:3.5rem]">
+        {ENTERPRISE_CARDS.map((card, index) => {
           const Icon = card.icon
           return (
-            <div
+            <li
               key={card.title}
-              className="flex gap-3 rounded-xl border border-white/12 bg-white/5 p-4 hover:bg-white/[0.07]"
+              className="group relative break-inside-avoid border-b border-white/12 py-6 sm:py-7"
             >
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-white/10 text-muted-gold">
-                <Icon className="h-4 w-4" aria-hidden />
-              </span>
-              <div className="min-w-0 flex-1">
-                <p className="font-display text-sm font-semibold">{card.title}</p>
-                <p className="mt-1 text-xs leading-relaxed text-warm-ivory/70">{card.description}</p>
+              <div className="flex gap-4 sm:gap-5">
+                <div className="flex shrink-0 flex-col items-center gap-2" aria-hidden>
+                  <span className="font-display text-[11px] font-semibold tracking-widest text-muted-gold/70">
+                    {String(index + 1).padStart(2, '0')}
+                  </span>
+                  <span className="flex h-10 w-10 items-center justify-center rounded-full border border-muted-gold/35 bg-muted-gold/10 text-muted-gold transition-colors group-hover:border-muted-gold/60 group-hover:bg-muted-gold/20 sm:h-11 sm:w-11">
+                    <Icon className="h-4 w-4 sm:h-[1.125rem] sm:w-[1.125rem]" />
+                  </span>
+                </div>
+                <div className="min-w-0 flex-1 pt-0.5">
+                  <p className="font-display text-base font-semibold text-warm-ivory sm:text-[1.05rem]">{card.title}</p>
+                  <p className="mt-2 text-sm leading-relaxed text-warm-ivory/65">{card.description}</p>
+                </div>
               </div>
-              <ChevronRight className="h-4 w-4 shrink-0 text-warm-ivory/40" aria-hidden />
-            </div>
+            </li>
           )
         })}
-      </div>
+      </ul>
     </MarketingSection>
   )
 }
@@ -203,32 +205,36 @@ export function LifecycleSection() {
   const Icon = stage.icon
 
   return (
-    <MarketingSection className="bg-warm-ivory py-16 md:py-24">
+    <MarketingSection className="bg-warm-ivory pt-16 pb-8 md:pt-24 md:pb-10">
       <SectionEyebrow>/ How it works</SectionEyebrow>
-      <SectionTitle>The complete matter lifecycle, in one platform</SectionTitle>
-      <p className="mt-4 max-w-2xl text-sm text-slate-teal">
-        From the first client inquiry to final matter closure, CounselOne connects every stage of legal practice
-        management. Signed engagement agreements activate eligible matters after required conflict clearance.
-      </p>
+      <div className="mt-3 grid gap-4 lg:grid-cols-2 lg:items-end xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
+        <SectionTitle>The complete matter lifecycle, in one platform</SectionTitle>
+        <p className="text-sm leading-relaxed text-slate-teal sm:text-base lg:border-l lg:border-muted-gold/30 lg:py-1 lg:pl-6">
+          From the first client inquiry to final matter closure, CounselOne connects every stage of legal practice
+          management. Signed engagement agreements activate eligible matters after required conflict clearance.
+        </p>
+      </div>
 
-      <div className="mt-10 hidden gap-2 lg:flex lg:flex-wrap lg:items-stretch">
+      <div className="mt-10 hidden w-full items-stretch gap-0.5 lg:flex xl:gap-1">
         {LIFECYCLE_STAGES.map((s, i) => {
           const SIcon = s.icon
           return (
-            <div key={s.id} className="flex items-center gap-2">
+            <div key={s.id} className="contents">
               <button
                 type="button"
                 onClick={() => setActive(i)}
                 className={cn(
-                  'flex min-h-[7rem] w-[7.5rem] flex-col items-center justify-center rounded-xl border px-2 py-3 text-center text-[11px] font-medium transition-colors',
+                  'flex min-h-[7.5rem] min-w-0 flex-1 flex-col items-center justify-center rounded-xl border px-1.5 py-3 text-center text-[10px] font-medium transition-colors xl:min-h-[8rem] xl:px-2 xl:text-[11px]',
                   'highlight' in s && s.highlight ? 'border-muted-gold/50 bg-muted-gold/12' : 'border-border bg-surface',
                   active === i && 'ring-2 ring-slate-teal/35',
                 )}
               >
-                <SIcon className="mb-2 h-5 w-5 text-slate-teal" aria-hidden />
-                {s.title}
+                <SIcon className="mb-2 h-5 w-5 shrink-0 text-slate-teal" aria-hidden />
+                <span className="text-pretty leading-snug">{s.title}</span>
               </button>
-              {i < LIFECYCLE_STAGES.length - 1 ? <ChevronRight className="h-4 w-4 shrink-0 text-muted-gold" aria-hidden /> : null}
+              {i < LIFECYCLE_STAGES.length - 1 ? (
+                <ChevronRight className="my-auto h-3.5 w-3.5 shrink-0 text-muted-gold xl:h-4 xl:w-4" aria-hidden />
+              ) : null}
             </div>
           )
         })}
@@ -251,7 +257,7 @@ export function LifecycleSection() {
         ))}
       </ol>
 
-      <div className="mt-6 rounded-xl border border-border bg-surface p-5">
+      <div className="mt-4 rounded-2xl border border-border bg-surface p-5 sm:p-6">
         <div className="flex items-start gap-3">
           <Icon className="h-6 w-6 text-muted-gold" aria-hidden />
           <div>
@@ -264,40 +270,26 @@ export function LifecycleSection() {
   )
 }
 
-export function SecuritySection({ onBookDemo }: { onBookDemo: () => void }) {
+export function SecuritySection() {
   return (
-    <MarketingSection id="security" className="bg-warm-ivory py-16 md:py-24">
-      <div className="grid gap-10 lg:grid-cols-2 lg:items-center">
-        <div>
-          <SectionEyebrow>Security and trust</SectionEyebrow>
-          <SectionTitle>Enterprise-grade security and governance for your firm</SectionTitle>
-          <p className="mt-4 text-sm leading-relaxed text-slate-teal">
-            CounselOne is designed around confidentiality, controlled access and accountable legal practice management.
-          </p>
-          <button
-            type="button"
-            onClick={onBookDemo}
-            className="mt-6 inline-flex h-10 items-center gap-2 rounded-lg bg-muted-gold px-4 text-sm font-medium text-white"
-          >
-            Book a Demo <ArrowRight className="h-4 w-4" />
-          </button>
-        </div>
-        <div className="overflow-hidden rounded-2xl border border-border">
+    <MarketingSection id="security" className="bg-warm-ivory pt-6 pb-14 md:pt-8 md:pb-20">
+      <div className="grid gap-8 sm:gap-10 lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)] lg:items-center xl:gap-12">
+        <div className="mr-auto w-full max-w-xl overflow-hidden rounded-2xl border border-border lg:max-w-none">
           <img
-            src="/marketing/sections/07-security.jpg"
-            alt=""
-            className="aspect-4/3 w-full object-cover"
+            src="/marketing/security/shield-showcase.jpg"
+            alt="Illustration of a secured shield with padlock representing firm data protection and cloud security"
+            className="aspect-4/3 w-full object-cover object-center"
             loading="lazy"
           />
         </div>
-      </div>
-      <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {SECURITY_CARDS.map((card) => (
-          <div key={card.title} className="rounded-xl border border-border bg-surface p-4 shadow-sm">
-            <p className="font-display text-sm font-semibold text-midnight-navy">{card.title}</p>
-            <p className="mt-2 text-xs leading-relaxed text-slate-teal">{card.description}</p>
-          </div>
-        ))}
+        <div className="lg:pl-4 xl:pl-10 2xl:pl-16">
+          <SectionEyebrow>Security and trust</SectionEyebrow>
+          <SectionTitle>Enterprise-grade security and governance for your firm</SectionTitle>
+          <p className="mt-4 text-sm leading-relaxed text-slate-teal sm:text-base">
+            CounselOne is designed around confidentiality, controlled access and accountable legal practice management.
+          </p>
+          <MarketingTrialCtaLink className="mt-6 h-11 rounded-lg bg-muted-gold px-5 text-sm font-medium text-white hover:bg-[#a68850] sm:text-base" />
+        </div>
       </div>
     </MarketingSection>
   )
@@ -308,76 +300,65 @@ export function IntegrationsFaqSection() {
   return (
     <MarketingSection id="integrations" className="bg-white py-16 md:py-24">
       <SectionTitle>Connect the tools your firm already uses</SectionTitle>
-      <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-5 lg:grid-cols-4">
         {[
           { name: 'Google Calendar', status: 'Available when configured' },
           { name: 'Microsoft Outlook', status: 'Available when configured' },
           { name: 'Document import & export', status: 'Available' },
           { name: 'Email notifications', status: 'In pilot / invitation flows' },
         ].map((item) => (
-          <div key={item.name} className="rounded-xl border border-border bg-warm-ivory/40 p-4">
-            <p className="font-medium text-midnight-navy">{item.name}</p>
-            <p className="mt-1 text-xs text-slate-teal">{item.status}</p>
+          <div key={item.name} className="rounded-2xl border border-border bg-warm-ivory/40 p-5 sm:p-6">
+            <p className="text-base font-medium text-midnight-navy">{item.name}</p>
+            <p className="mt-1.5 text-sm text-slate-teal">{item.status}</p>
           </div>
         ))}
       </div>
 
-      <h2 className="mt-14 font-display text-2xl font-semibold text-midnight-navy">Frequently asked questions</h2>
-      <div className="mt-6 divide-y divide-border rounded-xl border border-border">
-        {FAQ_ITEMS.map((item, i) => (
-          <div key={item.q}>
-            <button
-              type="button"
-              className="flex w-full items-center justify-between px-4 py-4 text-left text-sm font-medium text-midnight-navy"
-              onClick={() => setOpenFaq(openFaq === i ? null : i)}
-            >
-              {item.q}
-              <ChevronRight className={cn('h-4 w-4 transition-transform', openFaq === i && 'rotate-90')} />
-            </button>
-            {openFaq === i ? <p className="px-4 pb-4 text-sm leading-relaxed text-slate-teal">{item.a}</p> : null}
-          </div>
-        ))}
+      <div className="mx-auto mt-14 w-full max-w-3xl lg:max-w-4xl">
+        <h2 className="text-center font-display text-[clamp(1.5rem,2.5vw,2rem)] font-semibold text-midnight-navy">
+          Frequently asked questions
+        </h2>
+        <div className="mt-6 divide-y divide-border rounded-2xl border border-border bg-surface shadow-sm">
+          {FAQ_ITEMS.map((item, i) => (
+            <div key={item.q}>
+              <button
+                type="button"
+                className="flex w-full items-center justify-between gap-4 px-5 py-4 text-left text-sm font-medium text-midnight-navy sm:px-6 sm:text-base"
+                onClick={() => setOpenFaq(openFaq === i ? null : i)}
+              >
+                {item.q}
+                <ChevronRight className={cn('h-4 w-4 shrink-0 transition-transform', openFaq === i && 'rotate-90')} />
+              </button>
+              {openFaq === i ? (
+                <p className="px-5 pb-4 text-left text-sm leading-relaxed text-slate-teal sm:px-6 sm:text-base">{item.a}</p>
+              ) : null}
+            </div>
+          ))}
+        </div>
       </div>
     </MarketingSection>
   )
 }
 
-export function FinalCtaSection({ onBookDemo }: { onBookDemo: () => void }) {
+export function FinalCtaSection() {
   return (
-    <MarketingSection className="relative overflow-hidden bg-midnight-navy py-16 text-warm-ivory md:py-20">
-      <img
-        src="/marketing/architecture/columns-dark.jpg"
-        alt=""
-        className="pointer-events-none absolute inset-y-0 right-0 hidden h-full w-[min(48%,420px)] object-cover opacity-90 lg:block"
-        loading="lazy"
-      />
-      <div className="relative space-y-4">
+    <MarketingSection className="bg-midnight-navy py-16 text-warm-ivory md:py-20">
+      <div className="mx-auto max-w-3xl text-center">
         <p className="text-[11px] font-semibold tracking-[0.2em] text-muted-gold uppercase">Take the next step</p>
-        <div className="flex flex-col gap-8 lg:flex-row lg:items-end lg:justify-between">
-          <div className="max-w-xl">
-            <h2 className="font-display text-[clamp(1.75rem,3vw,2.65rem)] font-semibold leading-tight">
-              Ready to modernize your legal practice?
-            </h2>
-            <p className="mt-4 text-sm leading-relaxed text-warm-ivory/85">
-              See how CounselOne can help you run a more efficient, compliant, and client-centered firm with a personalized
-              demo.
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-3">
-            <button
-              type="button"
-              onClick={onBookDemo}
-              className="inline-flex h-11 items-center gap-2 rounded-lg bg-muted-gold px-6 text-sm font-medium text-white hover:bg-[#a68850]"
-            >
-              Book a Demo <ArrowRight className="h-4 w-4" />
-            </button>
-            <Link
-              to="/login"
-              className="inline-flex h-11 items-center gap-2 rounded-lg border border-white/35 px-6 text-sm font-medium text-warm-ivory hover:bg-white/10"
-            >
-              Log In <ArrowRight className="h-4 w-4" />
-            </Link>
-          </div>
+        <h2 className="mt-3 font-display text-[clamp(1.75rem,3vw,2.65rem)] font-semibold leading-tight">
+          Ready to modernize your legal practice?
+        </h2>
+        <p className="mx-auto mt-4 max-w-2xl text-sm leading-relaxed text-warm-ivory/85 sm:text-base">
+          See how CounselOne can help you run a more efficient, compliant, and client-centered firm with a personalized demo.
+        </p>
+        <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
+          <MarketingTrialCtaLink className="h-11 rounded-lg bg-muted-gold px-6 text-sm font-medium text-white hover:bg-[#a68850]" />
+          <Link
+            to="/login"
+            className="inline-flex h-11 items-center gap-2 rounded-lg border border-white/35 px-6 text-sm font-medium text-warm-ivory hover:bg-white/10"
+          >
+            Log In <ArrowRight className="h-4 w-4" />
+          </Link>
         </div>
       </div>
     </MarketingSection>

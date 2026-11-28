@@ -99,7 +99,8 @@ export type PricingBreakdown = {
 
 function formatMinor(amount: number, currency: PricingCurrency): string {
   const value = amount / 100
-  return new Intl.NumberFormat(undefined, { style: 'currency', currency, maximumFractionDigits: 0 }).format(value)
+  const locale = currency === 'PHP' ? 'en-PH' : 'en-US'
+  return new Intl.NumberFormat(locale, { style: 'currency', currency, maximumFractionDigits: 0 }).format(value)
 }
 
 export { formatMinor as formatMarketingMoney }

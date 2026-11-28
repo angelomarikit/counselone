@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
+import { saveRegistrationPricing } from '@/lib/registration-session'
 import { useAuth } from '@/features/auth/auth-context'
 import { MarketingFooter } from '@/features/marketing/components/marketing-footer'
 import { MarketingHeader } from '@/features/marketing/components/marketing-header'
-import { DemoRequestModal, QuoteRequestModal } from '@/features/marketing/components/marketing-lead-modals'
+import { QuoteRequestModal } from '@/features/marketing/components/marketing-lead-modals'
 import { ModuleDetailModal } from '@/features/marketing/components/module-detail-modal'
 import { MarketingPricingSection } from '@/features/marketing/sections/marketing-pricing-section'
 import {
@@ -23,20 +24,23 @@ import {
 
 const DEFAULT_PRICING: PricingSelection = {
   packageId: 'professional',
-  seats: 12,
+  seats: 1,
   addonIds: ['integrations_plus'],
   billing: 'annual',
-  currency: 'USD',
+  currency: 'PHP',
 }
 
 export function LandingPage() {
   const { session, isLoading } = useAuth()
-  const [demoOpen, setDemoOpen] = useState(false)
   const [quoteOpen, setQuoteOpen] = useState(false)
   const [module, setModule] = useState<ModuleCard | null>(null)
   const [pricing, setPricing] = useState<PricingSelection>(DEFAULT_PRICING)
 
   const breakdown = useMemo(() => calculateMarketingPrice(pricing), [pricing])
+
+  useEffect(() => {
+    saveRegistrationPricing(pricing)
+  }, [pricing])
 
   useEffect(() => {
     document.title = 'CounselOne | Legal Practice Management Software'
@@ -49,8 +53,6 @@ export function LandingPage() {
     }
   }, [])
 
-  const openDemo = () => setDemoOpen(true)
-
   return (
     <div className="min-h-screen bg-warm-ivory">
       {!isLoading && session ? (
@@ -61,27 +63,24 @@ export function LandingPage() {
           </a>
         </div>
       ) : null}
-      <MarketingHeader onBookDemo={openDemo} />
+      <MarketingHeader />
       <main>
-        <HeroSection onBookDemo={openDemo} />
+        <HeroSection />
         <PlatformSection />
-        <CoreModulesSection onLearnMore={setModule} />
-        <EnterpriseSection />
-        <LifecycleSection />
         <MarketingPricingSection
           selection={pricing}
           onChange={setPricing}
-          onRequestPlan={() => setQuoteOpen(true)}
-          onBookDemo={openDemo}
         />
-        <SecuritySection onBookDemo={openDemo} />
+        <CoreModulesSection onLearnMore={setModule} />
+        <EnterpriseSection />
+        <LifecycleSection />
+        <SecuritySection />
         <IntegrationsFaqSection />
-        <FinalCtaSection onBookDemo={openDemo} />
+        <FinalCtaSection />
       </main>
-      <MarketingFooter onBookDemo={openDemo} />
+      <MarketingFooter />
 
-      <ModuleDetailModal module={module} onClose={() => setModule(null)} onBookDemo={openDemo} />
-      <DemoRequestModal open={demoOpen} onClose={() => setDemoOpen(false)} />
+      <ModuleDetailModal module={module} onClose={() => setModule(null)} />
       <QuoteRequestModal
         open={quoteOpen}
         onClose={() => setQuoteOpen(false)}

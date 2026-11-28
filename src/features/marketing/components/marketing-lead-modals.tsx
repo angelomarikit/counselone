@@ -13,6 +13,7 @@ import {
   MARKETING_PRICING_NOTICE,
   formatMarketingMoney,
 } from '@/lib/marketing-pricing'
+import { MARKETING_TRIAL_CTA_LABEL } from '@/features/marketing/data/marketing-content'
 import { MARKETING_PRICING_CATALOG } from '@/lib/marketing-pricing'
 
 const demoSchema = z.object({
@@ -87,7 +88,7 @@ export function DemoRequestModal({ open, onClose }: { open: boolean; onClose: ()
   })
 
   return (
-    <ModalShell open={open} title="Book a Demo" onClose={onClose}>
+    <ModalShell open={open} title={MARKETING_TRIAL_CTA_LABEL} onClose={onClose}>
       <p className="mb-4 text-sm text-slate-teal">
         Tell us about your firm. A member of our team will follow up to schedule a product walkthrough.
       </p>

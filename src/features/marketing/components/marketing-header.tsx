@@ -3,6 +3,8 @@ import { Link } from 'react-router-dom'
 import { Menu, X } from 'lucide-react'
 import { MarketingWordmark } from '@/features/marketing/components/marketing-wordmark'
 import { scrollToSection } from '@/features/marketing/hooks/use-scroll-spy'
+import { MARKETING_CONTAINER } from '@/features/marketing/components/marketing-section'
+import { MarketingTrialCtaLink } from '@/features/marketing/components/marketing-trial-cta-link'
 import { cn } from '@/lib/utils'
 
 const NAV = [
@@ -14,7 +16,7 @@ const NAV = [
   { id: 'integrations', label: 'Integrations' },
 ] as const
 
-export function MarketingHeader({ onBookDemo }: { onBookDemo: () => void }) {
+export function MarketingHeader() {
   const [open, setOpen] = useState(false)
 
   const go = (id: string) => {
@@ -24,7 +26,7 @@ export function MarketingHeader({ onBookDemo }: { onBookDemo: () => void }) {
 
   return (
     <header className="sticky top-0 z-50 border-b border-border/70 bg-warm-ivory/92 backdrop-blur-md">
-      <div className="flex h-[4.25rem] items-center justify-between gap-4 px-[clamp(1rem,5vw,4.5rem)]">
+      <div className={cn(MARKETING_CONTAINER, 'flex h-14 items-center justify-between gap-3 sm:h-[4.25rem] sm:gap-4')}>
         <MarketingWordmark />
 
         <nav className="hidden items-center gap-8 lg:flex" aria-label="Primary">
@@ -47,13 +49,10 @@ export function MarketingHeader({ onBookDemo }: { onBookDemo: () => void }) {
           >
             Log In
           </Link>
-          <button
-            type="button"
-            onClick={onBookDemo}
-            className="inline-flex h-10 items-center justify-center rounded-lg border border-muted-gold bg-muted-gold px-4 text-sm font-medium text-white transition-colors hover:bg-[#a68850]"
-          >
-            Book a Demo
-          </button>
+          <MarketingTrialCtaLink
+            showArrow={false}
+            className="inline-flex h-10 max-w-[11rem] items-center justify-center rounded-lg border border-muted-gold bg-muted-gold px-3 text-center text-xs font-medium leading-tight text-white transition-colors hover:bg-[#a68850] sm:max-w-none sm:px-4 sm:text-sm"
+          />
         </div>
 
         <button
@@ -72,7 +71,7 @@ export function MarketingHeader({ onBookDemo }: { onBookDemo: () => void }) {
           open ? 'block' : 'hidden',
         )}
       >
-        <div className="flex flex-col gap-1 px-4 py-4">
+        <div className={cn(MARKETING_CONTAINER, 'flex flex-col gap-1 py-4')}>
           {NAV.map((item) => (
             <button
               key={item.id}
@@ -86,16 +85,11 @@ export function MarketingHeader({ onBookDemo }: { onBookDemo: () => void }) {
           <Link to="/login" className="rounded-lg px-3 py-2.5 text-sm font-medium text-midnight-navy hover:bg-white" onClick={() => setOpen(false)}>
             Log In
           </Link>
-          <button
-            type="button"
-            className="mt-2 rounded-lg bg-muted-gold px-3 py-2.5 text-sm font-medium text-white"
-            onClick={() => {
-              onBookDemo()
-              setOpen(false)
-            }}
-          >
-            Book a Demo
-          </button>
+          <MarketingTrialCtaLink
+            showArrow={false}
+            className="mt-2 justify-center rounded-lg bg-muted-gold px-3 py-2.5 text-center text-sm font-medium text-white"
+            onClick={() => setOpen(false)}
+          />
         </div>
       </div>
     </header>

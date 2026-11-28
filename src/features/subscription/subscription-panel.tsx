@@ -8,6 +8,7 @@ import { useFirm } from '@/features/firms/firm-provider'
 import { supabase } from '@/lib/supabase'
 import type { FirmAccountType, FirmBillingStatus } from '@/types/database'
 import { accountTypeLabel, billingStatusLabel } from '@/features/platform/platform-firm-types'
+import { SubscriptionBillingPreview } from '@/features/subscription/subscription-billing-preview'
 
 function formatPhpMonthly(amount: number) {
   return `₱${new Intl.NumberFormat('en-PH', { maximumFractionDigits: 0 }).format(amount)}/mo`
@@ -53,7 +54,7 @@ export function SubscriptionPanel({ firmId }: { firmId: string }) {
   const accountLabel = sub ? accountTypeLabel(sub.account_type) : '—'
 
   return (
-    <div className="mx-auto w-full max-w-2xl space-y-6">
+    <div className="mx-auto w-full max-w-3xl space-y-6">
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex items-start gap-3">
           <span className="flex h-11 w-11 items-center justify-center rounded-xl border border-border/80 bg-surface shadow-sm">
@@ -186,6 +187,8 @@ export function SubscriptionPanel({ firmId }: { firmId: string }) {
           </div>
         </CardContent>
       </Card>
+
+      <SubscriptionBillingPreview />
     </div>
   )
 }
