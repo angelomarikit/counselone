@@ -10,6 +10,7 @@ import { FinanceFiltersBar } from '@/features/finance/components/finance-filters
 import { FinanceInvoicePreview } from '@/features/finance/panels/finance-invoice-preview'
 import { FinanceSectionTabs } from '@/features/finance/components/finance-section-tabs'
 import { fetchFirmInvoices } from '@/features/finance/firm-finance-api'
+import { downloadInvoicePdf, fetchFirmInvoiceDocument } from '@/features/finance/invoice-document'
 import { formatMoney } from '@/lib/money'
 import { formatUserError } from '@/lib/user-messages'
 
@@ -41,11 +42,18 @@ function isOverdue(row: { status: string; due_date: string | null; total: number
 export function FinanceInvoicesPanel() {
   const { firmId } = useParams<{ firmId: string }>()
   const [tab, setTab] = useState('register')
+  const [previewId, setPreviewId] = useState<string | null>(null)
 
   const invoicesQuery = useQuery({
     queryKey: ['firm-finance-invoices', firmId],
     enabled: Boolean(firmId),
     queryFn: () => fetchFirmInvoices(firmId!),
+  })
+
+  const previewQuery = useQuery({
+    queryKey: ['firm-invoice-document', firmId, previewId],
+    enabled: Boolean(firmId && previewId),
+    queryFn: () => fetchFirmInvoiceDocument(firmId!, previewId!),
   })
 
   const rows = useMemo(() => {
@@ -92,8 +100,15 @@ export function FinanceInvoicesPanel() {
         >
           Create & issue (Billing)
         </Link>
-        <Button type="button" variant="ghost" disabled title="Client PDF email queues when Resend is live">
-          Email to client
+        <Button
+          type="button"
+          variant="ghost"
+          disabled={!previewId}
+          onClick={() => {
+            if (previewQuery.data) downloadInvoicePdf(previewQuery.data)
+          }}
+        >
+          PDF export
         </Button>
       </div>
       <FinanceDataTable
@@ -125,10 +140,16 @@ export function FinanceInvoicesPanel() {
           },
           { key: 'due_date', header: 'Due', render: (r) => r.due_date ?? '—' },
         ]}
+        onRowClick={(r) => setPreviewId(r.id)}
       />
       <div className="mt-10">
-        <h2 className="mb-4 font-display text-lg font-semibold text-midnight-navy">Invoice layout preview</h2>
-        <FinanceInvoicePreview draft={tab === 'drafts'} />
+        <h2 className="mb-4 font-display text-lg font-semibold text-midnight-navy">
+          Invoice preview {previewId ? '' : '(select a row)'}
+        </h2>
+        <FinanceInvoicePreview
+          draft={previewQuery.data?.invoice.status === 'draft'}
+          document={previewQuery.data ?? null}
+        />
       </div>
     </>
   )

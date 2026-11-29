@@ -28,26 +28,26 @@ Update this file when a material milestone lands (migrations applied, email live
 
 ---
 
-## Full firm billing + BIR — **~58%**
+## Full firm billing + BIR — **~86%**
 
 | Area | Wt | Done |
 |------|-----|------|
-| Time → draft invoice | 15% | ~75% |
-| Issue invoice / numbering | 12% | ~70% |
-| Payments + allocation | 12% | ~70% |
-| **Firm Finance hub (sample → live)** | 15% | **~65%** |
-| Expenses → billing | 8% | ~55% |
-| Trust / retainers | 8% | ~60% |
-| Client PDF + email | 10% | ~30% |
-| Financial reports (live) | 8% | ~35% |
-| **BIR registration profile (live)** | 6% | **~75%** |
-| **BIR forms / filing readiness** | 6% | **~15%** |
+| Time → draft invoice | 15% | ~85% |
+| Issue invoice / numbering | 12% | ~90% |
+| Payments + allocation | 12% | ~82% |
+| **Firm Finance hub (sample → live)** | 15% | **~92%** |
+| Expenses → billing | 8% | ~80% |
+| Trust / retainers | 8% | ~85% |
+| Client PDF + email | 10% | ~85% |
+| Financial reports (live) | 8% | ~78% |
+| **BIR registration profile (live)** | 6% | **~90%** |
+| **BIR forms / filing readiness** | 6% | **~30%** |
 
-**Top blockers:** client invoice PDF + email on issue · BIR e-filing still gated · reports hub partly catalog-only.
+**Top blockers:** Resend delivery · BIR e-filing gated · Form 2307 automation · revenue-by-lawyer report.
 
 ---
 
-## Combined (45% SaaS + 55% firm billing+BIR) — **~67%**
+## Combined (45% SaaS + 55% firm billing+BIR) — **~79%**
 
 ---
 
@@ -72,13 +72,13 @@ Use this list when the owner says **`progress`** (in addition to the footer).
 
 | Still missing | Notes |
 |---------------|--------|
-| **Finance hub live** | Invoices, AR, payments, overview, tax KPIs on RPCs; reports catalog still partial |
-| **Issue → PDF → client email** | Professional invoice PDF; send on issue with firm templates |
-| **Payments** | Live allocation in Billing + Finance Payments; WHT/recon tabs TBD |
-| **Expenses / cashbook** | Billable path to invoice |
-| **Trust & retainers** | Live retainers/trust panels; ledger tab still thin |
-| **BIR profile** | `firm_bir_profiles` + save in Finance → Tax |
-| **BIR forms / filing** | Gated until counsel approves rules; no mock filing as “live” |
+| **Finance hub live** | Most panels + main report exports live; revenue-by-lawyer / audit trail still shells |
+| **Issue → PDF → client email** | PDF, notify on issue, resend — **Resend** needed to deliver email |
+| **Payments** | History, unallocated, recon; WHT tab summary only (no 2307 module) |
+| **Expenses / cashbook** | Unbilled summary + Billing path; cashbook polish |
+| **Trust & retainers** | Retainers/trust live; firm-wide ledger RPC |
+| **BIR profile** | Save in Finance → Tax (`20261129170000`) |
+| **BIR forms / filing** | Working papers only; e-filing blocked until counsel sign-off |
 
 ### Combined product (to **~100%** combined)
 
@@ -94,8 +94,8 @@ Use this list when the owner says **`progress`** (in addition to the footer).
 ```
 ## Progress snapshot
 - **SaaS launch:** ~83% (~73% production-ready)
-- **Firm billing + BIR:** ~58%
-- **Combined:** ~67%
+- **Firm billing + BIR:** ~86%
+- **Combined:** ~79%
 - **Focus:** [one line]
 ```
 

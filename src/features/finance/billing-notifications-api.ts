@@ -4,6 +4,7 @@ export type BillingNotificationSettings = {
   client_reminder_days_before: number
   trial_reminder_days_before: number
   auto_client_reminders_enabled: boolean
+  auto_notify_on_issue: boolean
 }
 
 export type NotificationDeliveryRow = {
@@ -19,7 +20,11 @@ export type NotificationDeliveryRow = {
 export async function fetchBillingNotificationSettings(firmId: string) {
   const { data, error } = await supabase.rpc('get_firm_billing_notification_settings', { p_firm_id: firmId })
   if (error) throw error
-  return data as BillingNotificationSettings
+  const row = data as BillingNotificationSettings & { auto_notify_on_issue?: boolean }
+  return {
+    ...row,
+    auto_notify_on_issue: row.auto_notify_on_issue ?? true,
+  }
 }
 
 export async function saveBillingNotificationSettings(
@@ -31,8 +36,18 @@ export async function saveBillingNotificationSettings(
     p_client_reminder_days_before: settings.client_reminder_days_before,
     p_trial_reminder_days_before: settings.trial_reminder_days_before,
     p_auto_client_reminders_enabled: settings.auto_client_reminders_enabled,
+    p_auto_notify_on_issue: settings.auto_notify_on_issue,
   })
   if (error) throw error
+}
+
+export async function resendClientInvoiceNotification(firmId: string, invoiceId: string) {
+  const { data, error } = await supabase.rpc('firm_resend_client_invoice_notification', {
+    p_firm_id: firmId,
+    p_invoice_id: invoiceId,
+  })
+  if (error) throw error
+  return data as { queued?: boolean }
 }
 
 export async function listNotificationDeliveries(firmId: string) {

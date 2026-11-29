@@ -14,6 +14,8 @@ import { CurrencyFilter } from '@/components/ui/currency-filter'
 import { normalizeCurrencyCode } from '@/lib/currencies'
 import { sumInCurrency, uniqueCurrencyCodes } from '@/lib/currency-aggregate'
 import { formatMoney } from '@/lib/money'
+import { resendClientInvoiceNotification } from '@/features/finance/billing-notifications-api'
+import { downloadInvoicePdf, fetchFirmInvoiceDocument } from '@/features/finance/invoice-document'
 import { formatUserError } from '@/lib/user-messages'
 import { supabase } from '@/lib/supabase'
 import { cn } from '@/lib/utils'
@@ -148,9 +150,39 @@ export function BillingPanel({ firmId }: { firmId: string }) {
 
   const issue = async (invoiceId: string) => {
     setError(null)
-    const { error: iErr } = await supabase.rpc('issue_invoice', { p_firm_id: firmId, p_invoice_id: invoiceId })
-    if (iErr) setError(iErr.message)
-    else await queryClient.invalidateQueries({ queryKey: ['invoices', firmId] })
+    const { data, error: iErr } = await supabase.rpc('issue_invoice', {
+      p_firm_id: firmId,
+      p_invoice_id: invoiceId,
+      p_notify_client: true,
+    })
+    if (iErr) setError(formatUserError(iErr, 'Could not issue invoice.'))
+    else {
+      const notify = data as { notification?: { skipped_email?: boolean; queued_email?: boolean } } | null
+      if (notify?.notification?.skipped_email) {
+        setError('Invoice issued. No client email on file — add contact email to queue delivery.')
+      }
+      await queryClient.invalidateQueries({ queryKey: ['invoices', firmId] })
+      await queryClient.invalidateQueries({ queryKey: ['firm-finance-invoices', firmId] })
+    }
+  }
+
+  const resendEmail = async (invoiceId: string) => {
+    setError(null)
+    try {
+      await resendClientInvoiceNotification(firmId, invoiceId)
+    } catch (e) {
+      setError(formatUserError(e, 'Could not queue invoice email.'))
+    }
+  }
+
+  const downloadPdf = async (invoiceId: string) => {
+    setError(null)
+    try {
+      const doc = await fetchFirmInvoiceDocument(firmId, invoiceId)
+      downloadInvoicePdf(doc)
+    } catch (e) {
+      setError(formatUserError(e, 'Could not generate PDF.'))
+    }
   }
 
   const recordPayment = async () => {
@@ -361,13 +393,25 @@ export function BillingPanel({ firmId }: { firmId: string }) {
                           )}
                         </td>
                         <td className="text-right">
-                          {inv.status === 'draft' && hasPermission('billing.issue') ? (
-                            <Button type="button" size="sm" variant="secondary" onClick={() => void issue(inv.id)}>
-                              Issue
-                            </Button>
-                          ) : (
-                            <span className="text-xs text-muted">—</span>
-                          )}
+                          <div className="flex justify-end gap-2">
+                            {inv.status !== 'draft' ? (
+                              <>
+                                <Button type="button" size="sm" variant="ghost" onClick={() => void downloadPdf(inv.id)}>
+                                  PDF
+                                </Button>
+                                {hasPermission('billing.issue') ? (
+                                  <Button type="button" size="sm" variant="ghost" onClick={() => void resendEmail(inv.id)}>
+                                    Resend email
+                                  </Button>
+                                ) : null}
+                              </>
+                            ) : null}
+                            {inv.status === 'draft' && hasPermission('billing.issue') ? (
+                              <Button type="button" size="sm" variant="secondary" onClick={() => void issue(inv.id)}>
+                                Issue
+                              </Button>
+                            ) : null}
+                          </div>
                         </td>
                       </tr>
                     )
@@ -379,7 +423,9 @@ export function BillingPanel({ firmId }: { firmId: string }) {
         </CardContent>
       </Card>
 
-      <p className="text-xs text-muted">PDF, email delivery and expenses on invoices ship in Phase 6+ — amounts are locked at issue.</p>
+      <p className="text-xs text-muted">
+        Issuing queues client email to the notification outbox (delivers when Resend is connected). PDF uses live invoice lines.
+      </p>
     </div>
   )
 }

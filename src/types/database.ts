@@ -1575,8 +1575,33 @@ export interface Database {
           p_client_reminder_days_before?: number
           p_trial_reminder_days_before?: number
           p_auto_client_reminders_enabled?: boolean
+          p_auto_notify_on_issue?: boolean
         }
         Returns: undefined
+      }
+      firm_resend_client_invoice_notification: {
+        Args: { p_firm_id: string; p_invoice_id: string }
+        Returns: Json
+      }
+      get_firm_invoice_numbering_status: {
+        Args: { p_firm_id: string }
+        Returns: Json
+      }
+      get_firm_revenue_by_client: {
+        Args: { p_firm_id: string; p_currency?: string | null }
+        Returns: Json
+      }
+      get_firm_collections_report: {
+        Args: { p_firm_id: string; p_currency?: string | null }
+        Returns: Json
+      }
+      get_firm_expense_report_summary: {
+        Args: { p_firm_id: string; p_currency?: string | null }
+        Returns: Json
+      }
+      get_firm_statement_of_account: {
+        Args: { p_firm_id: string; p_currency?: string | null }
+        Returns: Json
       }
       list_firm_notification_deliveries: {
         Args: { p_firm_id: string; p_limit?: number }
@@ -1796,8 +1821,36 @@ export interface Database {
         Returns: string
       }
       issue_invoice: {
-        Args: { p_firm_id: string; p_invoice_id: string; p_due_date?: string | null }
-        Returns: undefined
+        Args: {
+          p_firm_id: string
+          p_invoice_id: string
+          p_due_date?: string | null
+          p_notify_client?: boolean
+        }
+        Returns: Json
+      }
+      get_firm_invoice_document: {
+        Args: { p_firm_id: string; p_invoice_id: string }
+        Returns: Json
+      }
+      get_firm_client_fund_ledger: {
+        Args: { p_firm_id: string; p_limit?: number }
+        Returns: {
+          id: string
+          account_name: string
+          client_name: string
+          matter_ref: string
+          entry_type: string
+          amount: number
+          currency: string
+          entry_date: string
+          description: string
+          reference: string
+        }[]
+      }
+      get_firm_unbilled_billing_summary: {
+        Args: { p_firm_id: string }
+        Returns: Json
       }
       record_invoice_payment: {
         Args: {

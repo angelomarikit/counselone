@@ -9,6 +9,8 @@ import { FinanceFiltersBar } from '@/features/finance/components/finance-filters
 import { FinanceKpiGrid } from '@/features/finance/components/finance-kpi-grid'
 import { FinanceSampleBanner } from '@/features/finance/components/finance-sample-banner'
 import { fetchFirmReceivablesSummary } from '@/features/finance/firm-finance-api'
+import { fetchFirmStatementOfAccount } from '@/features/finance/firm-finance-reports-api'
+import { downloadFinancePdf } from '@/lib/finance-report-export'
 import { useFirmBillingOverview } from '@/features/finance/use-firm-billing-overview'
 import { useFirm } from '@/features/firms/firm-provider'
 import { formatUserError } from '@/lib/user-messages'
@@ -153,11 +155,40 @@ export function FinanceReceivablesPanel({
       <FinanceKpiGrid items={kpiItems} currency={isPlatform ? 'PHP' : firmCurrency} />
 
       <div className="mt-8 flex flex-wrap gap-2">
-        <Button type="button" variant="ghost" disabled>
+        <Button type="button" variant="ghost" disabled title="Use scheduled client reminders in billing settings">
           Send payment reminder
         </Button>
-        <Button type="button" variant="ghost">
-          Statement of account
+        <Button
+          type="button"
+          variant="ghost"
+          disabled={isPlatform || !firmId}
+          onClick={() => {
+            void (async () => {
+              if (!firmId) return
+              const soa = await fetchFirmStatementOfAccount(firmId, firmCurrency)
+              downloadFinancePdf(
+                'Statement of account',
+                `${firm?.name ?? 'Firm'} · as of ${soa.as_of}`,
+                [
+                  {
+                    title: 'Outstanding by client',
+                    headers: ['Client', 'Balance', 'Invoice', 'Due', 'Amount'],
+                    rows: soa.clients.flatMap((c) =>
+                      c.invoices.map((inv) => [
+                        c.client,
+                        formatMoney(c.total_balance, soa.currency),
+                        inv.invoice_number,
+                        inv.due_date ?? '—',
+                        formatMoney(inv.balance, soa.currency),
+                      ]),
+                    ),
+                  },
+                ],
+              )
+            })()
+          }}
+        >
+          Statement of account (PDF)
         </Button>
       </div>
 

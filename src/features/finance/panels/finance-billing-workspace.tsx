@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { BillingPanel } from '@/features/billing/billing-panel'
-import { FinanceSampleBanner } from '@/features/finance/components/finance-sample-banner'
+import { FirmBillingInvoiceList } from '@/features/finance/components/firm-billing-invoice-list'
 import { FinanceSectionTabs } from '@/features/finance/components/finance-section-tabs'
 import { Card, CardContent } from '@/components/ui/card'
 const BILLING_TABS = [
@@ -17,20 +17,31 @@ export function FinanceBillingWorkspace({ firmId }: { firmId: string }) {
 
   return (
     <>
-      <FinanceSampleBanner />
       <FinanceSectionTabs tabs={[...BILLING_TABS]} active={tab} onChange={setTab} />
 
-      {tab === 'create' || tab === 'unbilled' || tab === 'drafts' ? (
-        <BillingPanel firmId={firmId} />
-      ) : (
+      {tab === 'create' || tab === 'unbilled' ? <BillingPanel firmId={firmId} /> : null}
+      {tab === 'drafts' ? (
+        <>
+          <BillingPanel firmId={firmId} />
+          <div className="mt-8">
+            <h2 className="mb-3 font-display text-lg font-semibold text-midnight-navy">Draft register</h2>
+            <FirmBillingInvoiceList firmId={firmId} statusFilter="draft" />
+          </div>
+        </>
+      ) : null}
+      {tab === 'history' ? (
+        <FirmBillingInvoiceList firmId={firmId} statusFilter="issued" />
+      ) : null}
+      {tab === 'recurring' || tab === 'approval' ? (
         <Card>
           <CardContent className="py-10">
             <p className="text-sm text-muted">
-              {BILLING_TABS.find((t) => t.id === tab)?.label} is not available in your workspace yet.
+              {BILLING_TABS.find((t) => t.id === tab)?.label} is planned for a later release. Use issued invoices and
+              manual billing for now.
             </p>
           </CardContent>
         </Card>
-      )}
+      ) : null}
     </>
   )
 }

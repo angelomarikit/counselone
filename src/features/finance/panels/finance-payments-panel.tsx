@@ -1,24 +1,35 @@
 import { useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
+import { Link, useParams } from 'react-router-dom'
 import { Alert } from '@/components/ui/alert'
 import { AppLoader } from '@/components/layout/app-loader'
 import { Button } from '@/components/ui/button'
 import { FinanceDataTable } from '@/features/finance/components/finance-data-table'
 import { FinanceFiltersBar } from '@/features/finance/components/finance-filters-bar'
 import { FinanceSectionTabs } from '@/features/finance/components/finance-section-tabs'
+import { fetchFirmBirTaxSummary } from '@/features/finance/firm-finance-api'
 import { fetchFirmPayments } from '@/features/finance/firm-finance-api'
+import { useFirm } from '@/features/firms/firm-provider'
 import { formatMoney } from '@/lib/money'
 import { formatUserError } from '@/lib/user-messages'
 
 const TABS = [
   { id: 'history', label: 'Payment History' },
   { id: 'unallocated', label: 'Unallocated Payments' },
+  { id: 'recon', label: 'Reconciliation' },
+  { id: 'wht', label: 'Withholding tax (2307)' },
 ]
 
 export function FinancePaymentsPanel({ suppressBanner = false }: { suppressBanner?: boolean }) {
   const { firmId } = useParams<{ firmId: string }>()
+  const { firm } = useFirm()
   const [tab, setTab] = useState('history')
+
+  const taxQuery = useQuery({
+    queryKey: ['firm-bir-tax-summary', firmId, firm?.default_currency],
+    enabled: Boolean(firmId) && tab === 'wht',
+    queryFn: () => fetchFirmBirTaxSummary(firmId!, firm?.default_currency),
+  })
 
   const paymentsQuery = useQuery({
     queryKey: ['firm-finance-payments', firmId],
@@ -38,7 +49,17 @@ export function FinancePaymentsPanel({ suppressBanner = false }: { suppressBanne
   const rows =
     tab === 'unallocated'
       ? all.filter((p) => p.unallocated > 0.009)
-      : all
+      : tab === 'recon'
+        ? all
+        : all
+
+  const reconRows =
+    tab === 'recon'
+      ? all.map((p) => ({
+          ...p,
+          status: p.unallocated > 0.009 ? 'Unallocated balance' : 'Fully allocated',
+        }))
+      : []
 
   return (
     <>
@@ -67,7 +88,46 @@ export function FinancePaymentsPanel({ suppressBanner = false }: { suppressBanne
           Record payment
         </Button>
       )}
-      {rows.length === 0 ? (
+      {tab === 'wht' ? (
+        <Alert variant="info">
+          Form 2307 certificate tracking is not automated yet. Use client payment records below and your tax working
+          papers. Estimated percentage tax (non-VAT):{' '}
+          {taxQuery.data ? formatMoney(taxQuery.data.estimated_percentage_tax, taxQuery.data.currency) : '—'}
+        </Alert>
+      ) : null}
+
+      {tab === 'recon' ? (
+        reconRows.length === 0 ? (
+          <Alert variant="info">No payments to reconcile.</Alert>
+        ) : (
+          <FinanceDataTable
+            rows={reconRows}
+            columns={[
+              { key: 'paid_on', header: 'Date' },
+              { key: 'method', header: 'Method' },
+              { key: 'status', header: 'Reconciliation' },
+              {
+                key: 'amount',
+                header: 'Received',
+                align: 'right',
+                render: (r) => formatMoney(r.amount, r.currency),
+              },
+              {
+                key: 'allocated',
+                header: 'Applied to invoices',
+                align: 'right',
+                render: (r) => formatMoney(r.allocated, r.currency),
+              },
+              {
+                key: 'unallocated',
+                header: 'Variance',
+                align: 'right',
+                render: (r) => formatMoney(r.unallocated, r.currency),
+              },
+            ]}
+          />
+        )
+      ) : rows.length === 0 ? (
         <Alert variant="info">No payments recorded yet for this firm.</Alert>
       ) : (
         <FinanceDataTable

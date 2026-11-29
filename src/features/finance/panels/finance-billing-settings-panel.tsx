@@ -35,12 +35,14 @@ export function FinanceBillingSettingsPanel({ suppressBanner = false }: { suppre
   const [clientDays, setClientDays] = useState(3)
   const [trialDays, setTrialDays] = useState(3)
   const [autoClient, setAutoClient] = useState(true)
+  const [autoIssue, setAutoIssue] = useState(true)
 
   useEffect(() => {
     if (settingsQuery.data) {
       setClientDays(settingsQuery.data.client_reminder_days_before)
       setTrialDays(settingsQuery.data.trial_reminder_days_before)
       setAutoClient(settingsQuery.data.auto_client_reminders_enabled)
+      setAutoIssue(settingsQuery.data.auto_notify_on_issue ?? true)
     }
   }, [settingsQuery.data])
 
@@ -51,6 +53,7 @@ export function FinanceBillingSettingsPanel({ suppressBanner = false }: { suppre
         client_reminder_days_before: clientDays,
         trial_reminder_days_before: trialDays,
         auto_client_reminders_enabled: autoClient,
+        auto_notify_on_issue: autoIssue,
       })
     },
     onSuccess: async () => {
@@ -87,6 +90,15 @@ export function FinanceBillingSettingsPanel({ suppressBanner = false }: { suppre
                 onChange={(e) => setAutoClient(e.target.checked)}
               />
               Send client invoice reminders automatically
+            </label>
+            <label className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={autoIssue}
+                disabled={!canEdit || !backendReady}
+                onChange={(e) => setAutoIssue(e.target.checked)}
+              />
+              Queue client email when an invoice is issued (outbox until Resend is connected)
             </label>
             <label className="block space-y-1">
               <Label>Days before client invoice due date</Label>

@@ -14,11 +14,13 @@ export function FinanceDataTable<T extends { id: string }>({
   rows,
   currency = 'PHP',
   emptyLabel = 'No records',
+  onRowClick,
 }: {
   columns: FinanceColumn<T>[]
   rows: readonly T[]
   currency?: string
   emptyLabel?: string
+  onRowClick?: (row: T) => void
 }) {
   if (!rows.length) {
     return (
@@ -41,7 +43,14 @@ export function FinanceDataTable<T extends { id: string }>({
         </thead>
         <tbody>
           {rows.map((row) => (
-            <tr key={row.id} className="border-b border-border/60 last:border-0 hover:bg-warm-ivory/30">
+            <tr
+              key={row.id}
+              className={cn(
+                'border-b border-border/60 last:border-0 hover:bg-warm-ivory/30',
+                onRowClick && 'cursor-pointer',
+              )}
+              onClick={onRowClick ? () => onRowClick(row) : undefined}
+            >
               {columns.map((col) => {
                 const content = col.render ? col.render(row) : (row as Record<string, unknown>)[col.key]
                 const isMoney = typeof content === 'number'

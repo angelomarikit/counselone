@@ -4,6 +4,7 @@ import { ClientFundsPanel } from '@/features/funds/client-funds-panel'
 import { FinanceSampleBanner } from '@/features/finance/components/finance-sample-banner'
 import { FinanceSectionTabs } from '@/features/finance/components/finance-section-tabs'
 import { RetainersPanel } from '@/features/retainers/retainers-panel'
+import { ClientFundLedgerPanel } from '@/features/finance/panels/client-fund-ledger-panel'
 
 const TABS = [
   { id: 'retainers', label: 'Retainer agreements' },
@@ -26,12 +27,7 @@ export function FinanceRetainersTrustPanel({ firmId }: { firmId: string }) {
 
       {tab === 'retainers' || tab === 'advances' ? <RetainersPanel firmId={firmId} /> : null}
       {tab === 'trust' ? <ClientFundsPanel firmId={firmId} /> : null}
-      {tab === 'ledger' ? (
-        <div className="rounded-xl border border-border bg-surface p-8 text-sm text-muted">
-          Per-client and per-matter ledger views with deposit, utilization, replenishment, and refund history will connect
-          here. Sample ledger rows are omitted where live trust accounts already exist.
-        </div>
-      ) : null}
+      {tab === 'ledger' ? <ClientFundLedgerPanel firmId={firmId} /> : null}
     </>
   )
 }

@@ -13,9 +13,11 @@ import { FinanceExportToolbar } from '@/features/finance/components/finance-expo
 import { FinanceSectionTabs } from '@/features/finance/components/finance-section-tabs'
 import { BIR_CALENDAR, BIR_PROFILE_SAMPLE } from '@/features/finance/finance-sample-data'
 import { fetchFirmBirTaxSummary } from '@/features/finance/firm-finance-api'
+import { fetchFirmInvoiceNumberingStatus } from '@/features/finance/firm-finance-reports-api'
 import { FirmBirRegistrationForm } from '@/features/finance/panels/firm-bir-registration-form'
 import type { FinanceExportSection } from '@/lib/finance-report-export'
 import { formatMoney } from '@/lib/money'
+import { downloadFinancePdf } from '@/lib/finance-report-export'
 
 const TABS = [
   { id: 'overview', label: 'Tax Overview' },
@@ -65,6 +67,12 @@ export function FinanceTaxCompliancePanel({
     queryKey: ['firm-bir-tax-summary', firmId],
     enabled: isFirmWorkspace,
     queryFn: () => fetchFirmBirTaxSummary(firmId!),
+  })
+
+  const numberingQuery = useQuery({
+    queryKey: ['firm-invoice-numbering', firmId],
+    enabled: isFirmWorkspace,
+    queryFn: () => fetchFirmInvoiceNumberingStatus(firmId!),
   })
 
   const taxKpis = useMemo(() => {
@@ -218,11 +226,23 @@ export function FinanceTaxCompliancePanel({
       {tab === 'numbering' ? (
         <Card>
           <CardContent className="grid gap-4 pt-6 sm:grid-cols-2">
-            <Field label="Invoice series" value="INV-2026" />
-            <Field label="Starting number" value="1" />
-            <Field label="Current number" value="88" />
-            <Field label="Next available" value="89" />
-            <Field label="Voided register" value="3 voided (sample)" />
+            {isFirmWorkspace && numberingQuery.data ? (
+              <>
+                <Field label="Invoice series prefix" value={numberingQuery.data.prefix} />
+                <Field label="Next number to issue" value={String(numberingQuery.data.next_number)} />
+                <Field label="Issued invoices" value={String(numberingQuery.data.issued_count)} />
+                <Field label="Voided invoices" value={String(numberingQuery.data.void_count)} />
+                <Field label="Last issued number" value={numberingQuery.data.last_issued_number ?? '—'} />
+                <p className="sm:col-span-2 text-xs text-muted">
+                  Controlled in BIR Registration Profile. Issuing an invoice consumes the next number.
+                </p>
+              </>
+            ) : (
+              <>
+                <Field label="Invoice series" value="INV-2026" />
+                <Field label="Next available" value="—" />
+              </>
+            )}
           </CardContent>
         </Card>
       ) : null}
@@ -235,16 +255,42 @@ export function FinanceTaxCompliancePanel({
       ) : null}
 
       {tab === 'reports' ? (
-        <div className="space-y-2">
+        <div className="space-y-4">
+          <Alert variant="warning">
+            BIR electronic filing and accredited invoicing are <strong>not</strong> enabled in CounselOne. Use working papers
+            for accountant review only — do not treat exports as filed returns.
+          </Alert>
+          {isFirmWorkspace && taxQuery.data ? (
+            <Button
+              type="button"
+              variant="primary"
+              className="w-fit"
+              onClick={() =>
+                downloadFinancePdf(
+                  'BIR tax working paper',
+                  'Firm client billing · estimated liabilities',
+                  [
+                    {
+                      title: 'Tax summary',
+                      headers: ['Metric', 'Amount'],
+                      rows: taxKpis.map((k) => [k.label, formatMoney(k.value, taxQuery.data!.currency)]),
+                    },
+                    {
+                      title: 'Forms checklist',
+                      headers: ['Form'],
+                      rows: BIR_FORMS.map((f) => [f]),
+                    },
+                  ],
+                )
+              }
+            >
+              Export tax working paper (PDF)
+            </Button>
+          ) : null}
           {BIR_FORMS.map((form) => (
             <div key={form} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-surface px-4 py-3">
               <span className="text-sm font-medium text-midnight-navy">{form}</span>
-              <div className="flex gap-2">
-                <Button type="button" variant="ghost" size="sm">
-                  Open working paper
-                </Button>
-                <span className="text-xs text-muted">Not an official filed return</span>
-              </div>
+              <span className="text-xs text-muted">Preparation only — manual filing required</span>
             </div>
           ))}
         </div>
@@ -263,7 +309,20 @@ export function FinanceTaxCompliancePanel({
 
       {tab === 'readiness' ? (
         <FinanceDataTable
-          rows={READINESS}
+          rows={
+            isFirmWorkspace
+              ? [
+                  {
+                    id: '1',
+                    area: 'BIR registration profile',
+                    status: taxQuery.data ? 'Saved in CounselOne' : 'Incomplete',
+                  },
+                  { id: '2', area: 'Live invoice register', status: 'Available' },
+                  { id: '3', area: 'Official e-filing', status: 'Blocked — counsel sign-off required' },
+                  { id: '4', area: 'BIR-accredited CAS/e-invoice', status: 'Not started' },
+                ]
+              : READINESS
+          }
           columns={[
             { key: 'area', header: 'Area' },
             { key: 'status', header: 'Status' },

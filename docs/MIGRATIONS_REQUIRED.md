@@ -23,6 +23,8 @@ Through **`20261129170000_firm_billing_bir_live.sql`** (includes SaaS payment fi
 - `20261129150000_payment_method_dedupe_archive.sql`
 - `20261129160000_submit_payment_invoice_number_fix.sql`
 - `20261129170000_firm_billing_bir_live.sql` — BIR profile, receivables/tax RPCs, live overview KPIs
+- `20261129180000_firm_invoice_issue_notify_pdf.sql` — invoice PDF RPC, issue → client email outbox, trust ledger
+- `20261129190000_firm_billing_finish.sql` — BIR invoice numbering, report RPCs, resend invoice email, SOA
 
 ## Verify
 

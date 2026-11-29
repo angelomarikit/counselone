@@ -1,33 +1,62 @@
 import { useFirm } from '@/features/firms/firm-provider'
+import type { FirmInvoiceDocument } from '@/features/finance/invoice-document'
 import { formatMoney } from '@/lib/money'
 import { cn } from '@/lib/utils'
 
-export function FinanceInvoicePreview({ draft }: { draft?: boolean }) {
+export function FinanceInvoicePreview({
+  draft,
+  document,
+}: {
+  draft?: boolean
+  document?: FirmInvoiceDocument | null
+}) {
   const { firm } = useFirm()
 
-  const issuerName = firm?.legal_name?.trim() || firm?.name || 'Firm name'
-  const displayName = firm?.name && firm.legal_name && firm.name !== firm.legal_name ? firm.name : null
-  const logoUrl = firm?.logo_url?.trim() || null
-  const registration = firm?.registration_number?.trim() || null
+  const issuerName =
+    document?.bir.registered_name || document?.firm.legal_name || firm?.legal_name?.trim() || firm?.name || 'Firm name'
+  const displayName =
+    document?.firm.name && document?.firm.legal_name && document.firm.name !== document.firm.legal_name
+      ? document.firm.name
+      : firm?.name && firm.legal_name && firm.name !== firm.legal_name
+        ? firm.name
+        : null
+  const logoUrl = document?.firm.logo_url?.trim() || firm?.logo_url?.trim() || null
+  const tin = document?.bir.tin || document?.firm.registration_number || firm?.registration_number?.trim() || null
+  const currency = document?.invoice.currency ?? firm?.default_currency ?? 'PHP'
 
-  const lineItems = [
-    { desc: 'Legal consultation — corporate restructuring', qty: 12, unit: 7500, tax: 'VAT-exempt' },
-    { desc: 'Document review and drafting', qty: 8, unit: 5500, tax: 'VAT-exempt' },
-    { desc: 'Reimbursable filing fees (disbursement)', qty: 1, unit: 4500, tax: 'Out of scope' },
-  ]
-  const subtotal = lineItems.reduce((s, l) => s + l.qty * l.unit, 0)
-  const currency = firm?.default_currency ?? 'PHP'
+  const lineItems = document?.lines.length
+    ? document.lines.map((l) => ({
+        desc: l.description,
+        qty: Number(l.quantity_hours),
+        unit: Number(l.unit_price),
+        total: Number(l.line_total),
+      }))
+    : [
+        { desc: 'No line items (select an invoice or create a draft)', qty: 0, unit: 0, total: 0 },
+      ]
+
+  const subtotal = document ? Number(document.invoice.subtotal) : 0
+  const taxAmount = document ? Number(document.invoice.tax_amount) : 0
+  const total = document ? Number(document.invoice.total) : subtotal
+  const invNumber = document?.invoice.invoice_number ?? (draft ? 'DRAFT' : '—')
+  const issueDate = document?.invoice.issue_date ?? '—'
+  const dueDate = document?.invoice.due_date ?? '—'
+  const clientName = document?.client?.display_name ?? 'Client name'
+  const clientAddr = document?.client?.address ?? 'Client address'
+  const matterLabel = document?.matter
+    ? `${document.matter.reference_number} — ${document.matter.title}`
+    : 'Matter reference — description'
 
   return (
     <div className="relative mx-auto max-w-[210mm] overflow-hidden rounded-lg border border-border bg-white p-10 text-[13px] text-midnight-navy shadow-lg">
-      {draft ? (
+      {(draft || document?.invoice.status === 'draft') && (
         <div
           className="pointer-events-none absolute inset-0 flex items-center justify-center text-6xl font-bold uppercase tracking-widest text-midnight-navy/10"
           aria-hidden
         >
           Draft
         </div>
-      ) : null}
+      )}
 
       <header className="flex justify-between gap-6 border-b border-border pb-6">
         <div className="flex min-w-0 gap-4">
@@ -48,30 +77,30 @@ export function FinanceInvoicePreview({ draft }: { draft?: boolean }) {
           <div className="min-w-0">
             <p className="font-display text-xl font-semibold">{issuerName}</p>
             {displayName ? <p className="text-sm text-muted">{displayName}</p> : null}
-            {registration ? (
-              <p className="mt-2 text-muted">Registration / TIN: {registration}</p>
+            {tin ? (
+              <p className="mt-2 text-muted">TIN: {tin}</p>
             ) : (
-              <p className="mt-2 text-xs text-muted">Add registration or TIN under Settings → Firm.</p>
+              <p className="mt-2 text-xs text-muted">Add TIN under Finance → Tax (BIR profile).</p>
             )}
           </div>
         </div>
         <div className="shrink-0 text-right">
           <p className="text-xs uppercase text-muted">Invoice</p>
-          <p className="font-display text-lg font-semibold">{draft ? 'DRAFT' : 'INV-2026-0088'}</p>
-          <p className="mt-2 text-muted">Invoice date: 28 Nov 2026</p>
-          <p className="text-muted">Due date: 15 Dec 2026</p>
+          <p className="font-display text-lg font-semibold">{invNumber}</p>
+          <p className="mt-2 text-muted">Invoice date: {issueDate}</p>
+          <p className="text-muted">Due date: {dueDate}</p>
         </div>
       </header>
 
       <section className="mt-6 grid gap-4 sm:grid-cols-2">
         <div>
           <p className="text-xs font-semibold uppercase text-muted">Bill to</p>
-          <p className="font-medium">Client name</p>
-          <p className="text-muted">Client address</p>
+          <p className="font-medium">{clientName}</p>
+          <p className="text-muted">{clientAddr}</p>
         </div>
         <div>
           <p className="text-xs font-semibold uppercase text-muted">Matter</p>
-          <p className="font-medium">Matter reference — description</p>
+          <p className="font-medium">{matterLabel}</p>
         </div>
       </section>
 
@@ -87,13 +116,10 @@ export function FinanceInvoicePreview({ draft }: { draft?: boolean }) {
         <tbody>
           {lineItems.map((line) => (
             <tr key={line.desc} className="border-b border-border/50">
-              <td className="py-3 pr-2">
-                {line.desc}
-                <span className="mt-0.5 block text-xs text-muted">{line.tax}</span>
-              </td>
+              <td className="py-3 pr-2">{line.desc}</td>
               <td className="py-3 px-2 text-right tabular-nums">{line.qty}</td>
               <td className="py-3 px-2 text-right tabular-nums">{formatMoney(line.unit, currency)}</td>
-              <td className="py-3 pl-2 text-right tabular-nums">{formatMoney(line.qty * line.unit, currency)}</td>
+              <td className="py-3 pl-2 text-right tabular-nums">{formatMoney(line.total || line.qty * line.unit, currency)}</td>
             </tr>
           ))}
         </tbody>
@@ -106,12 +132,12 @@ export function FinanceInvoicePreview({ draft }: { draft?: boolean }) {
             <span className="tabular-nums">{formatMoney(subtotal, currency)}</span>
           </div>
           <div className="flex justify-between text-muted">
-            <span>VAT</span>
-            <span>—</span>
+            <span>Tax</span>
+            <span className="tabular-nums">{taxAmount > 0 ? formatMoney(taxAmount, currency) : '—'}</span>
           </div>
           <div className="flex justify-between border-t border-border pt-2 font-semibold">
             <span>Total</span>
-            <span className="tabular-nums">{formatMoney(subtotal, currency)}</span>
+            <span className="tabular-nums">{formatMoney(total, currency)}</span>
           </div>
         </div>
       </footer>
