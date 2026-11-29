@@ -102,7 +102,59 @@ export function formatSubscriptionPaymentError(message: string): string {
   if (message.includes('not_a_member')) {
     return 'You are not a member of this firm.'
   }
+  if (message.includes('platform_admin_required')) {
+    return 'Payment could not be recorded (billing configuration). Contact support if this continues after a refresh.'
+  }
+  if (message.includes('payment_submission_not_found')) {
+    return 'Payment was recorded but proof could not be linked. Contact support with your transaction reference.'
+  }
+  if (message.includes('row-level security') || message.includes('Unauthorized')) {
+    return 'Proof upload was blocked. Make sure you are signed in as a firm admin and try again.'
+  }
+  if (message.includes('mime type') || message.includes('invalid_mime_type')) {
+    return 'This file type is not accepted. Use PNG, JPG, WebP, or PDF.'
+  }
+  if (message.includes('submit_invalid_response')) {
+    return 'Payment may have been recorded but the response was unclear. Check subscription status before submitting again.'
+  }
   return message
+}
+
+function guessProofContentType(file: File): string {
+  if (file.type) return file.type
+  const n = file.name.toLowerCase()
+  if (n.endsWith('.pdf')) return 'application/pdf'
+  if (n.endsWith('.png')) return 'image/png'
+  if (n.endsWith('.jpg') || n.endsWith('.jpeg')) return 'image/jpeg'
+  if (n.endsWith('.webp')) return 'image/webp'
+  return 'application/pdf'
+}
+
+function safeProofFileName(name: string): string {
+  const cleaned = name.replace(/[^\w.\-]+/g, '_')
+  return cleaned || 'proof'
+}
+
+export function parseSubmitPaymentResult(data: unknown): {
+  id: string
+  reference: string
+  invoice_id?: string
+  invoice_number?: string
+} {
+  let row: unknown = data
+  if (typeof data === 'string') {
+    try {
+      row = JSON.parse(data) as unknown
+    } catch {
+      throw new Error('submit_invalid_response')
+    }
+  }
+  if (!row || typeof row !== 'object' || !('reference' in row)) {
+    throw new Error('submit_invalid_response')
+  }
+  const ref = (row as { reference: unknown }).reference
+  if (typeof ref !== 'string' || !ref.trim()) throw new Error('submit_invalid_response')
+  return row as { id: string; reference: string; invoice_id?: string; invoice_number?: string }
 }
 
 export function formatPaymentMethodRpcError(message: string): string {
@@ -152,12 +204,40 @@ export async function submitFirmSubscriptionPayment(args: {
     p_proof_storage_path: args.proofStoragePath ?? undefined,
   })
   if (error) throw error
-  return data as { id: string; reference: string; invoice_id?: string; invoice_number?: string }
+  return parseSubmitPaymentResult(data)
+}
+
+export async function uploadPaymentProofDraft(firmId: string, file: File): Promise<string> {
+  const draftId = crypto.randomUUID()
+  const path = `${firmId}/draft/${draftId}/${safeProofFileName(file.name)}`
+  const contentType = guessProofContentType(file)
+  const { error } = await supabase.storage.from('platform-payment-proofs').upload(path, file, {
+    upsert: false,
+    contentType,
+  })
+  if (error) throw error
+  return path
+}
+
+/** Upload proof, then record submission (single firm-facing flow). */
+export async function submitFirmSubscriptionPaymentWithProof(
+  args: Parameters<typeof submitFirmSubscriptionPayment>[0] & { proofFile: File },
+) {
+  const proofStoragePath = await uploadPaymentProofDraft(args.firmId, args.proofFile)
+  return submitFirmSubscriptionPayment({
+    ...args,
+    proofFileName: args.proofFile.name,
+    proofStoragePath,
+  })
 }
 
 export async function uploadPaymentProof(firmId: string, reference: string, file: File) {
-  const path = `${firmId}/${reference}/${file.name}`
-  const { error } = await supabase.storage.from('platform-payment-proofs').upload(path, file, { upsert: true })
+  const path = `${firmId}/${reference}/${safeProofFileName(file.name)}`
+  const contentType = guessProofContentType(file)
+  const { error } = await supabase.storage.from('platform-payment-proofs').upload(path, file, {
+    upsert: false,
+    contentType,
+  })
   if (error) throw error
   return path
 }

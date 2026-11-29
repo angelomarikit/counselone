@@ -10,11 +10,11 @@ import { Label } from '@/components/ui/label'
 import { SubscriptionPlanConfigurator } from '@/features/manual-payments/components/subscription-plan-configurator'
 import { useFirm } from '@/features/firms/firm-provider'
 import {
-  attachPaymentProof,
   fetchEnabledPaymentMethods,
   formatSubscriptionPaymentError,
-  submitFirmSubscriptionPayment,
+  submitFirmSubscriptionPaymentWithProof,
 } from '@/features/manual-payments/manual-payment-api'
+import { getErrorMessage } from '@/lib/get-error-message'
 import { mapDbMethodToConfig, minorToPhp } from '@/features/manual-payments/manual-payment-mappers'
 import { MANUAL_PAYMENT_OFFLINE_NOTICE, MANUAL_PAYMENT_PHASE1_NOTICE } from '@/features/manual-payments/payment-method-session'
 import {
@@ -140,7 +140,7 @@ export function SubscriptionCheckoutPanel() {
     setSubmitError(null)
     try {
       const expectedPhp = minorToPhp(totalMinor)
-      const result = await submitFirmSubscriptionPayment({
+      const result = await submitFirmSubscriptionPaymentWithProof({
         firmId,
         planId: pkg.id,
         planName: pkg.name,
@@ -152,16 +152,14 @@ export function SubscriptionCheckoutPanel() {
         submittedAmountPhp: expectedPhp,
         paidOn: paidAt || new Date().toISOString().slice(0, 10),
         remarks: remarks.trim() || undefined,
-        proofFileName: proofFile.name,
+        proofFile,
       })
-      await attachPaymentProof(firmId, result.reference, proofFile)
       clearSubscriptionCheckoutDraft(firmId)
       await queryClient.invalidateQueries({ queryKey: ['firm-subscription', firmId] })
       await queryClient.invalidateQueries({ queryKey: ['firm-workspace-banners', firmId] })
       navigate(`/app/${firmId}/settings/subscription/payment/${encodeURIComponent(result.reference)}`)
     } catch (e) {
-      const msg = e instanceof Error ? e.message : 'Could not submit payment'
-      setSubmitError(formatSubscriptionPaymentError(msg))
+      setSubmitError(formatSubscriptionPaymentError(getErrorMessage(e)))
     } finally {
       setSubmitting(false)
     }
