@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Copy, Download, Lock } from 'lucide-react'
@@ -12,14 +12,18 @@ import { useFirm } from '@/features/firms/firm-provider'
 import {
   attachPaymentProof,
   fetchEnabledPaymentMethods,
+  formatSubscriptionPaymentError,
   submitFirmSubscriptionPayment,
 } from '@/features/manual-payments/manual-payment-api'
 import { mapDbMethodToConfig, minorToPhp } from '@/features/manual-payments/manual-payment-mappers'
+import { MANUAL_PAYMENT_OFFLINE_NOTICE, MANUAL_PAYMENT_PHASE1_NOTICE } from '@/features/manual-payments/payment-method-session'
 import {
-  loadEnabledPaymentMethods,
-  MANUAL_PAYMENT_OFFLINE_NOTICE,
-  MANUAL_PAYMENT_PHASE1_NOTICE,
-} from '@/features/manual-payments/payment-method-session'
+  clearSubscriptionCheckoutDraft,
+  loadSubscriptionCheckoutDraft,
+  proofFileToStored,
+  saveSubscriptionCheckoutDraft,
+  storedProofToFile,
+} from '@/features/manual-payments/subscription-checkout-draft'
 import {
   calculateMarketingPrice,
   formatMarketingMoney,
@@ -37,22 +41,28 @@ export function SubscriptionCheckoutPanel() {
   const { firm } = useFirm()
   const queryClient = useQueryClient()
   const initialPlan = (params.get('plan') as MarketingPackageId) || 'professional'
+  const savedDraft = firmId ? loadSubscriptionCheckoutDraft(firmId) : null
 
-  const [selection, setSelection] = useState<PricingSelection>({
-    packageId: initialPlan,
-    seats: 1,
-    addonIds: [],
-    billing: 'monthly',
-    currency: 'PHP',
-  })
+  const [selection, setSelection] = useState<PricingSelection>(() =>
+    savedDraft?.selection ?? {
+      packageId: initialPlan,
+      seats: 1,
+      addonIds: [],
+      billing: 'monthly',
+      currency: 'PHP',
+    },
+  )
 
-  const [methodId, setMethodId] = useState('')
-  const [sender, setSender] = useState('')
-  const [txnRef, setTxnRef] = useState('')
-  const [paidAt, setPaidAt] = useState('')
-  const [remarks, setRemarks] = useState('')
-  const [proofFile, setProofFile] = useState<File | null>(null)
-  const [step, setStep] = useState(1)
+  const [methodId, setMethodId] = useState(savedDraft?.methodId ?? '')
+  const [sender, setSender] = useState(savedDraft?.sender ?? '')
+  const [txnRef, setTxnRef] = useState(savedDraft?.txnRef ?? '')
+  const [paidAt, setPaidAt] = useState(savedDraft?.paidAt ?? '')
+  const [remarks, setRemarks] = useState(savedDraft?.remarks ?? '')
+  const [proofFile, setProofFile] = useState<File | null>(() =>
+    savedDraft?.proof ? storedProofToFile(savedDraft.proof) : null,
+  )
+  const [step, setStep] = useState(savedDraft?.step ?? 1)
+  const [proofPersisted, setProofPersisted] = useState(Boolean(savedDraft?.proof))
   const [submitting, setSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState<string | null>(null)
 
@@ -69,13 +79,45 @@ export function SubscriptionCheckoutPanel() {
     retry: false,
   })
 
-  const fallbackMethods = useMemo(() => loadEnabledPaymentMethods(), [])
-  const methods = methodsQuery.isSuccess ? methodsQuery.data : fallbackMethods
+  const methods = useMemo(() => {
+    if (methodsQuery.isSuccess) return methodsQuery.data
+    if (methodsQuery.isError) return []
+    return []
+  }, [methodsQuery.isSuccess, methodsQuery.isError, methodsQuery.data])
+
+  const methodsLoading = methodsQuery.isLoading
   const method = methods.find((m) => m.id === methodId) ?? methods[0]
 
   useEffect(() => {
-    if (!methodId && methods[0]?.id) setMethodId(methods[0].id)
+    if (!methods.length) return
+    const valid = methods.some((m) => m.id === methodId)
+    if (!valid) setMethodId(methods[0]!.id)
   }, [methodId, methods])
+
+  const draftTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  useEffect(() => {
+    if (!firmId) return
+    if (draftTimer.current) clearTimeout(draftTimer.current)
+    draftTimer.current = setTimeout(() => {
+      void (async () => {
+        const proof = proofFile ? await proofFileToStored(proofFile) : null
+        saveSubscriptionCheckoutDraft(firmId, {
+          selection,
+          methodId,
+          sender,
+          txnRef,
+          paidAt,
+          remarks,
+          step,
+          proof,
+        })
+        setProofPersisted(Boolean(proof))
+      })()
+    }, 200)
+    return () => {
+      if (draftTimer.current) clearTimeout(draftTimer.current)
+    }
+  }, [firmId, selection, methodId, sender, txnRef, paidAt, remarks, step, proofFile])
 
   const breakdown = useMemo(() => calculateMarketingPrice(selection), [selection])
   const totalMinor = breakdown.firstPeriodMinor
@@ -90,6 +132,10 @@ export function SubscriptionCheckoutPanel() {
 
   const submit = async () => {
     if (!firmId || !firm || !method || !proofFile) return
+    if (!isPaymentMethodUuid(method.id)) {
+      setSubmitError(formatSubscriptionPaymentError('invalid input syntax for type uuid'))
+      return
+    }
     setSubmitting(true)
     setSubmitError(null)
     try {
@@ -109,16 +155,13 @@ export function SubscriptionCheckoutPanel() {
         proofFileName: proofFile.name,
       })
       await attachPaymentProof(firmId, result.reference, proofFile)
+      clearSubscriptionCheckoutDraft(firmId)
       await queryClient.invalidateQueries({ queryKey: ['firm-subscription', firmId] })
       await queryClient.invalidateQueries({ queryKey: ['firm-workspace-banners', firmId] })
       navigate(`/app/${firmId}/settings/subscription/payment/${encodeURIComponent(result.reference)}`)
     } catch (e) {
       const msg = e instanceof Error ? e.message : 'Could not submit payment'
-      if (msg.includes('pending_payment_exists')) {
-        setSubmitError('You already have a payment awaiting verification. Check subscription status before submitting again.')
-      } else {
-        setSubmitError(msg)
-      }
+      setSubmitError(formatSubscriptionPaymentError(msg))
     } finally {
       setSubmitting(false)
     }
@@ -131,7 +174,7 @@ export function SubscriptionCheckoutPanel() {
     step === 1
       ? selection.seats >= 1
       : step === 2
-        ? Boolean(method && methods.length)
+        ? Boolean(method && methods.length && !methodsLoading && isPaymentMethodUuid(method.id))
         : false
 
   return (
@@ -159,6 +202,7 @@ export function SubscriptionCheckoutPanel() {
           {step === 2 ? (
             <div className="space-y-4">
               <p className="text-sm text-muted">Select how you paid, then use the details below to complete your transfer.</p>
+              {methodsLoading ? <p className="text-sm text-muted">Loading payment methods…</p> : null}
               <div className="space-y-2">
                 {methods.map((m) => (
                   <label key={m.id} className="flex cursor-pointer items-center gap-3 rounded-lg border border-border px-4 py-3">
@@ -224,8 +268,17 @@ export function SubscriptionCheckoutPanel() {
                 <Input
                   type="file"
                   accept="image/*,application/pdf"
-                  onChange={(e) => setProofFile(e.target.files?.[0] ?? null)}
+                  onChange={(e) => {
+                    setProofFile(e.target.files?.[0] ?? null)
+                    setProofPersisted(false)
+                  }}
                 />
+                {proofFile ? (
+                  <p className="text-xs text-muted">
+                    Selected: {proofFile.name}
+                    {proofPersisted ? ' (saved for this session)' : ''}
+                  </p>
+                ) : null}
               </Field>
               <Field label="Remarks (optional)">
                 <Input value={remarks} onChange={(e) => setRemarks(e.target.value)} />
@@ -237,7 +290,16 @@ export function SubscriptionCheckoutPanel() {
                 type="button"
                 className="w-full"
                 variant="primary"
-                disabled={!sender.trim() || !txnRef.trim() || !proofFile || submitting || offline}
+                disabled={
+                  !sender.trim() ||
+                  !txnRef.trim() ||
+                  !proofFile ||
+                  submitting ||
+                  offline ||
+                  methodsLoading ||
+                  !method ||
+                  !isPaymentMethodUuid(method.id)
+                }
                 onClick={() => void submit()}
               >
                 {submitting ? 'Submitting…' : 'Submit payment for verification'}
@@ -286,4 +348,8 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
       {children}
     </label>
   )
+}
+
+function isPaymentMethodUuid(id: string): boolean {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)
 }

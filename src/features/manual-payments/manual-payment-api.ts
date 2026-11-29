@@ -86,6 +86,25 @@ export async function archivePlatformPaymentMethod(id: string) {
   if (error) throw error
 }
 
+export function formatSubscriptionPaymentError(message: string): string {
+  if (message.includes('payment_method_unavailable')) {
+    return 'This payment method is no longer available. Go back to Pay and choose another method.'
+  }
+  if (message.includes('invalid input syntax for type uuid')) {
+    return 'Payment method is out of date. Wait for methods to load, or refresh and select Pay again.'
+  }
+  if (message.includes('pending_payment_exists')) {
+    return 'You already have a payment awaiting verification. Check subscription status before submitting again.'
+  }
+  if (message.includes('missing_permission')) {
+    return 'Only firm admins can submit subscription payments.'
+  }
+  if (message.includes('not_a_member')) {
+    return 'You are not a member of this firm.'
+  }
+  return message
+}
+
 export function formatPaymentMethodRpcError(message: string): string {
   if (message.includes('payment_method_type_exists')) {
     return 'That processor type is already configured. Edit the existing method or remove it first.'
