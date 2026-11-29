@@ -56,9 +56,11 @@ export function mapListRowToSubmission(row: DbPaymentSubmissionRow): ManualPayme
     submittedAt: row.submitted_at ?? row.created_at ?? new Date().toISOString(),
     status: row.status as ManualPaymentStatus,
     proofFileName: row.proof_file_name ?? undefined,
+    proofStoragePath: row.proof_storage_path ?? undefined,
     adminRemarks: row.admin_remarks ?? undefined,
     reviewedAt: row.reviewed_at ?? undefined,
     remarks: row.remarks ?? undefined,
+    invoiceRef: row.invoice_number ?? undefined,
   }
 }
 
@@ -88,6 +90,7 @@ export function mapFirmSubmissionRow(row: Record<string, unknown>): ManualPaymen
     remarks: row.remarks ? String(row.remarks) : undefined,
     adminRemarks: row.admin_remarks ? String(row.admin_remarks) : undefined,
     reviewedAt: row.reviewed_at ? String(row.reviewed_at) : undefined,
+    invoiceRef: row.invoice_number ? String(row.invoice_number) : undefined,
   }
 }
 

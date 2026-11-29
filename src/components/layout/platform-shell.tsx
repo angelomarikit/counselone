@@ -43,6 +43,9 @@ function pageMeta(pathname: string): { title: string; subtitle?: string } {
   if (pathname.startsWith('/platform/settings/email-templates')) {
     return { title: 'Email templates', subtitle: 'Edit automated messages sent to firms and clients.' }
   }
+  if (pathname.startsWith('/platform/ops/notification-outbox')) {
+    return { title: 'Notification outbox', subtitle: 'Billing and trial reminders — email rows pending until Resend is live.' }
+  }
   if (pathname.startsWith('/platform/settings')) {
     return { title: 'Settings', subtitle: 'Platform billing identity and invoice defaults.' }
   }

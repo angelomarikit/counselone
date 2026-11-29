@@ -9,6 +9,9 @@
     "lint": "oxlint",
     "seed:admin": "node scripts/create-test-admin.mjs",
     "seed:firm-user": "node scripts/create-test-firm-user.mjs",
+    "ops:billing-reminders": "node scripts/run-billing-reminders.mjs",
+    "ops:setup-billing-cron": "node scripts/setup-billing-edge-cron.mjs",
+    "ops:invoke-billing-edge": "node scripts/invoke-billing-edge-cron.mjs",
     "preview": "vite preview"
   },
   "dependencies": {

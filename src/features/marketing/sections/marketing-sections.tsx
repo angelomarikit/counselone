@@ -305,7 +305,7 @@ export function IntegrationsFaqSection() {
           { name: 'Google Calendar', status: 'Available when configured' },
           { name: 'Microsoft Outlook', status: 'Available when configured' },
           { name: 'Document import & export', status: 'Available' },
-          { name: 'Email notifications', status: 'In pilot / invitation flows' },
+          { name: 'Email notifications', status: 'In-app reminders live; outbound email when your domain is connected' },
         ].map((item) => (
           <div key={item.name} className="rounded-2xl border border-border bg-warm-ivory/40 p-5 sm:p-6">
             <p className="text-base font-medium text-midnight-navy">{item.name}</p>

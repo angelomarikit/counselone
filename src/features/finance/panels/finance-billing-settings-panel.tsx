@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { Alert } from '@/components/ui/alert'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -64,24 +63,13 @@ export function FinanceBillingSettingsPanel({ suppressBanner = false }: { suppre
   return (
     <>
       {suppressBanner ? null : <FinanceSampleBanner />}
-      {!backendReady ? (
-        <Alert variant="info">
-          Payment reminder automation needs the latest database migration (`20261128220000_billing_reminders_notifications`).
-          Until then, use in-app trial banners and manual client follow-up.
-        </Alert>
-      ) : (
-        <Alert variant="info">
-          Client payment emails are queued automatically (default {clientDays} days before due date). Messages stay in the
-          outbox until Resend or SMTP is connected — in-app alerts work immediately.
-        </Alert>
-      )}
 
-      {firmId ? (
+      {suppressBanner ? (
         <p className="text-sm">
-          <Link to={`/app/${firmId}/finance/email-templates`} className="font-medium text-slate-teal hover:underline">
+          <Link to="/platform/settings/email-templates" className="font-medium text-slate-teal hover:underline">
             Email templates →
           </Link>{' '}
-          Edit client-facing payment and invoice messages (accordion editor).
+          Platform trial, subscription, and operator notification copy.
         </p>
       ) : null}
 

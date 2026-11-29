@@ -13,10 +13,7 @@ import { fetchPlatformPaymentSubmissions, reviewPaymentSubmission } from '@/feat
 import { mapListRowToSubmission } from '@/features/manual-payments/manual-payment-mappers'
 import { SAMPLE_VERIFICATION_QUEUE } from '@/features/manual-payments/manual-payment-sample-data'
 import type { ManualPaymentStatus, ManualPaymentSubmission } from '@/features/manual-payments/manual-payment-types'
-import {
-  MANUAL_PAYMENT_OFFLINE_NOTICE,
-  MANUAL_PAYMENT_PHASE1_NOTICE,
-} from '@/features/manual-payments/payment-method-session'
+import { MANUAL_PAYMENT_OFFLINE_NOTICE } from '@/features/manual-payments/payment-method-session'
 import { formatMarketingMoney } from '@/lib/marketing-pricing'
 
 export function PlatformPaymentVerificationPanel() {
@@ -75,6 +72,11 @@ export function PlatformPaymentVerificationPanel() {
       setSelected(null)
       setActionError(null)
       await queryClient.invalidateQueries({ queryKey: ['platform-payment-submissions'] })
+      await queryClient.invalidateQueries({ queryKey: ['platform-dashboard-metrics'] })
+      await queryClient.invalidateQueries({ queryKey: ['platform-invoices'] })
+      await queryClient.invalidateQueries({ queryKey: ['firm-subscription'] })
+      await queryClient.invalidateQueries({ queryKey: ['firm-trial-banner'] })
+      await queryClient.invalidateQueries({ queryKey: ['firm-workspace-banners'] })
     },
     onError: (e: Error) => setActionError(e.message),
   })
@@ -82,7 +84,6 @@ export function PlatformPaymentVerificationPanel() {
   return (
     <div className="space-y-6">
       <PlatformFinanceNotice />
-      <Alert variant="info">{MANUAL_PAYMENT_PHASE1_NOTICE}</Alert>
       {offline ? <Alert variant="warning">{MANUAL_PAYMENT_OFFLINE_NOTICE}</Alert> : null}
       {actionError ? <Alert variant="error">{actionError}</Alert> : null}
 

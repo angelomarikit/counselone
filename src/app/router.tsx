@@ -25,6 +25,7 @@ import { PlatformFirmsPage } from '@/pages/platform/platform-firms-page'
 import { PlatformProvisionPage } from '@/pages/platform/platform-provision-page'
 import { PlatformSettingsPage } from '@/pages/platform/platform-settings-page'
 import { PlatformEmailTemplatesPage } from '@/pages/platform/platform-email-templates-page'
+import { PlatformNotificationOutboxPage } from '@/pages/platform/platform-notification-outbox-page'
 import { MatterWorkspaceLayout } from '@/features/matters/matter-workspace-layout'
 import { MattersPage } from '@/pages/firm/matters/matters-page'
 import { ContactsPage } from '@/pages/firm/contacts/contacts-page'
@@ -43,8 +44,6 @@ import { FinanceReceivablesPage } from '@/pages/firm/finance/finance-receivables
 import { FinanceRetainersTrustPage } from '@/pages/firm/finance/finance-retainers-trust-page'
 import { FinanceTaxPage } from '@/pages/firm/finance/finance-tax-page'
 import { FinanceReportsPage } from '@/pages/firm/finance/finance-reports-page'
-import { FinanceBillingSettingsPage } from '@/pages/firm/finance/finance-billing-settings-page'
-import { FinanceEmailTemplatesPage } from '@/pages/firm/finance/finance-email-templates-page'
 import { PlatformFinanceOverviewPage } from '@/pages/platform/finance/platform-finance-overview-page'
 import { PlatformFinanceSubscriptionBillingPage } from '@/pages/platform/finance/platform-finance-subscription-billing-page'
 import { PlatformFinanceInvoicesPage } from '@/pages/platform/finance/platform-finance-invoices-page'
@@ -133,8 +132,8 @@ export const router = createBrowserRouter([
           { path: 'finance/retainers-trust', element: <FinanceRetainersTrustPage /> },
           { path: 'finance/tax', element: <FinanceTaxPage /> },
           { path: 'finance/reports', element: <FinanceReportsPage /> },
-          { path: 'finance/billing-settings', element: <FinanceBillingSettingsPage /> },
-          { path: 'finance/email-templates', element: <FinanceEmailTemplatesPage /> },
+          { path: 'finance/billing-settings', element: <Navigate to="../settings" replace /> },
+          { path: 'finance/email-templates', element: <Navigate to="../settings" replace /> },
           { path: 'cashbook', element: <CashbookPage /> },
           { path: 'funds', element: <Navigate to="../finance/retainers-trust" replace /> },
           { path: 'retainers', element: <Navigate to="../finance/retainers-trust" replace /> },
@@ -176,6 +175,7 @@ export const router = createBrowserRouter([
               { path: 'reports', element: <Navigate to="../finance/reports" replace /> },
               { path: 'settings', element: <PlatformSettingsPage /> },
               { path: 'settings/email-templates', element: <PlatformEmailTemplatesPage /> },
+              { path: 'ops/notification-outbox', element: <PlatformNotificationOutboxPage /> },
               { path: 'provision', element: <PlatformProvisionPage /> },
             ],
           },

@@ -4,7 +4,6 @@ import { Alert } from '@/components/ui/alert'
 import { AppLoader } from '@/components/layout/app-loader'
 import { FinanceFiltersBar } from '@/features/finance/components/finance-filters-bar'
 import { FinanceKpiGrid } from '@/features/finance/components/finance-kpi-grid'
-import { FinanceSampleBanner } from '@/features/finance/components/finance-sample-banner'
 import { FinanceDataTable } from '@/features/finance/components/finance-data-table'
 import { useFirmBillingOverview } from '@/features/finance/use-firm-billing-overview'
 import { useFirm } from '@/features/firms/firm-provider'
@@ -82,13 +81,6 @@ export function FinanceOverviewPanel() {
         fileBaseName={`counselone-firm-financial-overview-${firmId.slice(0, 8)}`}
         sections={exportSections}
       />
-      {data.has_activity ? (
-        <Alert variant="success" className="mb-6">
-          Live firm billing data from your workspace invoices, payments, time, and expenses.
-        </Alert>
-      ) : (
-        <FinanceSampleBanner />
-      )}
       <FinanceFiltersBar />
       <FinanceKpiGrid items={kpis} currency={currency} />
 

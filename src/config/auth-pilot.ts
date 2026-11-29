@@ -1,8 +1,7 @@
-/** Re-enable invite signup at /invite/accept when commercial onboarding returns. */
-export const INVITE_ONBOARDING_ENABLED = false
+import { LAUNCH_CONFIG } from '@/config/launch'
 
-/** Pilot: skip “no firm workspace” empty state; send users straight to platform or firm app. */
-export const PILOT_SKIP_NO_WORKSPACE_SCREEN = true
+export const INVITE_ONBOARDING_ENABLED = LAUNCH_CONFIG.inviteOnboardingEnabled
+export const PILOT_SKIP_NO_WORKSPACE_SCREEN = LAUNCH_CONFIG.pilotSkipNoWorkspaceScreen
 
 export function getPostLoginPath(isPlatformAdmin: boolean): string {
   return isPlatformAdmin ? '/platform' : '/app'

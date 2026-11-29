@@ -40,7 +40,7 @@ export function FinanceInvoicesPanel() {
       <FinanceFiltersBar />
       <div className="mb-6 flex flex-wrap gap-2">
         <Button type="button" variant="primary" disabled>
-          Generate invoice (Phase 1)
+          Generate invoice
         </Button>
         <Button type="button" variant="ghost">
           PDF export

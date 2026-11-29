@@ -46,6 +46,7 @@ export type ManualPaymentSubmission = {
   submittedAt: string
   status: ManualPaymentStatus
   proofFileName?: string
+  proofStoragePath?: string
   remarks?: string
   adminRemarks?: string
   reviewedAt?: string

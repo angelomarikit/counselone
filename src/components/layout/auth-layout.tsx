@@ -78,7 +78,7 @@ export function AuthLayout({
             </ul>
           </ContentBlock>
 
-          <p className="relative text-xs text-white/40">Secure workspace · Sign-in only during pilot</p>
+          <p className="relative text-xs text-white/40">Secure workspace · TLS encrypted</p>
         </section>
 
         <section className="flex min-h-screen flex-col justify-center px-5 py-10 sm:px-10 lg:px-12 xl:px-16">

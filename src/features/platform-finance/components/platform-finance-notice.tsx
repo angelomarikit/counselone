@@ -1,5 +1,5 @@
 import { Alert } from '@/components/ui/alert'
-import { PLATFORM_FINANCE_NOTICE } from '@/features/platform-finance/platform-finance-sample-data'
+import { PLATFORM_FINANCE_NOTICE } from '@/features/platform-finance/platform-finance-copy'
 
 export function PlatformFinanceNotice() {
   return (

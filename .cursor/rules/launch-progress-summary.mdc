@@ -1,0 +1,31 @@
+---
+description: End substantive replies with launch snapshot; full gap detail when user says "progress"
+alwaysApply: true
+---
+
+# Launch progress footer
+
+Source of truth: [docs/LAUNCH_PROGRESS.md](docs/LAUNCH_PROGRESS.md).
+
+## Every substantive reply (not one-word acks)
+
+Append the compact footer (sync numbers from LAUNCH_PROGRESS.md):
+
+## Progress snapshot
+
+- **SaaS launch:** ~82% (~72% production-ready)
+- **Firm billing + BIR:** ~43%
+- **Combined:** ~58%
+- **Focus:** one line — what moved this turn or the main blocker
+
+Do not skip unless the user opts out. Update LAUNCH_PROGRESS.md when milestones change.
+
+## When the user message is `progress` (or asks for launch progress)
+
+Reply with:
+
+1. The **compact footer** (current percentages).
+2. **Remaining to 100%** — copy or summarize the gap tables from LAUNCH_PROGRESS.md (**SaaS**, **Firm billing + BIR**, **Combined**), including what blocks production-ready vs feature %.
+3. Optional one-line **recommended next** based on blockers.
+
+Do not give footer-only on `progress`; the gap detail is required for that trigger.

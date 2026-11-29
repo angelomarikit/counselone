@@ -1,4 +1,4 @@
-/** Phase 1 sample catalog — not approved commercial pricing. */
+/** Public pricing catalog (PHP) — update amounts here when commercial pricing is approved. */
 
 export type PricingCurrency = 'USD' | 'PHP'
 

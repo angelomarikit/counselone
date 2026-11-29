@@ -31,6 +31,9 @@ export type DbPaymentSubmissionRow = {
   status: string
   submitted_at?: string
   proof_file_name?: string | null
+  proof_storage_path?: string | null
+  invoice_id?: string | null
+  invoice_number?: string | null
   admin_remarks?: string | null
   reviewed_at?: string | null
   created_at?: string
@@ -115,7 +118,7 @@ export async function submitFirmSubscriptionPayment(args: {
     p_proof_storage_path: args.proofStoragePath ?? undefined,
   })
   if (error) throw error
-  return data as { id: string; reference: string }
+  return data as { id: string; reference: string; invoice_id?: string; invoice_number?: string }
 }
 
 export async function uploadPaymentProof(firmId: string, reference: string, file: File) {
@@ -156,6 +159,12 @@ export async function fetchPlatformPaymentSubmissions(status?: string) {
   })
   if (error) throw error
   return (data ?? []) as DbPaymentSubmissionRow[]
+}
+
+export async function getPaymentProofSignedUrl(storagePath: string, expiresIn = 3600) {
+  const { data, error } = await supabase.storage.from('platform-payment-proofs').createSignedUrl(storagePath, expiresIn)
+  if (error) throw error
+  return data.signedUrl
 }
 
 export async function reviewPaymentSubmission(

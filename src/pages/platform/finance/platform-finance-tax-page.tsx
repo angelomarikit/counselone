@@ -1,17 +1,19 @@
 import { PlatformFinancePageHeader } from '@/features/platform-finance/components/platform-finance-page-header'
 import { PlatformFinanceNotice } from '@/features/platform-finance/components/platform-finance-notice'
-import { FinanceTaxCompliancePanel } from '@/features/finance/panels/finance-tax-compliance-panel'
-import { COUNSELONE_OPERATOR_BIR_PROFILE } from '@/features/platform-finance/platform-finance-sample-data'
+import { PlatformFinanceComingSoon } from '@/features/platform-finance/components/platform-finance-coming-soon'
 
 export function PlatformFinanceTaxPage() {
   return (
-    <div className="mx-auto w-full max-w-7xl">
+    <div className="mx-auto w-full max-w-7xl space-y-6">
       <PlatformFinancePageHeader
         title="Tax Compliance (BIR)"
-        description="CounselOne operator tax profile, VAT, withholding, and working papers based on subscription revenue only."
+        description="CounselOne operator VAT and withholding working papers based on subscription revenue."
       />
       <PlatformFinanceNotice />
-      <FinanceTaxCompliancePanel birProfile={COUNSELONE_OPERATOR_BIR_PROFILE} scopeLabel="CounselOne operator" suppressBanner />
+      <PlatformFinanceComingSoon
+        title="Operator BIR profile"
+        description="Enter CounselOne’s registered operator tax profile when counsel approves production invoice rules. Subscription metrics for filing exports are available under Financial Reports."
+      />
     </div>
   )
 }

@@ -4,7 +4,7 @@ const METHODS_KEY = 'counselone-platform-payment-methods-v1'
 const SUBMISSIONS_KEY = 'counselone-manual-payment-submissions-v1'
 
 export const MANUAL_PAYMENT_PHASE1_NOTICE =
-  'Manual payments — subscription activates only after CounselOne approves your proof of payment. No payment gateways are connected in this release.'
+  'Manual payments — your CounselOne subscription becomes active after our team approves your proof. We do not use card or automated payment gateways for platform billing in this release.'
 
 /** Shown when Supabase RPCs are unavailable (local preview fallback). */
 export const MANUAL_PAYMENT_OFFLINE_NOTICE =

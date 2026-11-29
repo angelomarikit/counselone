@@ -33,7 +33,7 @@ export function FinancePaymentsPanel({ suppressBanner = false }: { suppressBanne
         application. Supplementary acknowledgments are separate from primary sales invoices.
       </p>
       <Button type="button" variant="primary" className="mb-6" disabled>
-        Record payment (Phase 1)
+        Record payment
       </Button>
       <FinanceDataTable
         rows={SAMPLE_PAYMENTS}

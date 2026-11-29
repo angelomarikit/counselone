@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Copy, Download, Lock } from 'lucide-react'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -32,6 +32,7 @@ export function SubscriptionCheckoutPanel() {
   const navigate = useNavigate()
   const [params] = useSearchParams()
   const { firm } = useFirm()
+  const queryClient = useQueryClient()
   const planId = (params.get('plan') as MarketingPackageId) || 'professional'
   const pkg = MARKETING_PRICING_CATALOG.packages.find((p) => p.id === planId) ?? MARKETING_PRICING_CATALOG.packages[1]
 
@@ -106,6 +107,8 @@ export function SubscriptionCheckoutPanel() {
         proofFileName: proofFile.name,
       })
       await attachPaymentProof(firmId, result.reference, proofFile)
+      await queryClient.invalidateQueries({ queryKey: ['firm-subscription', firmId] })
+      await queryClient.invalidateQueries({ queryKey: ['firm-workspace-banners', firmId] })
       navigate(`/app/${firmId}/settings/subscription/payment/${encodeURIComponent(result.reference)}`)
     } catch (e) {
       const msg = e instanceof Error ? e.message : 'Could not submit payment'

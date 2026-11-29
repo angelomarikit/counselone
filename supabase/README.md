@@ -1,6 +1,15 @@
 # Supabase migrations
 
-## Apply Phase 1
+**Production runbook:** [docs/INFRASTRUCTURE_OPS.md](../docs/INFRASTRUCTURE_OPS.md) (Vercel, secrets, Edge cron, smoke tests).
+
+## Apply all pending (recommended)
+
+```bash
+supabase link --project-ref <ref>
+supabase db push
+```
+
+## Apply Phase 1 only (legacy manual path)
 
 1. Create a Supabase project.
 2. Run migrations in the SQL Editor **in order**:

@@ -11,6 +11,7 @@ import type { FirmAccountType, FirmBillingStatus } from '@/types/database'
 import { accountTypeLabel, billingStatusLabel } from '@/features/platform/platform-firm-types'
 import { formatPhp } from '@/features/platform/platform-billing-types'
 import { MANUAL_PAYMENT_PHASE1_NOTICE } from '@/features/manual-payments/payment-method-session'
+import { LAUNCH_CONFIG } from '@/config/launch'
 import { SubscriptionBillingPreview } from '@/features/subscription/subscription-billing-preview'
 import { MARKETING_PRICING_CATALOG } from '@/lib/marketing-pricing'
 
@@ -310,7 +311,7 @@ export function SubscriptionPanel({ firmId }: { firmId: string }) {
         </CardContent>
       </Card>
 
-      <SubscriptionBillingPreview />
+      {LAUNCH_CONFIG.hideDevSubscriptionPreview ? null : <SubscriptionBillingPreview />}
     </div>
   )
 }

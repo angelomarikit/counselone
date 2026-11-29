@@ -82,6 +82,7 @@ function StatusCard({
             <Item label="Amount" value={formatMarketingMoney(row.submittedAmountMinor, 'PHP')} />
             <Item label="Method" value={row.paymentMethodName} />
             <Item label="Transaction ref" value={row.transactionRef} />
+            <Item label="CounselOne invoice" value={row.invoiceRef ?? '—'} />
           </dl>
 
           {row.adminRemarks ? (

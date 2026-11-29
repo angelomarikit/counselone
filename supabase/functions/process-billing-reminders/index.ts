@@ -1,12 +1,26 @@
 // Daily cron: queues payment & trial reminders (in-app + email outbox). Does not call Resend.
-// Schedule in Supabase Dashboard → Edge Functions → process-billing-reminders (e.g. 0 2 * * *).
+// Invoked by pg_cron (apikey = service role) or external scheduler (x-cron-secret).
 
 import 'jsr:@supabase/functions-js/edge-runtime.d.ts'
 import { createClient } from 'jsr:@supabase/supabase-js@2'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-cron-secret',
+  'Access-Control-Allow-Headers':
+    'authorization, x-client-info, apikey, content-type, x-cron-secret',
+}
+
+function isAuthorized(req: Request): boolean {
+  const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')
+  const cronSecret = Deno.env.get('CRON_SECRET')
+  const apikey = req.headers.get('apikey') ?? ''
+  const auth = req.headers.get('Authorization') ?? ''
+  const bearer = auth.startsWith('Bearer ') ? auth.slice(7) : ''
+  const cronHeader = req.headers.get('x-cron-secret') ?? ''
+
+  if (serviceKey && (apikey === serviceKey || bearer === serviceKey)) return true
+  if (cronSecret && cronHeader === cronSecret) return true
+  return false
 }
 
 Deno.serve(async (req) => {
@@ -14,9 +28,14 @@ Deno.serve(async (req) => {
     return new Response('ok', { headers: corsHeaders })
   }
 
-  const cronSecret = Deno.env.get('CRON_SECRET')
-  const provided = req.headers.get('x-cron-secret')
-  if (cronSecret && provided !== cronSecret) {
+  if (req.method !== 'POST') {
+    return new Response(JSON.stringify({ error: 'method_not_allowed' }), {
+      status: 405,
+      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+    })
+  }
+
+  if (!isAuthorized(req)) {
     return new Response(JSON.stringify({ error: 'unauthorized' }), {
       status: 401,
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },

@@ -18,4 +18,4 @@ Enterprise legal practice management system (Phase 1 foundation).
 5. Bootstrap platform admin: `insert into platform_admins (user_id) values ('<uuid>');`
 6. Use `/platform` to provision a firm and share the invitation link.
 
-See `docs/IMPLEMENTATION_STATUS.md` for phase tracking and `docs/DATABASE_SCHEMA.md` for schema notes.
+See `docs/IMPLEMENTATION_STATUS.md` for phase tracking, `docs/DATABASE_SCHEMA.md` for schema notes, and `docs/INFRASTRUCTURE_OPS.md` for Vercel/Supabase deploy and cron.

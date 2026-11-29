@@ -5,6 +5,7 @@ import {
   ClipboardCheck,
   ClipboardList,
   History,
+  Inbox,
   Landmark,
   LayoutDashboard,
   Mail,
@@ -45,5 +46,6 @@ export const PLATFORM_NAV_BILLING_FINANCE: PlatformNavItem[] = [
 export const PLATFORM_NAV_ADMIN: PlatformNavItem[] = [
   { to: '/platform/settings', label: 'Settings', icon: Settings, end: false },
   { to: '/platform/settings/email-templates', label: 'Email templates', icon: Mail, end: false },
+  { to: '/platform/ops/notification-outbox', label: 'Notification outbox', icon: Inbox, end: false },
   { to: '/platform/provision', label: 'Provision firm', icon: UserPlus, end: false },
 ]

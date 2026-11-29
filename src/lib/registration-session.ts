@@ -1,7 +1,7 @@
+import { LAUNCH_CONFIG } from '@/config/launch'
 import type { PricingSelection } from '@/lib/marketing-pricing'
 
-/** Phase 1 UI testing — allows Continue without validating step 1. Disable before production onboarding. */
-export const REGISTRATION_BYPASS_STEP1_VALIDATION = false
+export const REGISTRATION_BYPASS_STEP1_VALIDATION = LAUNCH_CONFIG.registrationBypassStep1Validation
 
 export const PENDING_PROVISION_KEY = 'counselone:pending-provision'
 

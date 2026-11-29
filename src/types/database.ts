@@ -1557,6 +1557,21 @@ export interface Database {
           created_at: string
         }[]
       }
+      platform_list_notification_deliveries: {
+        Args: { p_status?: string | null; p_limit?: number }
+        Returns: {
+          id: string
+          firm_id: string | null
+          firm_name: string | null
+          kind: string
+          channel: string
+          status: string
+          recipient_email: string | null
+          subject: string | null
+          scheduled_for: string
+          created_at: string
+        }[]
+      }
       platform_list_email_templates: {
         Args: Record<string, never>
         Returns: {
