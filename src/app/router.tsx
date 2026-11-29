@@ -61,6 +61,7 @@ import { SubscriptionCheckoutPage } from '@/pages/firm/subscription-checkout-pag
 import { SubscriptionPaymentStatusPage } from '@/pages/firm/subscription-payment-status-page'
 import { PracticeGroupsPage } from '@/pages/firm/practice-groups/practice-groups-page'
 import { GovernancePage } from '@/pages/firm/governance/governance-page'
+import { AppRouteError } from '@/components/errors/app-route-error'
 
 function FirmLayout() {
   return (
@@ -98,6 +99,7 @@ export const router = createBrowserRouter([
       {
         path: ':firmId',
         element: <FirmLayout />,
+        errorElement: <AppRouteError homeTo="/app" />,
         children: [
           { index: true, element: <Navigate to="overview" replace /> },
           { path: 'overview', element: <OverviewPage /> },
@@ -153,6 +155,7 @@ export const router = createBrowserRouter([
         children: [
           {
             element: <PlatformShell />,
+            errorElement: <AppRouteError homeTo="/platform" />,
             children: [
               { index: true, element: <PlatformDashboardPage /> },
               { path: 'firms', element: <PlatformFirmsPage /> },

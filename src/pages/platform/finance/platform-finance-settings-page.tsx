@@ -1,6 +1,6 @@
 import { PlatformFinancePageHeader } from '@/features/platform-finance/components/platform-finance-page-header'
 import { PlatformFinanceNotice } from '@/features/platform-finance/components/platform-finance-notice'
-import { FinanceBillingSettingsPanel } from '@/features/finance/panels/finance-billing-settings-panel'
+import { PlatformBillingSettingsPanel } from '@/features/platform-finance/panels/platform-billing-settings-panel'
 
 export function PlatformFinanceBillingSettingsPage() {
   return (
@@ -10,7 +10,7 @@ export function PlatformFinanceBillingSettingsPage() {
         description="Platform invoice presentation, subscription tax defaults, and operator billing policies."
       />
       <PlatformFinanceNotice />
-      <FinanceBillingSettingsPanel suppressBanner />
+      <PlatformBillingSettingsPanel />
     </div>
   )
 }
