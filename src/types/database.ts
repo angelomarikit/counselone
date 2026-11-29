@@ -1459,6 +1459,10 @@ export interface Database {
         }
         Returns: string
       }
+      platform_archive_payment_method: {
+        Args: { p_id: string }
+        Returns: undefined
+      }
       firm_list_enabled_payment_methods: {
         Args: Record<string, never>
         Returns: {

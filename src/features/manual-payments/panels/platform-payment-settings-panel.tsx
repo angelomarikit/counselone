@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { GripVertical, Plus, QrCode } from 'lucide-react'
+import { GripVertical, Plus, QrCode, Trash2 } from 'lucide-react'
+import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -9,7 +10,9 @@ import { Label } from '@/components/ui/label'
 import { Select } from '@/components/ui/select'
 import { PlatformFinanceNotice } from '@/features/platform-finance/components/platform-finance-notice'
 import {
+  archivePlatformPaymentMethod,
   fetchPlatformPaymentMethods,
+  formatPaymentMethodRpcError,
   uploadPaymentMethodQr,
   upsertPlatformPaymentMethod,
 } from '@/features/manual-payments/manual-payment-api'
@@ -27,11 +30,12 @@ export function PlatformPaymentSettingsPanel() {
   const [draft, setDraft] = useState<ManualPaymentMethodConfig | null>(null)
   const [pendingQr, setPendingQr] = useState<File | null>(null)
   const [saveError, setSaveError] = useState<string | null>(null)
+  const [confirmDelete, setConfirmDelete] = useState(false)
 
   const listQuery = useQuery({
     queryKey: ['platform-payment-methods'],
     queryFn: async () => {
-      const rows = await fetchPlatformPaymentMethods(true)
+      const rows = await fetchPlatformPaymentMethods(false)
       return rows.map(mapDbMethodToConfig)
     },
     retry: false,
@@ -53,6 +57,17 @@ export function PlatformPaymentSettingsPanel() {
     const base = methods.find((m) => m.id === editingId)
     return base ? { ...base } : null
   }, [draft, editingId, methods])
+
+  const usedProcessorTypes = useMemo(() => {
+    const taken = new Set<ManualPaymentMethodType>()
+    for (const m of methods) {
+      if (m.archived || m.type === 'custom') continue
+      if (m.id !== editingId) taken.add(m.type)
+    }
+    return taken
+  }, [methods, editingId])
+
+  const canPersistDelete = editingId != null && isUuid(editingId)
 
   const selectMethod = (id: string) => {
     const row = methods.find((m) => m.id === id)
@@ -88,19 +103,48 @@ export function PlatformPaymentSettingsPanel() {
   const saveMutation = useMutation({
     mutationFn: async () => {
       if (!editing || offline) return
+      if (editing.type !== 'custom' && usedProcessorTypes.has(editing.type)) {
+        throw new Error(formatPaymentMethodRpcError('payment_method_type_exists'))
+      }
       const payload = mapConfigToUpsert(editing)
       let methodId = await upsertPlatformPaymentMethod(payload)
       if (pendingQr) {
         const qrPath = await uploadPaymentMethodQr(methodId, pendingQr)
         await upsertPlatformPaymentMethod({ ...payload, id: methodId, qr_storage_path: qrPath })
       }
+      return methodId
+    },
+    onSuccess: async (methodId) => {
+      setPendingQr(null)
+      setSaveError(null)
+      if (methodId && editingId && !isUuid(editingId)) {
+        setEditingId(methodId)
+        setDraft((prev) => (prev ? { ...prev, id: methodId } : prev))
+      }
+      await queryClient.invalidateQueries({ queryKey: ['platform-payment-methods'] })
+    },
+    onError: (e: Error) => setSaveError(formatPaymentMethodRpcError(e.message)),
+  })
+
+  const deleteMutation = useMutation({
+    mutationFn: async () => {
+      if (!editingId || offline) return
+      if (isUuid(editingId)) {
+        await archivePlatformPaymentMethod(editingId)
+      }
     },
     onSuccess: async () => {
+      setConfirmDelete(false)
+      setEditingId(null)
+      setDraft(null)
       setPendingQr(null)
       setSaveError(null)
       await queryClient.invalidateQueries({ queryKey: ['platform-payment-methods'] })
     },
-    onError: (e: Error) => setSaveError(e.message),
+    onError: (e: Error) => {
+      setConfirmDelete(false)
+      setSaveError(formatPaymentMethodRpcError(e.message))
+    },
   })
 
   const onQrUpload = (file: File | undefined) => {
@@ -168,12 +212,15 @@ export function PlatformPaymentSettingsPanel() {
                   onChange={(e) => patchDraft({ type: e.target.value as ManualPaymentMethodType })}
                   className="h-10 w-full"
                 >
-                  <option value="gcash">GCash</option>
-                  <option value="maya">Maya</option>
-                  <option value="qrph">QR Ph</option>
-                  <option value="bank">Bank transfer</option>
+                  <ProcessorOption value="gcash" label="GCash" taken={usedProcessorTypes} current={editing.type} />
+                  <ProcessorOption value="maya" label="Maya" taken={usedProcessorTypes} current={editing.type} />
+                  <ProcessorOption value="qrph" label="QR Ph" taken={usedProcessorTypes} current={editing.type} />
+                  <ProcessorOption value="bank" label="Bank transfer" taken={usedProcessorTypes} current={editing.type} />
                   <option value="custom">Custom</option>
                 </Select>
+                {editing.type !== 'custom' && usedProcessorTypes.has(editing.type) ? (
+                  <p className="text-xs text-error">This processor is already in the list. Choose another type.</p>
+                ) : null}
               </Field>
               <Field label="Account holder name">
                 <Input
@@ -224,19 +271,53 @@ export function PlatformPaymentSettingsPanel() {
                 />
                 Enabled for firm checkout
               </label>
-              <Button
-                type="button"
-                variant="primary"
-                className="w-full"
-                disabled={saveMutation.isPending || offline}
-                onClick={() => saveMutation.mutate()}
-              >
-                {saveMutation.isPending ? 'Saving…' : 'Save payment method'}
-              </Button>
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <Button
+                  type="button"
+                  variant="primary"
+                  className="flex-1"
+                  disabled={
+                    saveMutation.isPending ||
+                    offline ||
+                    (editing.type !== 'custom' && usedProcessorTypes.has(editing.type))
+                  }
+                  onClick={() => saveMutation.mutate()}
+                >
+                  {saveMutation.isPending ? 'Saving…' : 'Save payment method'}
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="text-error hover:bg-error/10 hover:text-error"
+                  disabled={deleteMutation.isPending || offline || saveMutation.isPending}
+                  onClick={() => {
+                    if (canPersistDelete) setConfirmDelete(true)
+                    else {
+                      setEditingId(null)
+                      setDraft(null)
+                      setPendingQr(null)
+                    }
+                  }}
+                >
+                  <Trash2 className="h-4 w-4 sm:mr-1" />
+                  <span className="hidden sm:inline">Remove</span>
+                </Button>
+              </div>
             </CardContent>
           </Card>
         ) : null}
       </div>
+
+      <ConfirmDialog
+        open={confirmDelete}
+        title="Remove payment method?"
+        message="Firms will no longer see this method at checkout. Past payment submissions are kept."
+        confirmLabel="Remove"
+        variant="danger"
+        loading={deleteMutation.isPending}
+        onConfirm={() => deleteMutation.mutate()}
+        onCancel={() => setConfirmDelete(false)}
+      />
     </div>
   )
 }
@@ -248,4 +329,28 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
       {children}
     </label>
   )
+}
+
+function ProcessorOption({
+  value,
+  label,
+  taken,
+  current,
+}: {
+  value: ManualPaymentMethodType
+  label: string
+  taken: Set<ManualPaymentMethodType>
+  current: ManualPaymentMethodType
+}) {
+  const disabled = taken.has(value) && current !== value
+  return (
+    <option value={value} disabled={disabled}>
+      {label}
+      {disabled ? ' (already added)' : ''}
+    </option>
+  )
+}
+
+function isUuid(id: string): boolean {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)
 }

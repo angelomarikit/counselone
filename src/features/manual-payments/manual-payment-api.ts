@@ -81,6 +81,21 @@ export async function upsertPlatformPaymentMethod(payload: {
   return data as string
 }
 
+export async function archivePlatformPaymentMethod(id: string) {
+  const { error } = await supabase.rpc('platform_archive_payment_method', { p_id: id })
+  if (error) throw error
+}
+
+export function formatPaymentMethodRpcError(message: string): string {
+  if (message.includes('payment_method_type_exists')) {
+    return 'That processor type is already configured. Edit the existing method or remove it first.'
+  }
+  if (message.includes('payment_method_not_found')) {
+    return 'This payment method no longer exists. Refresh the list.'
+  }
+  return message
+}
+
 export async function fetchEnabledPaymentMethods() {
   const { data, error } = await supabase.rpc('firm_list_enabled_payment_methods')
   if (error) throw error
