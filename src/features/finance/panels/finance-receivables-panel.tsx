@@ -1,22 +1,22 @@
 import { useMemo } from 'react'
+import { useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
+import { Alert } from '@/components/ui/alert'
+import { AppLoader } from '@/components/layout/app-loader'
 import { FinanceDataTable } from '@/features/finance/components/finance-data-table'
 import { FinanceExportToolbar } from '@/features/finance/components/finance-export-toolbar'
 import { FinanceFiltersBar } from '@/features/finance/components/finance-filters-bar'
 import { FinanceKpiGrid } from '@/features/finance/components/finance-kpi-grid'
 import { FinanceSampleBanner } from '@/features/finance/components/finance-sample-banner'
-import { AR_AGING } from '@/features/finance/finance-sample-data'
+import { fetchFirmReceivablesSummary } from '@/features/finance/firm-finance-api'
+import { useFirmBillingOverview } from '@/features/finance/use-firm-billing-overview'
+import { useFirm } from '@/features/firms/firm-provider'
+import { formatUserError } from '@/lib/user-messages'
 import { Button } from '@/components/ui/button'
 import type { FinanceExportSection } from '@/lib/finance-report-export'
 import { formatMoney } from '@/lib/money'
 import { parsePlatformDashboardMetrics, formatPhp } from '@/features/platform/platform-billing-types'
 import { supabase } from '@/lib/supabase'
-
-const FIRM_CLIENT_BALANCES = [
-  { id: 'c1', client: 'Cebu Logistics Corp.', matter: 'All matters', balance: 92000, oldest: '15 Dec 2026' },
-  { id: 'c2', client: 'Meridian Holdings', matter: 'M-2026-0031', balance: 65000, oldest: '1 Dec 2026' },
-  { id: 'c3', client: 'Tan & Associates', matter: 'M-2026-0018', balance: 38000, oldest: '10 Nov 2026' },
-]
 
 export function FinanceReceivablesPanel({
   suppressBanner = false,
@@ -25,7 +25,17 @@ export function FinanceReceivablesPanel({
   suppressBanner?: boolean
   scope?: 'firm' | 'platform'
 }) {
+  const { firmId } = useParams<{ firmId: string }>()
+  const { firm } = useFirm()
   const isPlatform = scope === 'platform' || suppressBanner
+
+  const firmArQuery = useQuery({
+    queryKey: ['firm-receivables-summary', firmId, firm?.default_currency],
+    enabled: !isPlatform && Boolean(firmId),
+    queryFn: () => fetchFirmReceivablesSummary(firmId!, firm?.default_currency),
+  })
+
+  const firmOverview = useFirmBillingOverview(!isPlatform ? firmId : undefined, firm?.default_currency)
 
   const metricsQuery = useQuery({
     queryKey: ['platform-ar-export-metrics'],
@@ -42,17 +52,20 @@ export function FinanceReceivablesPanel({
   const overdue = m?.overdue_php ?? 62400
   const nearDue = m?.near_due_invoices ?? []
 
+  const firmAr = firmArQuery.data
+  const firmCurrency = firmAr?.currency ?? firm?.default_currency ?? 'PHP'
+
   const kpiItems = isPlatform
     ? [
         { id: 'out', label: 'Outstanding subscription AR', value: outstanding },
         { id: 'od', label: 'Overdue subscription AR', value: overdue },
         { id: 'cur', label: 'Near due (14 days)', value: m?.near_due_count ?? 0 },
       ]
-  : [
-      { id: 'out', label: 'Outstanding invoices', value: 535500, trend: 'Sample' },
-      { id: 'od', label: 'Overdue accounts', value: 198400, trend: 'Sample' },
-      { id: 'cur', label: 'Current (not yet due)', value: 337100, trend: '—' },
-    ]
+    : [
+        { id: 'out', label: 'Outstanding invoices', value: firmAr?.outstanding ?? 0 },
+        { id: 'od', label: 'Overdue accounts', value: firmAr?.overdue ?? 0 },
+        { id: 'cur', label: 'Current (not yet due)', value: firmAr?.current ?? 0 },
+      ]
 
   const balanceRows = useMemo(() => {
     if (isPlatform && nearDue.length) {
@@ -70,8 +83,19 @@ export function FinanceReceivablesPanel({
         { id: 'p2', client: 'Tan Litigation Desk', matter: 'CO-2026-0090', balance: 8900, oldest: '2026-12-05' },
       ]
     }
-    return FIRM_CLIENT_BALANCES
-  }, [isPlatform, nearDue])
+    return (firmAr?.client_balances ?? []).map((b) => ({
+      id: b.id,
+      client: b.client,
+      matter: b.matter,
+      balance: b.balance,
+      oldest: b.oldest,
+    }))
+  }, [isPlatform, nearDue, firmAr?.client_balances])
+
+  const firmAgingRows = useMemo(() => {
+    const aging = firmOverview.data?.ar_aging ?? []
+    return aging.map((a, i) => ({ id: String(i), bucket: a.bucket, amount: a.amount }))
+  }, [firmOverview.data?.ar_aging])
 
   const formatAmount = (amount: number) => (isPlatform ? formatPhp(amount) : formatMoney(amount))
 
@@ -89,8 +113,8 @@ export function FinanceReceivablesPanel({
             { bucket: 'Current', amount: outstanding - overdue },
             { bucket: 'Overdue', amount: overdue },
           ]
-        : AR_AGING
-      ).map((a) => [a.bucket, isPlatform ? formatPhp(a.amount) : formatMoney(a.amount)]),
+        : firmAgingRows.map((a) => ({ bucket: a.bucket, amount: a.amount }))
+      ).map((a) => [a.bucket, isPlatform ? formatPhp(a.amount) : formatMoney(a.amount, firmCurrency)]),
     },
     {
       title: isPlatform ? 'Firm subscription balances' : 'Client and matter balances',
@@ -103,6 +127,14 @@ export function FinanceReceivablesPanel({
       ]),
     },
   ]
+
+  if (!isPlatform && firmArQuery.isLoading) {
+    return <AppLoader variant="content" label="Loading receivables…" />
+  }
+
+  if (!isPlatform && firmArQuery.error) {
+    return <Alert variant="error">{formatUserError(firmArQuery.error, 'Could not load receivables.')}</Alert>
+  }
 
   return (
     <>
@@ -118,7 +150,7 @@ export function FinanceReceivablesPanel({
       />
       {suppressBanner ? null : <FinanceSampleBanner />}
       <FinanceFiltersBar />
-      <FinanceKpiGrid items={kpiItems} currency={isPlatform ? 'PHP' : 'PHP'} />
+      <FinanceKpiGrid items={kpiItems} currency={isPlatform ? 'PHP' : firmCurrency} />
 
       <div className="mt-8 flex flex-wrap gap-2">
         <Button type="button" variant="ghost" disabled>
@@ -133,9 +165,9 @@ export function FinanceReceivablesPanel({
       <FinanceDataTable
         rows={(isPlatform
           ? [{ bucket: 'Outstanding (sent)', amount: outstanding }, { bucket: 'Overdue', amount: overdue }]
-          : AR_AGING
+          : firmAgingRows
         ).map((a, i) => ({ id: String(i), ...a }))}
-        currency="PHP"
+        currency={isPlatform ? 'PHP' : firmCurrency}
         columns={[
           { key: 'bucket', header: 'Bucket' },
           { key: 'amount', header: 'Balance', align: 'right' },
@@ -147,7 +179,7 @@ export function FinanceReceivablesPanel({
       </h2>
       <FinanceDataTable
         rows={balanceRows}
-        currency="PHP"
+        currency={isPlatform ? 'PHP' : firmCurrency}
         columns={[
           { key: 'client', header: isPlatform ? 'Firm' : 'Client' },
           { key: 'matter', header: isPlatform ? 'Invoice' : 'Matter' },

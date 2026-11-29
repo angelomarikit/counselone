@@ -9,7 +9,7 @@ npx supabase db push
 
 ## SaaS launch floor (minimum)
 
-Through **`20261129130000_platform_notification_outbox.sql`**, including:
+Through **`20261129170000_firm_billing_bir_live.sql`** (includes SaaS payment fixes through **`20261129160000`**), including:
 
 - `20261128120000_self_service_trial_registration.sql`
 - `20261128140000_finance_phase2_overview_separation.sql`
@@ -19,6 +19,10 @@ Through **`20261129130000_platform_notification_outbox.sql`**, including:
 - `20261128230100_fix_email_templates_null_firm_id.sql`
 - `20261129100000_manual_payment_activation_finish.sql`
 - `20261129130000_platform_notification_outbox.sql`
+- `20261129140000_platform_xendit_toggle.sql`
+- `20261129150000_payment_method_dedupe_archive.sql`
+- `20261129160000_submit_payment_invoice_number_fix.sql`
+- `20261129170000_firm_billing_bir_live.sql` — BIR profile, receivables/tax RPCs, live overview KPIs
 
 ## Verify
 

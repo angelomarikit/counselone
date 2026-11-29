@@ -1312,6 +1312,35 @@ export interface Database {
         Args: { p_firm_id: string }
         Returns: Json
       }
+      get_firm_bir_profile: {
+        Args: { p_firm_id: string }
+        Returns: Json
+      }
+      upsert_firm_bir_profile: {
+        Args: {
+          p_firm_id: string
+          p_registered_name: string
+          p_trade_name?: string
+          p_tin?: string
+          p_branch_code?: string
+          p_rdo?: string
+          p_vat_status?: string
+          p_registered_address?: string
+          p_invoice_series_prefix?: string
+          p_invoice_next_number?: number
+          p_percentage_tax_rate?: number
+          p_compliance_notes?: string | null
+        }
+        Returns: undefined
+      }
+      get_firm_bir_tax_summary: {
+        Args: { p_firm_id: string; p_currency?: string | null }
+        Returns: Json
+      }
+      get_firm_receivables_summary: {
+        Args: { p_firm_id: string; p_currency?: string | null }
+        Returns: Json
+      }
       get_firm_billing_overview: {
         Args: { p_firm_id: string; p_currency?: string | null }
         Returns: Json

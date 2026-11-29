@@ -1,4 +1,6 @@
 import { useMemo, useState } from 'react'
+import { useParams } from 'react-router-dom'
+import { useQuery } from '@tanstack/react-query'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -10,6 +12,8 @@ import { FinanceSampleBanner } from '@/features/finance/components/finance-sampl
 import { FinanceExportToolbar } from '@/features/finance/components/finance-export-toolbar'
 import { FinanceSectionTabs } from '@/features/finance/components/finance-section-tabs'
 import { BIR_CALENDAR, BIR_PROFILE_SAMPLE } from '@/features/finance/finance-sample-data'
+import { fetchFirmBirTaxSummary } from '@/features/finance/firm-finance-api'
+import { FirmBirRegistrationForm } from '@/features/finance/panels/firm-bir-registration-form'
 import type { FinanceExportSection } from '@/lib/finance-report-export'
 import { formatMoney } from '@/lib/money'
 
@@ -53,10 +57,31 @@ export function FinanceTaxCompliancePanel({
   scopeLabel?: string
   suppressBanner?: boolean
 }) {
+  const { firmId } = useParams<{ firmId: string }>()
+  const isFirmWorkspace = scopeLabel === 'law firm' && Boolean(firmId) && !suppressBanner
   const [tab, setTab] = useState('overview')
 
-  const taxKpis = useMemo(
-    () => [
+  const taxQuery = useQuery({
+    queryKey: ['firm-bir-tax-summary', firmId],
+    enabled: isFirmWorkspace,
+    queryFn: () => fetchFirmBirTaxSummary(firmId!),
+  })
+
+  const taxKpis = useMemo(() => {
+    if (isFirmWorkspace && taxQuery.data) {
+      const t = taxQuery.data
+      return [
+        { label: 'Gross invoiced sales', value: t.gross_invoiced },
+        { label: 'VATable sales', value: t.vatable_sales },
+        { label: 'VAT-exempt sales', value: t.vat_exempt_sales },
+        { label: 'Zero-rated sales', value: t.zero_rated_sales },
+        { label: 'Output VAT', value: t.output_vat },
+        { label: 'Eligible input VAT', value: t.eligible_input_vat },
+        { label: 'Estimated net VAT', value: t.estimated_net_vat },
+        { label: 'Estimated percentage tax', value: t.estimated_percentage_tax },
+      ]
+    }
+    return [
       { label: 'Gross invoiced sales', value: 2847500 },
       { label: 'VATable sales', value: 0 },
       { label: 'VAT-exempt sales', value: 2847500 },
@@ -65,9 +90,8 @@ export function FinanceTaxCompliancePanel({
       { label: 'Eligible input VAT', value: 12400 },
       { label: 'Estimated net VAT', value: 0 },
       { label: 'Estimated percentage tax', value: 85425 },
-    ],
-    [],
-  )
+    ]
+  }, [isFirmWorkspace, taxQuery.data])
 
   const exportSections: FinanceExportSection[] = useMemo(() => {
     const tabLabel = TABS.find((t) => t.id === tab)?.label ?? tab
@@ -142,40 +166,40 @@ export function FinanceTaxCompliancePanel({
 
       {tab === 'overview' ? (
         <FinanceKpiGrid
-          items={[
-            { id: 'gross', label: 'Gross invoiced sales', value: 2847500 },
-            { id: 'vatable', label: 'VATable sales', value: 0 },
-            { id: 'exempt', label: 'VAT-exempt sales', value: 2847500 },
-            { id: 'zero', label: 'Zero-rated sales', value: 0 },
-            { id: 'output', label: 'Output VAT', value: 0 },
-            { id: 'input', label: 'Eligible input VAT', value: 12400 },
-            { id: 'netvat', label: 'Estimated net VAT', value: 0 },
-            { id: 'pct', label: 'Estimated percentage tax', value: 85425 },
-          ]}
+          items={taxKpis.map((k, i) => ({
+            id: `k${i}`,
+            label: k.label,
+            value: k.value,
+          }))}
+          currency={taxQuery.data?.currency ?? 'PHP'}
         />
       ) : null}
 
       {tab === 'registration' ? (
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">BIR registration profile (sample)</CardTitle>
-          </CardHeader>
-          <CardContent className="grid gap-4 sm:grid-cols-2">
-            <Field label="Registered business name" value={birProfile.registeredName} />
-            <Field label="Trade name" value={birProfile.tradeName} />
-            <Field label="TIN" value={birProfile.tin} />
-            <Field label="Branch code" value={birProfile.branchCode} />
-            <Field label="RDO" value={birProfile.rdo} />
-            <Field label="VAT / Non-VAT" value={birProfile.vatStatus} />
-            <div className="sm:col-span-2">
-              <Field label="Registered address" value={birProfile.address} />
-            </div>
-            <p className="sm:col-span-2 text-xs text-muted">{birProfile.readiness}</p>
-            <Button type="button" disabled variant="primary" className="w-fit">
-              Upload Form 2303 (Phase 1)
-            </Button>
-          </CardContent>
-        </Card>
+        isFirmWorkspace && firmId ? (
+          <FirmBirRegistrationForm firmId={firmId} />
+        ) : (
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">BIR registration profile (sample)</CardTitle>
+            </CardHeader>
+            <CardContent className="grid gap-4 sm:grid-cols-2">
+              <Field label="Registered business name" value={birProfile.registeredName} />
+              <Field label="Trade name" value={birProfile.tradeName} />
+              <Field label="TIN" value={birProfile.tin} />
+              <Field label="Branch code" value={birProfile.branchCode} />
+              <Field label="RDO" value={birProfile.rdo} />
+              <Field label="VAT / Non-VAT" value={birProfile.vatStatus} />
+              <div className="sm:col-span-2">
+                <Field label="Registered address" value={birProfile.address} />
+              </div>
+              <p className="sm:col-span-2 text-xs text-muted">{birProfile.readiness}</p>
+              <Button type="button" disabled variant="primary" className="w-fit">
+                Upload Form 2303 (Phase 1)
+              </Button>
+            </CardContent>
+          </Card>
+        )
       ) : null}
 
       {tab === 'vat' ? (

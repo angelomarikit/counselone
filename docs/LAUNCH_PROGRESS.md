@@ -28,26 +28,26 @@ Update this file when a material milestone lands (migrations applied, email live
 
 ---
 
-## Full firm billing + BIR — **~43%**
+## Full firm billing + BIR — **~58%**
 
 | Area | Wt | Done |
 |------|-----|------|
-| Time → draft invoice | 15% | ~70% |
-| Issue invoice / numbering | 12% | ~65% |
-| Payments + allocation | 12% | ~60% |
-| **Firm Finance hub (sample → live)** | 15% | **~25%** |
-| Expenses → billing | 8% | ~50% |
-| Trust / retainers | 8% | ~55% |
+| Time → draft invoice | 15% | ~75% |
+| Issue invoice / numbering | 12% | ~70% |
+| Payments + allocation | 12% | ~70% |
+| **Firm Finance hub (sample → live)** | 15% | **~65%** |
+| Expenses → billing | 8% | ~55% |
+| Trust / retainers | 8% | ~60% |
 | Client PDF + email | 10% | ~30% |
-| Financial reports (live) | 8% | ~20% |
-| **BIR registration profile (live)** | 6% | **~5%** |
-| **BIR forms / filing readiness** | 6% | **~10%** |
+| Financial reports (live) | 8% | ~35% |
+| **BIR registration profile (live)** | 6% | **~75%** |
+| **BIR forms / filing readiness** | 6% | **~15%** |
 
-**Top blockers:** finance panels off sample data · BIR profile DB · PDF + client email on issue · no official filing until gated.
+**Top blockers:** client invoice PDF + email on issue · BIR e-filing still gated · reports hub partly catalog-only.
 
 ---
 
-## Combined (45% SaaS + 55% firm billing+BIR) — **~59%**
+## Combined (45% SaaS + 55% firm billing+BIR) — **~67%**
 
 ---
 
@@ -72,12 +72,12 @@ Use this list when the owner says **`progress`** (in addition to the footer).
 
 | Still missing | Notes |
 |---------------|--------|
-| **Finance hub live** | Overview, AR, reports wired to RPCs—not `finance-sample-data` |
+| **Finance hub live** | Invoices, AR, payments, overview, tax KPIs on RPCs; reports catalog still partial |
 | **Issue → PDF → client email** | Professional invoice PDF; send on issue with firm templates |
-| **Payments** | Live allocation, trust rules signed off |
+| **Payments** | Live allocation in Billing + Finance Payments; WHT/recon tabs TBD |
 | **Expenses / cashbook** | Billable path to invoice |
-| **Trust & retainers** | Production balances and statements |
-| **BIR profile** | Firm registration data in DB + validation |
+| **Trust & retainers** | Live retainers/trust panels; ledger tab still thin |
+| **BIR profile** | `firm_bir_profiles` + save in Finance → Tax |
 | **BIR forms / filing** | Gated until counsel approves rules; no mock filing as “live” |
 
 ### Combined product (to **~100%** combined)
@@ -94,8 +94,8 @@ Use this list when the owner says **`progress`** (in addition to the footer).
 ```
 ## Progress snapshot
 - **SaaS launch:** ~83% (~73% production-ready)
-- **Firm billing + BIR:** ~43%
-- **Combined:** ~59%
+- **Firm billing + BIR:** ~58%
+- **Combined:** ~67%
 - **Focus:** [one line]
 ```
 

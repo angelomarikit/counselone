@@ -1,25 +1,26 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
+import { Link, useParams } from 'react-router-dom'
+import { useQuery } from '@tanstack/react-query'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Alert } from '@/components/ui/alert'
+import { AppLoader } from '@/components/layout/app-loader'
 import { FinanceDataTable } from '@/features/finance/components/finance-data-table'
 import { FinanceFiltersBar } from '@/features/finance/components/finance-filters-bar'
 import { FinanceInvoicePreview } from '@/features/finance/panels/finance-invoice-preview'
-import { FinanceSampleBanner } from '@/features/finance/components/finance-sample-banner'
 import { FinanceSectionTabs } from '@/features/finance/components/finance-section-tabs'
-import { SAMPLE_INVOICES } from '@/features/finance/finance-sample-data'
+import { fetchFirmInvoices } from '@/features/finance/firm-finance-api'
 import { formatMoney } from '@/lib/money'
+import { formatUserError } from '@/lib/user-messages'
 
 const TABS = [
-  { id: 'generate', label: 'Generate Invoice' },
   { id: 'register', label: 'Invoice Register' },
-  { id: 'settings', label: 'Invoice Settings' },
-  { id: 'drafts', label: 'Draft Invoices' },
+  { id: 'drafts', label: 'Draft' },
   { id: 'issued', label: 'Issued' },
   { id: 'partial', label: 'Partially Paid' },
   { id: 'paid', label: 'Paid' },
   { id: 'overdue', label: 'Overdue' },
   { id: 'void', label: 'Voided' },
-  { id: 'credit', label: 'Credit Adjustments' },
 ]
 
 const STATUS_CLASS: Record<string, string> = {
@@ -28,48 +29,105 @@ const STATUS_CLASS: Record<string, string> = {
   partially_paid: 'border-warning/40 bg-warning/10',
   overdue: 'border-error/40 bg-error/10 text-error',
   paid: 'border-success/40 bg-success/10',
+  void: 'border-border text-muted',
+}
+
+function isOverdue(row: { status: string; due_date: string | null; total: number; amount_paid: number }) {
+  if (row.status !== 'issued' && row.status !== 'partially_paid') return false
+  if (!row.due_date) return false
+  return row.due_date < new Date().toISOString().slice(0, 10) && row.total > row.amount_paid
 }
 
 export function FinanceInvoicesPanel() {
+  const { firmId } = useParams<{ firmId: string }>()
   const [tab, setTab] = useState('register')
+
+  const invoicesQuery = useQuery({
+    queryKey: ['firm-finance-invoices', firmId],
+    enabled: Boolean(firmId),
+    queryFn: () => fetchFirmInvoices(firmId!),
+  })
+
+  const rows = useMemo(() => {
+    const all = invoicesQuery.data ?? []
+    if (tab === 'register') return all
+    if (tab === 'overdue') return all.filter(isOverdue)
+    if (tab === 'drafts') return all.filter((i) => i.status === 'draft')
+    if (tab === 'issued') return all.filter((i) => i.status === 'issued' && !isOverdue(i))
+    if (tab === 'partial') return all.filter((i) => i.status === 'partially_paid')
+    if (tab === 'paid') return all.filter((i) => i.status === 'paid')
+    if (tab === 'void') return all.filter((i) => i.status === 'void')
+    return all
+  }, [invoicesQuery.data, tab])
+
+  if (!firmId) return null
+
+  if (invoicesQuery.isLoading) {
+    return <AppLoader variant="content" label="Loading invoices…" />
+  }
+
+  if (invoicesQuery.error) {
+    return <Alert variant="error">{formatUserError(invoicesQuery.error, 'Could not load invoices.')}</Alert>
+  }
+
+  const empty = (invoicesQuery.data ?? []).length === 0
 
   return (
     <>
-      <FinanceSampleBanner />
+      {empty ? (
+        <Alert variant="info" className="mb-6">
+          No client invoices yet. Create a draft from unbilled time and expenses on{' '}
+          <Link to={`/app/${firmId}/billing`} className="font-medium text-slate-teal underline">
+            Billing
+          </Link>
+          , then issue it here.
+        </Alert>
+      ) : null}
       <FinanceSectionTabs tabs={TABS} active={tab} onChange={setTab} />
       <FinanceFiltersBar />
       <div className="mb-6 flex flex-wrap gap-2">
-        <Button type="button" variant="primary" disabled>
-          Generate invoice
-        </Button>
-        <Button type="button" variant="ghost">
-          PDF export
-        </Button>
-        <Button type="button" variant="ghost">
+        <Link
+          to={`/app/${firmId}/billing`}
+          className="inline-flex h-10 items-center rounded-lg border border-midnight-navy bg-midnight-navy px-4 text-sm font-medium text-white hover:bg-[#1f3a4d]"
+        >
+          Create & issue (Billing)
+        </Link>
+        <Button type="button" variant="ghost" disabled title="Client PDF email queues when Resend is live">
           Email to client
-        </Button>
-        <Button type="button" variant="ghost">
-          Client portal delivery
         </Button>
       </div>
       <FinanceDataTable
-        rows={SAMPLE_INVOICES.map((i) => ({ ...i, id: i.id }))}
+        rows={rows}
         columns={[
-          { key: 'number', header: 'Invoice #' },
-          { key: 'client', header: 'Client' },
-          { key: 'matter', header: 'Matter' },
+          { key: 'invoice_number', header: 'Invoice #', render: (r) => r.invoice_number ?? r.id.slice(0, 8) },
+          { key: 'client_name', header: 'Client', render: (r) => r.client_name ?? '—' },
+          { key: 'matter_label', header: 'Matter', render: (r) => r.matter_label ?? '—' },
           {
             key: 'status',
             header: 'Status',
-            render: (r) => <Badge className={STATUS_CLASS[r.status] ?? ''}>{r.status.replace('_', ' ')}</Badge>,
+            render: (r) => (
+              <Badge className={STATUS_CLASS[isOverdue(r) ? 'overdue' : r.status] ?? ''}>
+                {isOverdue(r) ? 'overdue' : r.status.replace('_', ' ')}
+              </Badge>
+            ),
           },
-          { key: 'total', header: 'Total', align: 'right', render: (r) => formatMoney(r.total) },
-          { key: 'balance', header: 'Balance', align: 'right', render: (r) => formatMoney(r.balance) },
-          { key: 'due', header: 'Due date' },
+          {
+            key: 'total',
+            header: 'Total',
+            align: 'right',
+            render: (r) => formatMoney(r.total, r.currency),
+          },
+          {
+            key: 'balance',
+            header: 'Balance',
+            align: 'right',
+            render: (r) => formatMoney(Math.max(r.total - r.amount_paid, 0), r.currency),
+          },
+          { key: 'due_date', header: 'Due', render: (r) => r.due_date ?? '—' },
         ]}
       />
       <div className="mt-10">
-        <h2 className="mb-4 font-display text-lg font-semibold text-midnight-navy">A4 invoice preview</h2>
+        <h2 className="mb-4 font-display text-lg font-semibold text-midnight-navy">Invoice layout preview</h2>
         <FinanceInvoicePreview draft={tab === 'drafts'} />
       </div>
     </>
