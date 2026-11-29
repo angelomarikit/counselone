@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { SubscriptionPlanConfigurator } from '@/features/manual-payments/components/subscription-plan-configurator'
 import { useFirm } from '@/features/firms/firm-provider'
 import {
   attachPaymentProof,
@@ -27,16 +28,24 @@ import {
   type PricingSelection,
 } from '@/lib/marketing-pricing'
 
+const STEPS = ['Plan', 'Pay', 'Proof'] as const
+
 export function SubscriptionCheckoutPanel() {
   const { firmId } = useParams<{ firmId: string }>()
   const navigate = useNavigate()
   const [params] = useSearchParams()
   const { firm } = useFirm()
   const queryClient = useQueryClient()
-  const planId = (params.get('plan') as MarketingPackageId) || 'professional'
-  const pkg = MARKETING_PRICING_CATALOG.packages.find((p) => p.id === planId) ?? MARKETING_PRICING_CATALOG.packages[1]
+  const initialPlan = (params.get('plan') as MarketingPackageId) || 'professional'
 
-  const [billing, setBilling] = useState<'monthly' | 'annual'>('monthly')
+  const [selection, setSelection] = useState<PricingSelection>({
+    packageId: initialPlan,
+    seats: 1,
+    addonIds: [],
+    billing: 'monthly',
+    currency: 'PHP',
+  })
+
   const [methodId, setMethodId] = useState('')
   const [sender, setSender] = useState('')
   const [txnRef, setTxnRef] = useState('')
@@ -46,6 +55,10 @@ export function SubscriptionCheckoutPanel() {
   const [step, setStep] = useState(1)
   const [submitting, setSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState<string | null>(null)
+
+  const pkg =
+    MARKETING_PRICING_CATALOG.packages.find((p) => p.id === selection.packageId) ??
+    MARKETING_PRICING_CATALOG.packages[1]
 
   const methodsQuery = useQuery({
     queryKey: ['firm-enabled-payment-methods'],
@@ -63,17 +76,6 @@ export function SubscriptionCheckoutPanel() {
   useEffect(() => {
     if (!methodId && methods[0]?.id) setMethodId(methods[0].id)
   }, [methodId, methods])
-
-  const selection: PricingSelection = useMemo(
-    () => ({
-      packageId: pkg.id,
-      seats: 1,
-      addonIds: [],
-      billing,
-      currency: 'PHP',
-    }),
-    [pkg.id, billing],
-  )
 
   const breakdown = useMemo(() => calculateMarketingPrice(selection), [selection])
   const totalMinor = breakdown.firstPeriodMinor
@@ -96,7 +98,7 @@ export function SubscriptionCheckoutPanel() {
         firmId,
         planId: pkg.id,
         planName: pkg.name,
-        billingCycle: billing,
+        billingCycle: selection.billing,
         paymentMethodId: method.id,
         senderName: sender.trim(),
         transactionRef: txnRef.trim(),
@@ -123,6 +125,14 @@ export function SubscriptionCheckoutPanel() {
   }
 
   const offline = methodsQuery.isError
+  const maxStep = STEPS.length
+
+  const canContinue =
+    step === 1
+      ? selection.seats >= 1
+      : step === 2
+        ? Boolean(method && methods.length)
+        : false
 
   return (
     <div className="mx-auto max-w-2xl space-y-6">
@@ -132,7 +142,7 @@ export function SubscriptionCheckoutPanel() {
         </span>
         <div>
           <h1 className="text-2xl font-semibold text-midnight-navy">Complete your subscription</h1>
-          <p className="text-sm text-muted">Activate your firm&apos;s CounselOne plan — manual verification required.</p>
+          <p className="text-sm text-muted">Choose your plan, pay by transfer, then upload proof for verification.</p>
         </div>
       </header>
 
@@ -144,74 +154,59 @@ export function SubscriptionCheckoutPanel() {
         <CardContent className="space-y-6 p-5">
           <StepTabs step={step} onStep={setStep} />
 
-          {step === 1 ? (
-            <>
-              <p className="text-xs font-semibold uppercase text-muted">Selected subscription</p>
-              <p className="text-lg font-semibold text-midnight-navy">{pkg.name} Plan</p>
-              <p className="text-sm text-muted">{pkg.description}</p>
-            </>
-          ) : null}
+          {step === 1 ? <SubscriptionPlanConfigurator selection={selection} onChange={setSelection} /> : null}
 
           {step === 2 ? (
-            <div className="flex gap-2">
-              {(['monthly', 'annual'] as const).map((b) => (
-                <Button
-                  key={b}
-                  type="button"
-                  variant={billing === b ? 'primary' : 'ghost'}
-                  onClick={() => setBilling(b)}
-                >
-                  {b === 'monthly' ? 'Monthly' : 'Annually'}
-                </Button>
-              ))}
-            </div>
-          ) : null}
-
-          {step >= 3 ? (
-            <div className="space-y-2">
-              {methods.map((m) => (
-                <label key={m.id} className="flex cursor-pointer items-center gap-3 rounded-lg border border-border px-4 py-3">
-                  <input type="radio" name="method" checked={methodId === m.id} onChange={() => setMethodId(m.id)} />
-                  <span className="font-medium">{m.name}</span>
-                </label>
-              ))}
-              {!methods.length ? (
-                <p className="text-sm text-muted">No payment methods enabled. Contact CounselOne support.</p>
-              ) : null}
-            </div>
-          ) : null}
-
-          {step >= 4 && method ? (
-            <div className="space-y-3 rounded-xl border border-border bg-warm-ivory/30 p-4">
-              <p className="font-semibold text-midnight-navy">Pay using {method.name}</p>
-              {method.qrImageUrl ? (
-                <img src={method.qrImageUrl} alt="" className="mx-auto max-h-48 rounded-lg border border-border" />
-              ) : (
-                <div className="py-8 text-center text-sm text-muted">Administrator&apos;s uploaded payment QR appears here.</div>
-              )}
-              <p className="text-lg font-semibold tabular-nums">{formatMarketingMoney(totalMinor, 'PHP')}</p>
-              {method.accountHolder ? <p className="text-sm">Account holder: {method.accountHolder}</p> : null}
-              {method.accountNumber ? (
-                <div className="flex items-center gap-2 text-sm">
-                  <span>{method.accountNumber}</span>
-                  <Button type="button" size="sm" variant="ghost" onClick={() => void copy(method.accountNumber)}>
-                    <Copy className="h-3 w-3" /> Copy
+            <div className="space-y-4">
+              <p className="text-sm text-muted">Select how you paid, then use the details below to complete your transfer.</p>
+              <div className="space-y-2">
+                {methods.map((m) => (
+                  <label key={m.id} className="flex cursor-pointer items-center gap-3 rounded-lg border border-border px-4 py-3">
+                    <input type="radio" name="method" checked={methodId === m.id} onChange={() => setMethodId(m.id)} />
+                    <span className="font-medium">{m.name}</span>
+                  </label>
+                ))}
+                {!methods.length ? (
+                  <p className="text-sm text-muted">No payment methods enabled. Contact CounselOne support.</p>
+                ) : null}
+              </div>
+              {method ? (
+                <div className="space-y-3 rounded-xl border border-border bg-warm-ivory/30 p-4">
+                  <p className="font-semibold text-midnight-navy">Pay using {method.name}</p>
+                  {method.qrImageUrl ? (
+                    <img src={method.qrImageUrl} alt="" className="mx-auto max-h-48 rounded-lg border border-border" />
+                  ) : (
+                    <div className="py-8 text-center text-sm text-muted">Payment QR appears here when configured by CounselOne.</div>
+                  )}
+                  <p className="text-lg font-semibold tabular-nums">{formatMarketingMoney(totalMinor, 'PHP')}</p>
+                  {method.accountHolder ? <p className="text-sm">Account holder: {method.accountHolder}</p> : null}
+                  {method.accountNumber ? (
+                    <div className="flex items-center gap-2 text-sm">
+                      <span>{method.accountNumber}</span>
+                      <Button type="button" size="sm" variant="ghost" onClick={() => void copy(method.accountNumber)}>
+                        <Copy className="h-3 w-3" /> Copy
+                      </Button>
+                    </div>
+                  ) : null}
+                  <Button type="button" size="sm" variant="ghost" onClick={() => void copy(String(totalMinor / 100))}>
+                    <Copy className="h-3 w-3" /> Copy amount
                   </Button>
+                  {method.qrImageUrl ? (
+                    <a
+                      href={method.qrImageUrl}
+                      download={`${method.name}-qr.png`}
+                      className="inline-flex items-center gap-1 text-sm text-slate-teal"
+                    >
+                      <Download className="h-3 w-3" /> Download QR
+                    </a>
+                  ) : null}
+                  <p className="text-xs text-muted">{method.instructions}</p>
                 </div>
               ) : null}
-              <Button type="button" size="sm" variant="ghost" onClick={() => void copy(String(totalMinor / 100))}>
-                <Copy className="h-3 w-3" /> Copy amount
-              </Button>
-              {method.qrImageUrl ? (
-                <a href={method.qrImageUrl} download={`${method.name}-qr.png`} className="inline-flex items-center gap-1 text-sm text-slate-teal">
-                  <Download className="h-3 w-3" /> Download QR
-                </a>
-              ) : null}
-              <p className="text-xs text-muted">{method.instructions}</p>
             </div>
           ) : null}
 
-          {step === 5 ? (
+          {step === 3 ? (
             <div className="space-y-4">
               <Field label="Sender / account holder name">
                 <Input value={sender} onChange={(e) => setSender(e.target.value)} placeholder="Enter sender name" />
@@ -250,8 +245,14 @@ export function SubscriptionCheckoutPanel() {
             </div>
           ) : null}
 
-          {step < 5 ? (
-            <Button type="button" className="w-full" variant="primary" onClick={() => setStep((s) => Math.min(5, s + 1))}>
+          {step < maxStep ? (
+            <Button
+              type="button"
+              className="w-full"
+              variant="primary"
+              disabled={!canContinue}
+              onClick={() => setStep((s) => Math.min(maxStep, s + 1))}
+            >
               Continue
             </Button>
           ) : null}
@@ -262,10 +263,9 @@ export function SubscriptionCheckoutPanel() {
 }
 
 function StepTabs({ step, onStep }: { step: number; onStep: (n: number) => void }) {
-  const labels = ['Plan', 'Billing', 'Method', 'Pay', 'Proof']
   return (
     <div className="flex flex-wrap gap-2">
-      {labels.map((label, i) => (
+      {STEPS.map((label, i) => (
         <button
           key={label}
           type="button"
