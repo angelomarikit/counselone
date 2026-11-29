@@ -214,6 +214,14 @@ export const NAV_GROUPS: NavGroup[] = [
         phaseAvailable: 1,
       },
       {
+        id: 'subscription',
+        label: 'Subscription & Plan',
+        path: 'settings/subscription',
+        icon: CreditCard,
+        permission: 'settings.read',
+        phaseAvailable: 1,
+      },
+      {
         id: 'settings',
         label: 'Settings',
         path: 'settings',
