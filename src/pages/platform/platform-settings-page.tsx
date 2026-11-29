@@ -16,6 +16,7 @@ type Settings = {
   support_email: string
   default_due_days: number
   invoice_footer_notes: string
+  xendit_checkout_enabled: boolean
 }
 
 export function PlatformSettingsPage() {
@@ -25,6 +26,7 @@ export function PlatformSettingsPage() {
     support_email: '',
     default_due_days: 14,
     invoice_footer_notes: '',
+    xendit_checkout_enabled: false,
   })
   const [error, setError] = useState<string | null>(null)
   const [success, setSuccess] = useState(false)
@@ -46,6 +48,7 @@ export function PlatformSettingsPage() {
         support_email: settingsQuery.data.support_email ?? '',
         default_due_days: Number(settingsQuery.data.default_due_days ?? 14),
         invoice_footer_notes: settingsQuery.data.invoice_footer_notes ?? '',
+        xendit_checkout_enabled: Boolean(settingsQuery.data.xendit_checkout_enabled),
       })
     }
   }, [settingsQuery.data])
@@ -58,6 +61,7 @@ export function PlatformSettingsPage() {
       p_support_email: form.support_email.trim() || undefined,
       p_default_due_days: form.default_due_days,
       p_invoice_footer_notes: form.invoice_footer_notes.trim() || undefined,
+      p_xendit_checkout_enabled: form.xendit_checkout_enabled,
     })
     setSaving(false)
     if (uErr) {
@@ -66,6 +70,7 @@ export function PlatformSettingsPage() {
     }
     setSuccess(true)
     await queryClient.invalidateQueries({ queryKey: ['platform-operator-settings'] })
+    await queryClient.invalidateQueries({ queryKey: ['platform-subscription-checkout-options'] })
   }
 
   if (settingsQuery.isLoading) {
@@ -128,6 +133,21 @@ export function PlatformSettingsPage() {
               onChange={(e) => setForm((s) => ({ ...s, invoice_footer_notes: e.target.value }))}
             />
           </Field>
+          <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-border bg-warm-ivory/40 p-4">
+            <input
+              type="checkbox"
+              className="mt-1"
+              checked={form.xendit_checkout_enabled}
+              onChange={(e) => setForm((s) => ({ ...s, xendit_checkout_enabled: e.target.checked }))}
+            />
+            <span className="text-sm">
+              <span className="font-medium text-midnight-navy">Enable Xendit checkout for firms</span>
+              <span className="mt-1 block text-muted">
+                When off, firms only see manual transfer payments; the Xendit card setup block is hidden. Turn on when
+                Xendit is live in production.
+              </span>
+            </span>
+          </label>
           <Button type="button" className="h-11" loading={saving} onClick={() => void onSave()}>
             Save settings
           </Button>

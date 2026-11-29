@@ -1610,6 +1610,10 @@ export interface Database {
         }
         Returns: undefined
       }
+      get_platform_subscription_checkout_options: {
+        Args: Record<string, never>
+        Returns: { xendit_checkout_enabled: boolean; manual_payments_enabled: boolean }
+      }
       platform_get_operator_settings: {
         Args: Record<string, never>
         Returns: Json
@@ -1620,6 +1624,7 @@ export interface Database {
           p_support_email?: string
           p_default_due_days?: number
           p_invoice_footer_notes?: string
+          p_xendit_checkout_enabled?: boolean
         }
         Returns: undefined
       }

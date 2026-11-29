@@ -13,9 +13,9 @@ Append the compact footer (sync numbers from LAUNCH_PROGRESS.md):
 
 ## Progress snapshot
 
-- **SaaS launch:** ~82% (~72% production-ready)
+- **SaaS launch:** ~83% (~73% production-ready)
 - **Firm billing + BIR:** ~43%
-- **Combined:** ~58%
+- **Combined:** ~59%
 - **Focus:** one line — what moved this turn or the main blocker
 
 Do not skip unless the user opts out. Update LAUNCH_PROGRESS.md when milestones change.

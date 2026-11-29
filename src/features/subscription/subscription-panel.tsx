@@ -14,6 +14,7 @@ import { MANUAL_PAYMENT_PHASE1_NOTICE } from '@/features/manual-payments/payment
 import { LAUNCH_CONFIG } from '@/config/launch'
 import { SubscriptionBillingPreview } from '@/features/subscription/subscription-billing-preview'
 import { MARKETING_PRICING_CATALOG } from '@/lib/marketing-pricing'
+import { usePlatformCheckoutOptions } from '@/features/subscription/use-platform-checkout-options'
 
 function formatPhpMonthly(amount: number) {
   return `₱${new Intl.NumberFormat('en-PH', { maximumFractionDigits: 0 }).format(amount)}/mo`
@@ -39,6 +40,9 @@ export function SubscriptionPanel({ firmId }: { firmId: string }) {
   const { hasPermission, firm } = useFirm()
   const canManage = hasPermission('settings.update')
   const [info, setInfo] = useState<string | null>(null)
+
+  const checkoutOptionsQuery = usePlatformCheckoutOptions()
+  const xenditEnabled = checkoutOptionsQuery.data?.xendit_checkout_enabled === true
 
   const subscriptionQuery = useQuery({
     queryKey: ['firm-subscription', firmId],
@@ -183,8 +187,8 @@ export function SubscriptionPanel({ firmId }: { firmId: string }) {
         <CardContent className="space-y-4 px-5 py-5">
           <h2 className="text-base font-semibold text-midnight-navy">Plan & payments</h2>
           <p className="text-sm text-muted">
-            View available plans, complete subscription payments, and download CounselOne subscription invoices.
-            Self-service upgrades will connect to existing registration pricing when enabled.
+            Pay for your CounselOne plan by bank transfer, GCash, or other methods configured by the platform. Upload proof
+            after payment; your subscription activates once payment is verified.
           </p>
           <div className="flex flex-wrap gap-2">
             <Link
@@ -195,7 +199,7 @@ export function SubscriptionPanel({ firmId }: { firmId: string }) {
                   : 'pointer-events-none border-border opacity-50'
               }`}
             >
-              Subscribe / renew
+              Make a payment using transfer
             </Link>
             <Link
               to={`/app/${firmId}/settings/subscription/checkout?plan=professional`}
@@ -241,34 +245,38 @@ export function SubscriptionPanel({ firmId }: { firmId: string }) {
         </CardContent>
       </Card>
 
-      <Card className="border-border/80 shadow-sm">
-        <CardContent className="space-y-4 px-5 py-5">
-          <h2 className="text-base font-semibold text-midnight-navy">Payment setup</h2>
-          <p className="text-sm leading-relaxed text-muted">
-            {isPartner
-              ? "Set up your payment method now so billing is ready if your partner status changes. You won't be charged while your account has partner status."
-              : 'Connect a payment method via Xendit when billing integration is enabled for your account.'}
-          </p>
-          <Button
-            type="button"
-            className="h-11 w-full sm:w-auto"
-            disabled={!canManage}
-            onClick={() =>
-              setInfo(
-                canManage
-                  ? 'Xendit checkout will open here once integration is enabled. Partner accounts are not charged while partner status is active.'
-                  : null,
-              )
-            }
-          >
-            <CreditCard className="h-4 w-4" />
-            Set up payment via Xendit
-          </Button>
-          {!canManage ? (
-            <p className="text-xs text-muted">Requires settings.update permission.</p>
-          ) : null}
-        </CardContent>
-      </Card>
+      {xenditEnabled ? (
+        <Card className="border-border/80 shadow-sm">
+          <CardContent className="space-y-4 px-5 py-5">
+            <h2 className="text-base font-semibold text-midnight-navy">Payment setup</h2>
+            <p className="text-sm leading-relaxed text-muted">
+              {isPartner
+                ? "Save a card or e-wallet for when partner status ends. You won't be charged while partner status is active."
+                : 'Connect a card or e-wallet via Xendit for automatic subscription payments.'}
+            </p>
+            <Button
+              type="button"
+              className="h-11 w-full sm:w-auto"
+              disabled={!canManage}
+              onClick={() =>
+                setInfo(
+                  canManage
+                    ? 'Xendit checkout will open here. You can still pay by transfer using the button above.'
+                    : null,
+                )
+              }
+            >
+              <CreditCard className="h-4 w-4" />
+              Set up payment via Xendit
+            </Button>
+            {!canManage ? <p className="text-xs text-muted">Requires settings.update permission.</p> : null}
+          </CardContent>
+        </Card>
+      ) : (
+        <Alert variant="info">
+          Card and e-wallet payments (Xendit) are not enabled yet. Use <strong>Make a payment using transfer</strong> above.
+        </Alert>
+      )}
 
       <Card className="border-border/80 shadow-sm">
         <CardContent className="space-y-4 px-5 py-5">

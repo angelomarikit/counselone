@@ -13,7 +13,7 @@
 | Billing reminder Edge + pg_cron | Deployed |
 | Platform finance overview/reports/invoices | Live RPCs |
 | Pilot UX flags | `src/config/launch.ts` production defaults |
-| Notification outbox (platform admin) | UI + migration `29130000` |
+| Notification outbox (platform admin) | UI + migration `29130000` applied |
 
 ## Deferred (does not block manual-pay SaaS)
 

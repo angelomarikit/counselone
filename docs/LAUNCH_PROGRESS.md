@@ -9,7 +9,7 @@ Update this file when a material milestone lands (migrations applied, email live
 
 ---
 
-## SaaS launch — **~82%** (production-ready **~72%**)
+## SaaS launch — **~83%** (production-ready **~73%**)
 
 | Area | Wt | Done |
 |------|-----|------|
@@ -18,7 +18,7 @@ Update this file when a material milestone lands (migrations applied, email live
 | Subscription UX (plans, checkout, status, trial bar) | 12% | ~85% |
 | Manual subscription payments (approve → active) | 15% | ~100% |
 | Platform ops console | 12% | ~88% |
-| **Migrations on production Supabase** | 10% | **~85%** |
+| **Migrations on production Supabase** | 10% | **~95%** |
 | **Automated email delivery** | 12% | **~25%** |
 | Reminders + email templates + cron | 5% | ~95% |
 | Security / RBAC / platform vs firm separation | 8% | ~80% |
@@ -47,7 +47,7 @@ Update this file when a material milestone lands (migrations applied, email live
 
 ---
 
-## Combined (45% SaaS + 55% firm billing+BIR) — **~58%**
+## Combined (45% SaaS + 55% firm billing+BIR) — **~59%**
 
 ---
 
@@ -63,7 +63,7 @@ Use this list when the owner says **`progress`** (in addition to the footer).
 | **Marketing** | Final commercial pricing sign-off in `marketing-pricing.ts` / legal pages |
 | **Workspace** | Calendar OAuth optional; ongoing matter/doc polish |
 | **Platform ops** | Operator expense ledger + BIR profile modules (honest “coming soon” until built) |
-| **Migrations** | Apply `20261129130000` on prod; keep [MIGRATIONS_REQUIRED.md](MIGRATIONS_REQUIRED.md) in sync |
+| **Migrations** | Keep preview/staging on same revision as prod ([MIGRATIONS_REQUIRED.md](MIGRATIONS_REQUIRED.md)) |
 | **Security sign-off** | Complete [SECURITY_LAUNCH_CHECKLIST.md](SECURITY_LAUNCH_CHECKLIST.md) + [LAUNCH_SIGNOFF.md](LAUNCH_SIGNOFF.md) |
 
 **Production-ready gap (why ~62% not ~76%):** email not deliverable; some platform/firm paths still sample or unproven at scale; no formal launch sign-off doc.
@@ -93,9 +93,9 @@ Use this list when the owner says **`progress`** (in addition to the footer).
 
 ```
 ## Progress snapshot
-- **SaaS launch:** ~82% (~72% production-ready)
+- **SaaS launch:** ~83% (~73% production-ready)
 - **Firm billing + BIR:** ~43%
-- **Combined:** ~58%
+- **Combined:** ~59%
 - **Focus:** [one line]
 ```
 
