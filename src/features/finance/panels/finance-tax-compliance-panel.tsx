@@ -12,8 +12,14 @@ import { FinanceSampleBanner } from '@/features/finance/components/finance-sampl
 import { FinanceExportToolbar } from '@/features/finance/components/finance-export-toolbar'
 import { FinanceSectionTabs } from '@/features/finance/components/finance-section-tabs'
 import { BIR_CALENDAR, BIR_PROFILE_SAMPLE } from '@/features/finance/finance-sample-data'
-import { fetchFirmBirTaxSummary } from '@/features/finance/firm-finance-api'
+import {
+  fetchFirmBirComplianceCalendar,
+  fetchFirmBirComplianceReadiness,
+  fetchFirmBirFormWorkingPapers,
+} from '@/features/finance/firm-bir-compliance-api'
+import { fetchFirmBirProfile, fetchFirmBirTaxSummary } from '@/features/finance/firm-finance-api'
 import { fetchFirmInvoiceNumberingStatus } from '@/features/finance/firm-finance-reports-api'
+import { useFirm } from '@/features/firms/firm-provider'
 import { FirmBirRegistrationForm } from '@/features/finance/panels/firm-bir-registration-form'
 import type { FinanceExportSection } from '@/lib/finance-report-export'
 import { formatMoney } from '@/lib/money'
@@ -60,19 +66,44 @@ export function FinanceTaxCompliancePanel({
   suppressBanner?: boolean
 }) {
   const { firmId } = useParams<{ firmId: string }>()
+  const { firm } = useFirm()
   const isFirmWorkspace = scopeLabel === 'law firm' && Boolean(firmId) && !suppressBanner
   const [tab, setTab] = useState('overview')
 
   const taxQuery = useQuery({
-    queryKey: ['firm-bir-tax-summary', firmId],
+    queryKey: ['firm-bir-tax-summary', firmId, firm?.default_currency],
     enabled: isFirmWorkspace,
-    queryFn: () => fetchFirmBirTaxSummary(firmId!),
+    queryFn: () => fetchFirmBirTaxSummary(firmId!, firm?.default_currency),
+  })
+
+  const profileQuery = useQuery({
+    queryKey: ['firm-bir-profile', firmId],
+    enabled: isFirmWorkspace,
+    queryFn: () => fetchFirmBirProfile(firmId!),
   })
 
   const numberingQuery = useQuery({
     queryKey: ['firm-invoice-numbering', firmId],
     enabled: isFirmWorkspace,
     queryFn: () => fetchFirmInvoiceNumberingStatus(firmId!),
+  })
+
+  const calendarQuery = useQuery({
+    queryKey: ['firm-bir-calendar', firmId],
+    enabled: isFirmWorkspace,
+    queryFn: () => fetchFirmBirComplianceCalendar(firmId!),
+  })
+
+  const readinessQuery = useQuery({
+    queryKey: ['firm-bir-readiness', firmId],
+    enabled: isFirmWorkspace,
+    queryFn: () => fetchFirmBirComplianceReadiness(firmId!),
+  })
+
+  const formsQuery = useQuery({
+    queryKey: ['firm-bir-form-papers', firmId, firm?.default_currency],
+    enabled: isFirmWorkspace,
+    queryFn: () => fetchFirmBirFormWorkingPapers(firmId!, firm?.default_currency),
   })
 
   const taxKpis = useMemo(() => {
@@ -90,14 +121,14 @@ export function FinanceTaxCompliancePanel({
       ]
     }
     return [
-      { label: 'Gross invoiced sales', value: 2847500 },
+      { label: 'Gross invoiced sales', value: 0 },
       { label: 'VATable sales', value: 0 },
-      { label: 'VAT-exempt sales', value: 2847500 },
+      { label: 'VAT-exempt sales', value: 0 },
       { label: 'Zero-rated sales', value: 0 },
       { label: 'Output VAT', value: 0 },
-      { label: 'Eligible input VAT', value: 12400 },
+      { label: 'Eligible input VAT', value: 0 },
       { label: 'Estimated net VAT', value: 0 },
-      { label: 'Estimated percentage tax', value: 85425 },
+      { label: 'Estimated percentage tax', value: 0 },
     ]
   }, [isFirmWorkspace, taxQuery.data])
 
@@ -211,16 +242,27 @@ export function FinanceTaxCompliancePanel({
       ) : null}
 
       {tab === 'vat' ? (
-        <div className="grid gap-4 sm:grid-cols-2">
-          {['Standard-rated VAT (12%)', 'VAT-inclusive pricing', 'VAT-exclusive pricing', 'VAT-exempt transactions', 'Zero-rated transactions', 'Eligible input VAT'].map(
-            (label) => (
-              <label key={label} className="flex items-center gap-2 rounded-lg border border-border bg-surface px-4 py-3 text-sm">
-                <input type="checkbox" defaultChecked={label.includes('exempt')} disabled />
-                {label}
-              </label>
-            ),
-          )}
-        </div>
+        <Card>
+          <CardContent className="grid gap-4 pt-6 sm:grid-cols-2">
+            {isFirmWorkspace && profileQuery.data ? (
+              <>
+                <Field label="Firm VAT classification" value={profileQuery.data.vat_status.replace('_', ' ').toUpperCase()} />
+                <Field
+                  label="Percentage tax rate"
+                  value={`${profileQuery.data.percentage_tax_rate}% (non-VAT firms)`}
+                />
+                <Field label="Output VAT (YTD est.)" value={formatMoney(taxQuery.data?.output_vat ?? 0, taxQuery.data?.currency)} />
+                <Field label="Estimated net VAT" value={formatMoney(taxQuery.data?.estimated_net_vat ?? 0, taxQuery.data?.currency)} />
+                <p className="sm:col-span-2 text-xs text-muted">
+                  Update classification under BIR Registration Profile. CounselOne estimates liabilities from issued invoices
+                  only — confirm with your accountant before filing.
+                </p>
+              </>
+            ) : (
+              <p className="text-sm text-muted">Save a firm BIR profile to configure VAT settings.</p>
+            )}
+          </CardContent>
+        </Card>
       ) : null}
 
       {tab === 'numbering' ? (
@@ -248,10 +290,10 @@ export function FinanceTaxCompliancePanel({
       ) : null}
 
       {tab === 'wht' ? (
-        <p className="text-sm text-muted">
-          Expanded withholding tax rates, ATC codes, Form 2307 issuance, and certificate reconciliation interfaces appear
-          here as working papers. Sample certificates are not legal substitutes for BIR-issued forms.
-        </p>
+        <Alert variant="info">
+          Maintain Form 2307 certificates under Finance → Payments → Withholding tax (2307). Totals feed BIR working papers
+          and the withholding tax summary report.
+        </Alert>
       ) : null}
 
       {tab === 'reports' ? (
@@ -287,18 +329,36 @@ export function FinanceTaxCompliancePanel({
               Export tax working paper (PDF)
             </Button>
           ) : null}
-          {BIR_FORMS.map((form) => (
-            <div key={form} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-surface px-4 py-3">
-              <span className="text-sm font-medium text-midnight-navy">{form}</span>
-              <span className="text-xs text-muted">Preparation only — manual filing required</span>
-            </div>
-          ))}
+          {(isFirmWorkspace && formsQuery.data?.forms ? formsQuery.data.forms : BIR_FORMS.map((f) => ({ form: f, applicable: true, lines: [] }))).map(
+            (item) => (
+              <div key={item.form} className="rounded-lg border border-border bg-surface px-4 py-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-sm font-medium text-midnight-navy">{item.form}</span>
+                  <span className="text-xs text-muted">
+                    {item.applicable ? 'Working paper — manual filing required' : 'Not applicable for current VAT status'}
+                  </span>
+                </div>
+                {'lines' in item && item.lines?.length ? (
+                  <ul className="mt-2 space-y-1 text-xs text-muted">
+                    {item.lines.map((line) => (
+                      <li key={line.label}>
+                        {line.label}: {line.value}
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+              </div>
+            ),
+          )}
         </div>
       ) : null}
 
       {tab === 'calendar' ? (
         <FinanceDataTable
-          rows={BIR_CALENDAR.map((c) => ({ ...c }))}
+          rows={(isFirmWorkspace && calendarQuery.data?.rows ? calendarQuery.data.rows : BIR_CALENDAR).map((c, i) => ({
+            id: String(i),
+            ...c,
+          }))}
           columns={[
             { key: 'date', header: 'Deadline' },
             { key: 'obligation', header: 'Obligation' },
@@ -310,17 +370,8 @@ export function FinanceTaxCompliancePanel({
       {tab === 'readiness' ? (
         <FinanceDataTable
           rows={
-            isFirmWorkspace
-              ? [
-                  {
-                    id: '1',
-                    area: 'BIR registration profile',
-                    status: taxQuery.data ? 'Saved in CounselOne' : 'Incomplete',
-                  },
-                  { id: '2', area: 'Live invoice register', status: 'Available' },
-                  { id: '3', area: 'Official e-filing', status: 'Blocked — counsel sign-off required' },
-                  { id: '4', area: 'BIR-accredited CAS/e-invoice', status: 'Not started' },
-                ]
+            isFirmWorkspace && readinessQuery.data?.rows
+              ? readinessQuery.data.rows.map((r, i) => ({ id: String(i), ...r }))
               : READINESS
           }
           columns={[

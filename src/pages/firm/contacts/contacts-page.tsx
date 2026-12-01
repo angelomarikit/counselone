@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useParams } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { Plus, Search } from 'lucide-react'
+import { Pencil, Plus, Search, Trash2 } from 'lucide-react'
 import { flexRender } from '@tanstack/react-table'
 import {
   getCoreRowModel,
@@ -42,6 +42,7 @@ export function ContactsPage() {
   const { hasPermission } = useFirm()
   const queryClient = useQueryClient()
   const [showCreate, setShowCreate] = useState(false)
+  const [editId, setEditId] = useState<string | null>(null)
   const [globalFilter, setGlobalFilter] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [success, setSuccess] = useState<{ title: string; message: string } | null>(null)
@@ -74,8 +75,29 @@ export function ContactsPage() {
         header: 'Client',
         cell: (c) => (c.getValue() ? 'Yes' : 'No'),
       }),
+      col.display({
+        id: 'actions',
+        header: '',
+        cell: (c) => {
+          const row = c.row.original
+          return (
+            <div className="flex justify-end gap-1">
+              {hasPermission('contact.edit') ? (
+                <Button type="button" size="sm" variant="ghost" onClick={() => openEdit(row)}>
+                  <Pencil className="h-3.5 w-3.5" /> Edit
+                </Button>
+              ) : null}
+              {hasPermission('contact.archive') ? (
+                <Button type="button" size="sm" variant="ghost" onClick={() => void archiveContact(row)}>
+                  <Trash2 className="h-3.5 w-3.5" /> Archive
+                </Button>
+              ) : null}
+            </div>
+          )
+        },
+      }),
     ],
-    [],
+    [hasPermission],
   )
 
   const table = useLegacyTable({
@@ -96,16 +118,51 @@ export function ContactsPage() {
 
   const closeCreateModal = () => {
     setShowCreate(false)
+    setEditId(null)
     setError(null)
     form.reset({ kind: 'person', display_name: '', is_client: true })
+  }
+
+  const openEdit = async (row: ContactRow) => {
+    setEditId(row.id)
+    const { data, error: qErr } = await supabase
+      .from('contacts')
+      .select('kind, display_name, email, phone, organization_name, job_title, is_client, notes')
+      .eq('id', row.id)
+      .single()
+    if (qErr || !data) {
+      setError(formatUserError(qErr, 'Could not load contact.'))
+      return
+    }
+    form.reset({
+      kind: (data.kind as ContactFormValues['kind']) ?? 'person',
+      display_name: data.display_name ?? '',
+      email: data.email ?? '',
+      phone: data.phone ?? '',
+      organization_name: data.organization_name ?? '',
+      job_title: data.job_title ?? '',
+      is_client: Boolean(data.is_client),
+      notes: data.notes ?? '',
+    })
+    setShowCreate(true)
+  }
+
+  const archiveContact = async (row: ContactRow) => {
+    if (!firmId || !window.confirm(`Archive ${row.display_name}? They will be hidden from the directory.`)) return
+    const { error: upErr } = await supabase
+      .from('contacts')
+      .update({ archived_at: new Date().toISOString() })
+      .eq('id', row.id)
+      .eq('firm_id', firmId)
+    if (upErr) setError(formatUserError(upErr, 'Could not archive contact.'))
+    else await queryClient.invalidateQueries({ queryKey: ['contacts', firmId] })
   }
 
   const onCreate = form.handleSubmit(async (values) => {
     if (!firmId) return
     setError(null)
     const { data: user } = await supabase.auth.getUser()
-    const { error: insErr } = await supabase.from('contacts').insert({
-      firm_id: firmId,
+    const payload = {
       kind: values.kind,
       display_name: values.display_name.trim(),
       email: values.email?.trim() || null,
@@ -114,8 +171,14 @@ export function ContactsPage() {
       job_title: values.job_title?.trim() || null,
       is_client: values.is_client,
       notes: values.notes?.trim() || null,
-      created_by: user.user?.id,
-    })
+    }
+    const insErr = editId
+      ? (
+          await supabase.from('contacts').update(payload).eq('id', editId).eq('firm_id', firmId)
+        ).error
+      : (
+          await supabase.from('contacts').insert({ ...payload, firm_id: firmId, created_by: user.user?.id })
+        ).error
     if (insErr) {
       setError(formatUserError(insErr, 'Could not save this contact. Check the details and try again.'))
       return
@@ -165,6 +228,8 @@ export function ContactsPage() {
         form={form}
         onSubmit={onCreate}
         onClose={closeCreateModal}
+        title={editId ? 'Edit contact' : 'New contact'}
+        submitLabel={editId ? 'Save changes' : 'Save contact'}
       />
 
       <Card>

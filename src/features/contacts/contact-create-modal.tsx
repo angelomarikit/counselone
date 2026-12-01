@@ -13,12 +13,18 @@ export function ContactCreateModal({
   form,
   onSubmit,
   onClose,
+  title = 'New contact',
+  description = 'Add a person or organization to your firm directory for matters and intake.',
+  submitLabel = 'Save contact',
 }: {
   open: boolean
   error: string | null
   form: UseFormReturn<ContactFormValues>
   onSubmit: () => void
   onClose: () => void
+  title?: string
+  description?: string
+  submitLabel?: string
 }) {
   if (!open) return null
 
@@ -43,11 +49,9 @@ export function ContactCreateModal({
             </span>
             <div>
               <h2 id="new-contact-title" className="text-xl font-semibold tracking-tight text-midnight-navy">
-                New contact
+                {title}
               </h2>
-              <p className="mt-0.5 text-sm text-muted">
-                Add a person or organization to your firm directory for matters and intake.
-              </p>
+              <p className="mt-0.5 text-sm text-muted">{description}</p>
             </div>
           </div>
           <button
@@ -229,7 +233,7 @@ export function ContactCreateModal({
             loading={form.formState.isSubmitting}
             onClick={() => onSubmit()}
           >
-            Save contact
+            {submitLabel}
           </Button>
         </div>
       </div>

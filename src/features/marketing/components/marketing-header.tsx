@@ -27,7 +27,8 @@ export function MarketingHeader() {
   return (
     <header className="sticky top-0 z-50 border-b border-border/70 bg-warm-ivory/92 backdrop-blur-md">
       <div className={cn(MARKETING_CONTAINER, 'flex h-14 items-center justify-between gap-3 sm:h-[4.25rem] sm:gap-4')}>
-        <MarketingWordmark />
+        <MarketingWordmark showTagline className="hidden sm:flex" />
+        <MarketingWordmark className="sm:hidden" />
 
         <nav className="hidden items-center gap-8 lg:flex" aria-label="Primary">
           {NAV.map((item) => (

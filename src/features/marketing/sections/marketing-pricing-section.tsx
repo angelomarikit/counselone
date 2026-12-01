@@ -3,6 +3,8 @@ import { Minus, Plus } from 'lucide-react'
 import { MarketingSection, SectionEyebrow, SectionTitle } from '@/features/marketing/components/marketing-section'
 import {
   MARKETING_PRICING_CATALOG,
+  MARKETING_PILOT_LAUNCH,
+  isMarketingPilotActive,
   type MarketingAddonId,
   type MarketingPackageId,
   type PricingSelection,
@@ -49,7 +51,10 @@ export function MarketingPricingSection({
           <span className="mx-auto mt-4 block h-0.5 w-12 bg-muted-gold" aria-hidden />
         </div>
         <p className="mx-auto mt-6 max-w-3xl text-sm leading-relaxed text-slate-teal sm:text-base">
-          Customize seats, capabilities, and billing frequency. Published commercial rates are provided on quotation.
+          Customize seats, capabilities, and billing frequency.
+          {isMarketingPilotActive()
+            ? ` Pilot soft-launch: first month Practice ${formatMarketingMoney(MARKETING_PILOT_LAUNCH.firstMonthMinorByPackage.professional ?? 0, 'PHP')} · Enterprise ${formatMarketingMoney(MARKETING_PILOT_LAUNCH.firstMonthMinorByPackage.enterprise ?? 0, 'PHP')} through ${MARKETING_PILOT_LAUNCH.endsOn}.`
+            : ' Contact us for custom quotations.'}
         </p>
       </div>
 

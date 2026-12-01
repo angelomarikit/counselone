@@ -1,6 +1,7 @@
 import { type ReactNode, useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Clock, Plus } from 'lucide-react'
+import { TimeEntryTimer } from '@/features/billing/time-entry-timer'
 import { Alert } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -9,7 +10,6 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select } from '@/components/ui/select'
 import { EmptyState } from '@/components/layout/empty-state'
-import { CurrencySelect } from '@/components/ui/currency-select'
 import { CurrencyFilter } from '@/components/ui/currency-filter'
 import { useFirm } from '@/features/firms/firm-provider'
 import { normalizeCurrencyCode } from '@/lib/currencies'
@@ -45,7 +45,6 @@ export function TimeEntriesPanel({ firmId, matterId }: { firmId: string; matterI
     description: '',
     entry_date: new Date().toISOString().slice(0, 10),
     billable: true,
-    currency: defaultCurrency,
   }))
 
   const mattersQuery = useQuery({
@@ -109,7 +108,7 @@ export function TimeEntriesPanel({ firmId, matterId }: { firmId: string; matterI
       p_description: form.description.trim() || null,
       p_entry_date: form.entry_date,
       p_billable: form.billable,
-      p_currency: normalizeCurrencyCode(form.currency),
+      p_currency: defaultCurrency,
     })
     setBusy(false)
     if (cErr) setError(cErr.message)
@@ -158,12 +157,36 @@ export function TimeEntriesPanel({ firmId, matterId }: { firmId: string; matterI
         </Alert>
       ) : null}
 
+      {hasPermission('time.create') && !matterId ? (
+        <TimeEntryTimer
+          matters={mattersQuery.data ?? []}
+          defaultMatterId={form.matter_id}
+          loading={busy}
+          onSave={async ({ matter_id, description, duration_minutes }) => {
+            setBusy(true)
+            setError(null)
+            const { error: cErr } = await supabase.rpc('create_time_entry', {
+              p_firm_id: firmId,
+              p_matter_id: matter_id,
+              p_duration_minutes: duration_minutes,
+              p_description: description || null,
+              p_entry_date: new Date().toISOString().slice(0, 10),
+              p_billable: true,
+              p_currency: defaultCurrency,
+            })
+            setBusy(false)
+            if (cErr) setError(cErr.message)
+            else await queryClient.invalidateQueries({ queryKey: ['time-entries', firmId] })
+          }}
+        />
+      ) : null}
+
       <CurrencyFilter
         value={currencyFilter}
         currencies={stats.currencies}
         firmDefault={defaultCurrency}
         onChange={setCurrencyFilter}
-        className="mb-2"
+        className="mb-2 mt-4"
       />
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -186,8 +209,8 @@ export function TimeEntriesPanel({ firmId, matterId }: { firmId: string; matterI
               className={cn(
                 'grid gap-4',
                 matterId
-                  ? 'lg:grid-cols-[repeat(5,minmax(0,1fr))_auto]'
-                  : 'lg:grid-cols-[repeat(6,minmax(0,1fr))_auto]',
+                  ? 'lg:grid-cols-[repeat(4,minmax(0,1fr))_auto]'
+                  : 'lg:grid-cols-[repeat(5,minmax(0,1fr))_auto]',
               )}
             >
               {!matterId ? (
@@ -214,13 +237,6 @@ export function TimeEntriesPanel({ firmId, matterId }: { firmId: string; matterI
               <Field label="Date">
                 <Input type="date" value={form.entry_date} onChange={(e) => setForm((s) => ({ ...s, entry_date: e.target.value }))} />
               </Field>
-              <Field label="Currency">
-                <CurrencySelect
-                  value={form.currency}
-                  onChange={(code) => setForm((s) => ({ ...s, currency: code }))}
-                  showSearch={false}
-                />
-              </Field>
               <Field label="Description" className={matterId ? 'lg:col-span-2' : 'lg:col-span-2'}>
                 <Input
                   placeholder="Activity narrative"
@@ -245,6 +261,7 @@ export function TimeEntriesPanel({ firmId, matterId }: { firmId: string; matterI
                 </Button>
               </div>
             </div>
+            <p className="mt-3 text-xs text-muted">Currency and rates are applied when you create an invoice in Billing.</p>
           </CardContent>
         </Card>
       ) : null}

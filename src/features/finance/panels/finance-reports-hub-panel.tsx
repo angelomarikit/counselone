@@ -7,10 +7,18 @@ import { FinanceSampleBanner } from '@/features/finance/components/finance-sampl
 import { FINANCIAL_REPORTS } from '@/features/finance/finance-sample-data'
 import { fetchFirmBirTaxSummary, fetchFirmReceivablesSummary } from '@/features/finance/firm-finance-api'
 import {
+  fetchFirmCashDisbursementsJournal,
+  fetchFirmCashReceiptsJournal,
   fetchFirmCollectionsReport,
   fetchFirmExpenseReportSummary,
+  fetchFirmFinancialAuditTrail,
+  fetchFirmRetainerBalanceReport,
   fetchFirmRevenueByClient,
+  fetchFirmRevenueByLawyer,
+  fetchFirmRevenueByMatter,
+  fetchFirmTrustFundReport,
 } from '@/features/finance/firm-finance-reports-api'
+import { fetchFirmWithholdingTaxRegister } from '@/features/finance/firm-wht-api'
 import { useFirmBillingOverview } from '@/features/finance/use-firm-billing-overview'
 import { useFirm } from '@/features/firms/firm-provider'
 import type { FinanceExportSection } from '@/lib/finance-report-export'
@@ -55,16 +63,74 @@ export function FinanceReportsHubPanel({
     enabled: !isPlatform && Boolean(firmId),
     queryFn: () => fetchFirmExpenseReportSummary(firmId!, currency),
   })
+  const revenueByMatterQuery = useQuery({
+    queryKey: ['firm-revenue-by-matter', firmId, currency],
+    enabled: !isPlatform && Boolean(firmId),
+    queryFn: () => fetchFirmRevenueByMatter(firmId!, currency),
+  })
+  const revenueByLawyerQuery = useQuery({
+    queryKey: ['firm-revenue-by-lawyer', firmId, currency],
+    enabled: !isPlatform && Boolean(firmId),
+    queryFn: () => fetchFirmRevenueByLawyer(firmId!, currency),
+  })
+  const retainerReportQuery = useQuery({
+    queryKey: ['firm-retainer-report', firmId, currency],
+    enabled: !isPlatform && Boolean(firmId),
+    queryFn: () => fetchFirmRetainerBalanceReport(firmId!, currency),
+  })
+  const trustReportQuery = useQuery({
+    queryKey: ['firm-trust-report', firmId, currency],
+    enabled: !isPlatform && Boolean(firmId),
+    queryFn: () => fetchFirmTrustFundReport(firmId!, currency),
+  })
+  const cashReceiptsQuery = useQuery({
+    queryKey: ['firm-cash-receipts', firmId, currency],
+    enabled: !isPlatform && Boolean(firmId),
+    queryFn: () => fetchFirmCashReceiptsJournal(firmId!, currency),
+  })
+  const cashDisbursementsQuery = useQuery({
+    queryKey: ['firm-cash-disbursements', firmId, currency],
+    enabled: !isPlatform && Boolean(firmId),
+    queryFn: () => fetchFirmCashDisbursementsJournal(firmId!, currency),
+  })
+  const auditTrailQuery = useQuery({
+    queryKey: ['firm-financial-audit', firmId],
+    enabled: !isPlatform && Boolean(firmId),
+    queryFn: () => fetchFirmFinancialAuditTrail(firmId!, 200),
+  })
+  const whtRegisterQuery = useQuery({
+    queryKey: ['firm-wht-register', firmId],
+    enabled: !isPlatform && Boolean(firmId),
+    queryFn: () => fetchFirmWithholdingTaxRegister(firmId!),
+  })
 
   const liveSections = (title: string): FinanceExportSection[] | null => {
     if (isPlatform || !overviewQuery.data) return null
     const ov = overviewQuery.data
     const cur = ov.currency
 
-    if (title === 'Sales report' || title.includes('by client')) {
+    if (title === 'Sales report') {
       const r = revenueByClientQuery.data
       if (!r?.rows?.length) return null
       return [{ title: 'Revenue by client', headers: ['Client', 'Revenue'], rows: r.rows.map((x) => [x.client, formatMoney(x.revenue, cur)]) }]
+    }
+
+    if (title === 'Revenue by client') {
+      const r = revenueByClientQuery.data
+      if (!r?.rows?.length) return null
+      return [{ title: 'Revenue by client', headers: ['Client', 'Revenue'], rows: r.rows.map((x) => [x.client, formatMoney(x.revenue, cur)]) }]
+    }
+
+    if (title === 'Revenue by matter') {
+      const r = revenueByMatterQuery.data
+      if (!r?.rows?.length) return null
+      return [{ title: 'Revenue by matter', headers: ['Matter', 'Revenue'], rows: r.rows.map((x) => [x.matter, formatMoney(x.revenue, cur)]) }]
+    }
+
+    if (title === 'Revenue by lawyer') {
+      const r = revenueByLawyerQuery.data
+      if (!r?.rows?.length) return null
+      return [{ title: 'Revenue by lawyer', headers: ['Lawyer', 'Revenue'], rows: r.rows.map((x) => [x.lawyer, formatMoney(x.revenue, cur)]) }]
     }
 
     if (title === 'Collection report' || title.includes('Cash receipts')) {
@@ -104,14 +170,121 @@ export function FinanceReportsHubPanel({
 
     if (title === 'Withholding tax summary') {
       const t = taxQuery.data
+      const w = whtRegisterQuery.data
+      if (!t && !w) return null
+      const sections: FinanceExportSection[] = []
+      if (w) {
+        sections.push({
+          title: '2307 register',
+          headers: ['Client', 'ATC', 'Income', 'Withheld'],
+          rows: (w.rows ?? []).map((x) => [x.client, x.atc_code, formatMoney(x.income_payment, cur), formatMoney(x.tax_withheld, cur)]),
+        })
+        sections.push({
+          title: 'Register totals',
+          headers: ['Metric', 'Amount'],
+          rows: [
+            ['Total income payments', formatMoney(w.total_income_payment, cur)],
+            ['Total tax withheld', formatMoney(w.total_tax_withheld, cur)],
+          ],
+        })
+      }
+      if (t) {
+        sections.push({
+          title: 'Estimated percentage tax',
+          headers: ['Metric', 'Amount'],
+          rows: [['Non-VAT estimate', formatMoney(t.estimated_percentage_tax, t.currency)]],
+        })
+      }
+      return sections.length ? sections : null
+    }
+
+    if (title === 'Retainer balance report') {
+      const r = retainerReportQuery.data
+      if (!r?.rows?.length) return null
+      return [
+        {
+          title: 'Retainer balances',
+          headers: ['Agreement', 'Matter', 'Status', 'Hours remaining'],
+          rows: r.rows.map((x) => [
+            x.title ?? '—',
+            x.matter ?? '—',
+            x.status ?? '—',
+            String(x.hours_remaining ?? 0),
+          ]),
+        },
+      ]
+    }
+
+    if (title === 'Client trust fund report') {
+      const r = trustReportQuery.data
+      if (!r) return null
+      return [
+        {
+          title: 'Trust balances',
+          headers: ['Account', 'Client', 'Matter', 'Balance'],
+          rows: (r.rows ?? []).map((x) => [x.account, x.client, x.matter, formatMoney(x.balance, cur)]),
+        },
+        {
+          title: 'Total trust balance',
+          headers: ['Total'],
+          rows: [['All accounts', formatMoney(r.total_balance, cur)]],
+        },
+      ]
+    }
+
+    if (title === 'Cash receipts journal') {
+      const r = cashReceiptsQuery.data
+      if (!r?.rows?.length) return null
+      return [
+        {
+          title: 'Cash receipts (12 months)',
+          headers: ['Date', 'Client', 'Invoice', 'Method', 'Amount'],
+          rows: r.rows.map((x) => [x.date, x.client, x.invoice, x.method, formatMoney(Number(x.amount), cur)]),
+        },
+      ]
+    }
+
+    if (title === 'Cash disbursements journal') {
+      const r = cashDisbursementsQuery.data
+      if (!r?.rows?.length) return null
+      return [
+        {
+          title: 'Cash disbursements (12 months)',
+          headers: ['Date', 'Description', 'Reference', 'Amount'],
+          rows: r.rows.map((x) => [x.date, x.description, x.reference, formatMoney(Number(x.amount), cur)]),
+        },
+      ]
+    }
+
+    if (title === 'Financial audit trail') {
+      const r = auditTrailQuery.data
+      if (!r?.rows?.length) return null
+      return [
+        {
+          title: 'Finance audit events',
+          headers: ['When', 'Action', 'Entity', 'Actor'],
+          rows: r.rows.map((x) => [
+            new Date(x.at).toLocaleString('en-PH'),
+            x.action,
+            x.entity_type,
+            x.actor ?? '—',
+          ]),
+        },
+      ]
+    }
+
+    if (title === 'VAT summary') {
+      const t = taxQuery.data
       if (!t) return null
       return [
         {
-          title: 'Estimated withholding / percentage tax',
-          headers: ['Note', 'Amount'],
+          title: 'VAT summary',
+          headers: ['Metric', 'Amount'],
           rows: [
-            ['Form 2307 tracking is manual until WHT module ships', '—'],
-            ['Estimated percentage tax (non-VAT)', formatMoney(t.estimated_percentage_tax, t.currency)],
+            ['VATable sales', formatMoney(t.vatable_sales, t.currency)],
+            ['Output VAT', formatMoney(t.output_vat, t.currency)],
+            ['Eligible input VAT', formatMoney(t.eligible_input_vat, t.currency)],
+            ['Estimated net VAT', formatMoney(t.estimated_net_vat, t.currency)],
           ],
         },
       ]
@@ -240,7 +413,11 @@ export function FinanceReportsHubPanel({
           <div key={title} className="flex flex-col justify-between rounded-xl border border-border bg-surface p-5 shadow-sm">
             <h3 className="font-medium text-midnight-navy">{title}</h3>
             <p className="mt-2 text-xs text-muted">
-              {liveSections(title) ? 'Live data from your firm ledger.' : 'Shell export — verify figures before filing.'}
+              {liveSections(title)
+                ? 'Live data from your firm ledger.'
+                : isPlatform
+                  ? 'Platform operator sample.'
+                  : 'No rows yet — record invoices, payments, or expenses to populate this export.'}
             </p>
             <div className="mt-4 flex gap-2">
               <Button

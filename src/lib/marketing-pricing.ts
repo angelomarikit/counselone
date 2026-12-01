@@ -10,11 +10,33 @@ export type MarketingPackageId = 'essential' | 'professional' | 'enterprise'
 
 export type MarketingAddonId = 'advanced_reporting' | 'extra_storage' | 'integrations_plus' | 'migration_onboarding'
 
-export const MARKETING_PRICING_NOTICE =
-  'Sample pricing shown for demonstration and layout testing only. Contact us for published commercial rates.'
+export const MARKETING_PILOT_LAUNCH = {
+  /** Soft-launch first-month pricing (PHP, minor units) through this date inclusive. */
+  endsOn: '2027-01-31',
+  label: 'Pilot pricing — first month',
+  firstMonthMinorByPackage: {
+    professional: 99900,
+    enterprise: 149000,
+  } as Partial<Record<MarketingPackageId, number>>,
+} as const
+
+export function isMarketingPilotActive(asOf = new Date()): boolean {
+  const end = new Date(`${MARKETING_PILOT_LAUNCH.endsOn}T23:59:59`)
+  return asOf <= end
+}
+
+export const MARKETING_PRICING_NOTICE = isMarketingPilotActive()
+  ? `Pilot soft-launch: first month from ${formatMarketingMoneyPreview(99900)} (Practice) through ${MARKETING_PILOT_LAUNCH.endsOn}.`
+  : 'Published commercial rates — contact us for custom quotations.'
+
+function formatMarketingMoneyPreview(minor: number): string {
+  return new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP', maximumFractionDigits: 0 }).format(
+    minor / 100,
+  )
+}
 
 export const MARKETING_PRICING_CATALOG = {
-  published: false,
+  published: true,
   currencies: ['USD', 'PHP'] as const satisfies readonly PricingCurrency[],
   annualDiscountPercent: 16,
   minSeats: 1,
@@ -22,25 +44,25 @@ export const MARKETING_PRICING_CATALOG = {
   packages: [
     {
       id: 'essential' as const,
-      name: 'Essential',
-      description: 'Core matter, document, and team workflows for growing firms.',
-      monthlyPrice: { USD: 4900, PHP: 279900 },
-      highlights: ['Matters & documents', 'Tasks & calendar', 'Team permissions'],
+      name: 'Starter',
+      description: 'Core matters, documents, and intake for solo practitioners.',
+      monthlyPrice: { USD: 2900, PHP: 149900 },
+      highlights: ['Matters & documents', 'Tasks & calendar', 'Client intake'],
     },
     {
       id: 'professional' as const,
-      name: 'Professional',
-      description: 'Financial operations and reporting for active practices.',
-      monthlyPrice: { USD: 7900, PHP: 449900 },
-      highlights: ['Time & billing', 'Trust accounts', 'Multi-currency'],
+      name: 'Practice',
+      description: 'Time, billing, trust, and collections for small firms.',
+      monthlyPrice: { USD: 4900, PHP: 249900 },
+      highlights: ['Time & billing', 'Trust accounts', 'BIR working papers'],
       popular: true,
     },
     {
       id: 'enterprise' as const,
       name: 'Enterprise',
-      description: 'Governance, integrations, and multi-team configuration.',
-      monthlyPrice: { USD: 12900, PHP: 749900 },
-      highlights: ['Practice groups', 'Audit history', 'Priority onboarding'],
+      description: 'Multi-lawyer governance, reporting, and onboarding.',
+      monthlyPrice: { USD: 7900, PHP: 349900 },
+      highlights: ['Practice groups', 'Financial reports', 'Priority onboarding'],
     },
   ],
   addons: [
@@ -115,11 +137,23 @@ export function calculateMarketingPrice(selection: PricingSelection): PricingBre
   )
 
   const lines: PricingLine[] = []
-  const packageMonthly = pkg.monthlyPrice[currency] * seats
-  lines.push({
-    label: `${pkg.name} (${seats} seat${seats === 1 ? '' : 's'})`,
-    amountMinor: packageMonthly,
-  })
+  let packageMonthly = pkg.monthlyPrice[currency] * seats
+  const pilotMinor =
+    currency === 'PHP' && isMarketingPilotActive()
+      ? MARKETING_PILOT_LAUNCH.firstMonthMinorByPackage[selection.packageId]
+      : undefined
+  if (pilotMinor != null) {
+    lines.push({
+      label: `${pkg.name} — ${MARKETING_PILOT_LAUNCH.label}`,
+      amountMinor: pilotMinor,
+    })
+    packageMonthly = pilotMinor
+  } else {
+    lines.push({
+      label: `${pkg.name} (${seats} seat${seats === 1 ? '' : 's'})`,
+      amountMinor: packageMonthly,
+    })
+  }
 
   let monthlyRecurring = packageMonthly
 

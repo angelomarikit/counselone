@@ -13,6 +13,7 @@ export function FinanceExpensesShell({ firmId }: { firmId: string }) {
       if (error) throw error
       return data as {
         unbilled_time_count: number
+        unbilled_time_amount?: number
         unbilled_expense_count: number
         unbilled_expense_amount: number
       }
@@ -32,8 +33,8 @@ export function FinanceExpensesShell({ firmId }: { firmId: string }) {
         {u ? (
           <>
             {' '}
-            Ready to bill: {u.unbilled_expense_count} expense(s) (
-            {formatMoney(Number(u.unbilled_expense_amount))}) · {u.unbilled_time_count} time entries.
+            Ready to bill: {u.unbilled_time_count} time ({formatMoney(Number(u.unbilled_time_amount ?? 0))}) ·{' '}
+            {u.unbilled_expense_count} expense(s) ({formatMoney(Number(u.unbilled_expense_amount))}).
           </>
         ) : null}
       </Alert>

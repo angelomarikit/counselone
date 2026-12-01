@@ -53,6 +53,7 @@ export function RetainersPanel({ firmId }: { firmId: string }) {
     fee_amount: '',
     start_date: new Date().toISOString().slice(0, 10),
     rollover_hours: '0',
+    rollover_months: '0',
   }))
 
   const retainersQuery = useQuery({
@@ -165,6 +166,7 @@ export function RetainersPanel({ firmId }: { firmId: string }) {
       p_fee_amount: fee,
       p_start_date: form.start_date,
       p_rollover_hours: Number(form.rollover_hours) || 0,
+      p_rollover_months: Number(form.rollover_months) || 0,
     })
     setBusy(false)
     if (cErr) setError(cErr.message)
@@ -240,6 +242,11 @@ export function RetainersPanel({ firmId }: { firmId: string }) {
           </div>
         </div>
         <div className="flex flex-col justify-center gap-2 rounded-[var(--radius-panel)] border border-dashed border-border/90 bg-surface/80 px-4 py-3 lg:max-w-xs">
+          <p className="text-xs font-medium text-muted-gold">Create an agreement</p>
+          <p className="text-xs text-muted">
+            Use <strong>New agreement</strong> below, or Finance → Retainers &amp; trust. Set included hours and rollover
+            months per client policy.
+          </p>
           <p className="flex items-start gap-2 text-sm text-midnight-navy">
             <Timer className="mt-0.5 h-4 w-4 shrink-0 text-slate-teal" aria-hidden />
             Record time on the matter first, then apply those entries against the retainer allowance.
@@ -322,6 +329,16 @@ export function RetainersPanel({ firmId }: { firmId: string }) {
                     </Field>
                     <Field label="Rollover">
                       <Input type="number" step="0.25" value={form.rollover_hours} onChange={(e) => setForm((s) => ({ ...s, rollover_hours: e.target.value }))} />
+                    </Field>
+                    <Field label="Rollover period (months)">
+                      <Input
+                        type="number"
+                        min="0"
+                        max="36"
+                        value={form.rollover_months}
+                        onChange={(e) => setForm((s) => ({ ...s, rollover_months: e.target.value }))}
+                        placeholder="e.g. 3 — stored for policy; expiry automation is next"
+                      />
                     </Field>
                   </div>
                   <Field label="Retainer fee (optional)">

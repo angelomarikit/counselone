@@ -25,6 +25,8 @@ Through **`20261129170000_firm_billing_bir_live.sql`** (includes SaaS payment fi
 - `20261129170000_firm_billing_bir_live.sql` — BIR profile, receivables/tax RPCs, live overview KPIs
 - `20261129180000_firm_invoice_issue_notify_pdf.sql` — invoice PDF RPC, issue → client email outbox, trust ledger
 - `20261129190000_firm_billing_finish.sql` — BIR invoice numbering, report RPCs, resend invoice email, SOA
+- `20261129200000_firm_billing_live_reports_bir.sql` — live report RPCs, WHT register, BIR calendar/readiness/working papers
+- `20261201120000_client_review_dec2026.sql` — manual invoice draft, draft VAT, retainer rollover months
 
 ## Verify
 

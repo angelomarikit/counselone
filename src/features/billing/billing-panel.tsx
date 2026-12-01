@@ -11,6 +11,7 @@ import { Select } from '@/components/ui/select'
 import { EmptyState } from '@/components/layout/empty-state'
 import { useFirm } from '@/features/firms/firm-provider'
 import { CurrencyFilter } from '@/components/ui/currency-filter'
+import { CurrencySelect } from '@/components/ui/currency-select'
 import { normalizeCurrencyCode } from '@/lib/currencies'
 import { sumInCurrency, uniqueCurrencyCodes } from '@/lib/currency-aggregate'
 import { formatMoney } from '@/lib/money'
@@ -49,6 +50,12 @@ export function BillingPanel({ firmId }: { firmId: string }) {
   const [draftMatterId, setDraftMatterId] = useState('')
   const [paymentInvoiceId, setPaymentInvoiceId] = useState('')
   const [paymentAmount, setPaymentAmount] = useState('')
+  const [vatOnIssue, setVatOnIssue] = useState(false)
+  const [manualMatterId, setManualMatterId] = useState('')
+  const [manualCurrency, setManualCurrency] = useState(defaultCurrency)
+  const [manualVat, setManualVat] = useState(false)
+  const [manualDesc, setManualDesc] = useState('')
+  const [manualAmount, setManualAmount] = useState('')
 
   const mattersQuery = useQuery({
     queryKey: ['billing-matter-options', firmId],
@@ -148,8 +155,37 @@ export function BillingPanel({ firmId }: { firmId: string }) {
     }
   }
 
+  const createManualDraft = async () => {
+    const amount = Number(manualAmount)
+    if (!manualMatterId || !manualDesc.trim() || !Number.isFinite(amount) || amount <= 0) {
+      setError('Matter, description, and a positive amount are required for manual billing.')
+      return
+    }
+    setBusy(true)
+    setError(null)
+    const { error: cErr } = await supabase.rpc('create_draft_invoice_manual', {
+      p_firm_id: firmId,
+      p_matter_id: manualMatterId,
+      p_currency: normalizeCurrencyCode(manualCurrency),
+      p_vat_included: manualVat,
+      p_lines: [{ description: manualDesc.trim(), quantity: 1, unit_price: amount }],
+    })
+    setBusy(false)
+    if (cErr) setError(formatUserError(cErr, 'Could not create manual draft invoice.'))
+    else {
+      setManualDesc('')
+      setManualAmount('')
+      await queryClient.invalidateQueries({ queryKey: ['invoices', firmId] })
+    }
+  }
+
   const issue = async (invoiceId: string) => {
     setError(null)
+    await supabase.rpc('update_draft_invoice_vat', {
+      p_firm_id: firmId,
+      p_invoice_id: invoiceId,
+      p_vat_included: vatOnIssue,
+    })
     const { data, error: iErr } = await supabase.rpc('issue_invoice', {
       p_firm_id: firmId,
       p_invoice_id: invoiceId,
@@ -335,6 +371,46 @@ export function BillingPanel({ firmId }: { firmId: string }) {
         </Card>
       )}
 
+      {hasPermission('billing.create') ? (
+        <Card className="mt-6 overflow-hidden">
+          <CardHeader className="border-b border-border/60 bg-warm-ivory/30 py-4">
+            <CardTitle className="text-base">Manual / fixed-fee billing</CardTitle>
+          </CardHeader>
+          <CardContent className="grid gap-4 p-4 lg:grid-cols-2 lg:p-6">
+            <Field label="Matter">
+              <Select value={manualMatterId} onChange={(e) => setManualMatterId(e.target.value)}>
+                <option value="">Select matter…</option>
+                {(mattersQuery.data ?? []).map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.reference_number} — {m.title}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <Field label="Invoice currency">
+              <CurrencySelect value={manualCurrency} onChange={setManualCurrency} showSearch={false} />
+            </Field>
+            <Field label="Line description" className="lg:col-span-2">
+              <Input value={manualDesc} onChange={(e) => setManualDesc(e.target.value)} placeholder="Fixed fee, monthly retainer, milestone…" />
+            </Field>
+            <Field label="Amount">
+              <Input type="number" min="0.01" step="0.01" value={manualAmount} onChange={(e) => setManualAmount(e.target.value)} />
+            </Field>
+            <Field label="VAT (12%)" className="flex flex-col justify-end">
+              <label className="flex h-10 items-center gap-2 rounded-md border border-border bg-surface px-3 text-sm">
+                <input type="checkbox" className="size-4 accent-midnight-navy" checked={manualVat} onChange={(e) => setManualVat(e.target.checked)} />
+                Include VAT on draft (VAT-registered firms)
+              </label>
+            </Field>
+            <div className="flex items-end lg:col-span-2">
+              <Button type="button" loading={busy} onClick={() => void createManualDraft()}>
+                Create manual draft invoice
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      ) : null}
+
       <Card className="overflow-hidden">
         <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 border-b border-border/60 py-4">
           <CardTitle className="flex items-center gap-2 text-base">
@@ -343,6 +419,19 @@ export function BillingPanel({ firmId }: { firmId: string }) {
           </CardTitle>
           <span className="text-xs text-muted">{invoices.length} total</span>
         </CardHeader>
+        {hasPermission('billing.issue') ? (
+          <CardContent className="border-b border-border/60 bg-warm-ivory/20 py-3">
+            <label className="flex items-center gap-2 text-sm text-midnight-navy">
+              <input
+                type="checkbox"
+                className="size-4 accent-midnight-navy"
+                checked={vatOnIssue}
+                onChange={(e) => setVatOnIssue(e.target.checked)}
+              />
+              Add 12% VAT when issuing draft invoices (VAT-registered firms only)
+            </label>
+          </CardContent>
+        ) : null}
         <CardContent className="p-0">
           {invoicesQuery.isLoading ? (
             <p className="p-6 text-sm text-muted">Loading…</p>

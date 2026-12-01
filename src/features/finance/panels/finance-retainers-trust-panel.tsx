@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { Alert } from '@/components/ui/alert'
 import { ClientFundsPanel } from '@/features/funds/client-funds-panel'
-import { FinanceSampleBanner } from '@/features/finance/components/finance-sample-banner'
 import { FinanceSectionTabs } from '@/features/finance/components/finance-section-tabs'
 import { RetainersPanel } from '@/features/retainers/retainers-panel'
 import { ClientFundLedgerPanel } from '@/features/finance/panels/client-fund-ledger-panel'
@@ -18,7 +17,6 @@ export function FinanceRetainersTrustPanel({ firmId }: { firmId: string }) {
 
   return (
     <>
-      <FinanceSampleBanner />
       <Alert variant="warning" className="mb-6">
         Client trust funds and unearned advances are segregated from firm revenue. Trust balances never post to operating
         income automatically.

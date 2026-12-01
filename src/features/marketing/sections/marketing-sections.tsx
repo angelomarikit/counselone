@@ -43,11 +43,11 @@ export function HeroSection() {
             Legal practice management, reimagined
           </p>
           <h1 className="mt-4 font-display text-[clamp(2rem,4vw,3.15rem)] leading-[1.08] font-semibold text-midnight-navy">
-            Modern legal practice management for high-performing firms
+            Practice management built for solo lawyers and small firms
           </h1>
           <p className="mt-5 max-w-[26rem] text-base leading-[1.55] text-pretty text-slate-teal sm:max-w-[28rem] md:max-w-[30rem] lg:max-w-[32rem] xl:max-w-[34rem]">
-            CounselOne brings matters, documents, workflows, billing and firm operations together in one connected
-            platform, helping legal teams work efficiently, serve clients better and grow with confidence.
+            CounselOne brings matters, documents, workflows, billing and client funds into one workspace—so you can run a
+            modern practice without enterprise software overhead.
           </p>
           <div className="mt-8 flex flex-wrap gap-3">
             <MarketingTrialCtaLink className="h-11 rounded-lg bg-muted-gold px-5 text-sm font-medium text-white hover:bg-[#a68850] sm:text-base" />
@@ -60,7 +60,7 @@ export function HeroSection() {
             </button>
           </div>
           <ul className="mt-8 flex flex-col gap-2 text-sm text-slate-teal sm:flex-row sm:flex-wrap sm:gap-x-6">
-            {['All-in-one legal workspace', 'Built for legal teams', 'Centralized firm operations'].map((item) => (
+            {['All-in-one legal workspace', 'Sized for small practices', 'Billing and BIR-ready workflows'].map((item) => (
               <li key={item} className="flex items-center gap-2">
                 <Check className="h-4 w-4 shrink-0 text-muted-gold" aria-hidden />
                 {item}
@@ -119,7 +119,7 @@ export function CoreModulesSection({ onLearnMore }: { onLearnMore: (m: ModuleCar
           <span className="mx-auto mt-4 block h-0.5 w-12 bg-muted-gold" aria-hidden />
         </div>
         <p className="mx-auto mt-6 max-w-3xl text-sm leading-relaxed text-slate-teal sm:text-base">
-          A comprehensive suite of connected legal practice management capabilities for modern law firms and legal teams.
+          Integrated modules for solo practitioners and boutique firms—without the complexity of legacy enterprise systems.
         </p>
       </div>
       <div className="mt-10 grid grid-cols-1 gap-4 sm:mt-12 sm:grid-cols-2 sm:gap-5 lg:grid-cols-3">

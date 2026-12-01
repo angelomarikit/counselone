@@ -28,26 +28,26 @@ Update this file when a material milestone lands (migrations applied, email live
 
 ---
 
-## Full firm billing + BIR — **~86%**
+## Full firm billing + BIR — **~94%**
 
 | Area | Wt | Done |
 |------|-----|------|
-| Time → draft invoice | 15% | ~85% |
-| Issue invoice / numbering | 12% | ~90% |
-| Payments + allocation | 12% | ~82% |
-| **Firm Finance hub (sample → live)** | 15% | **~92%** |
-| Expenses → billing | 8% | ~80% |
-| Trust / retainers | 8% | ~85% |
-| Client PDF + email | 10% | ~85% |
-| Financial reports (live) | 8% | ~78% |
-| **BIR registration profile (live)** | 6% | **~90%** |
-| **BIR forms / filing readiness** | 6% | **~30%** |
+| Time → draft invoice | 15% | ~92% |
+| Issue invoice / numbering | 12% | ~93% |
+| Payments + allocation | 12% | ~90% |
+| **Firm Finance hub (sample → live)** | 15% | **~96%** |
+| Expenses → billing | 8% | ~88% |
+| Trust / retainers | 8% | ~92% |
+| Client PDF + email | 10% | ~88% (email deliverability deferred) |
+| Financial reports (live) | 8% | ~95% |
+| **BIR registration profile (live)** | 6% | **~95%** |
+| **BIR forms / filing readiness** | 6% | **~55%** |
 
-**Top blockers:** Resend delivery · BIR e-filing gated · Form 2307 automation · revenue-by-lawyer report.
+**Top blockers:** Resend delivery (email only) · BIR e-filing still manual · accountant sign-off on working papers.
 
 ---
 
-## Combined (45% SaaS + 55% firm billing+BIR) — **~79%**
+## Combined (45% SaaS + 55% firm billing+BIR) — **~83%**
 
 ---
 
@@ -72,9 +72,9 @@ Use this list when the owner says **`progress`** (in addition to the footer).
 
 | Still missing | Notes |
 |---------------|--------|
-| **Finance hub live** | Most panels + main report exports live; revenue-by-lawyer / audit trail still shells |
-| **Issue → PDF → client email** | PDF, notify on issue, resend — **Resend** needed to deliver email |
-| **Payments** | History, unallocated, recon; WHT tab summary only (no 2307 module) |
+| **Finance hub live** | All firm report tiles wired to ledger RPCs (empty until data exists) |
+| **Issue → PDF → client email** | PDF + outbox; **Resend** deferred — user will configure email later |
+| **Payments** | History, unallocated, recon summary; WHT 2307 register (manual entries) |
 | **Expenses / cashbook** | Unbilled summary + Billing path; cashbook polish |
 | **Trust & retainers** | Retainers/trust live; firm-wide ledger RPC |
 | **BIR profile** | Save in Finance → Tax (`20261129170000`) |
@@ -94,8 +94,8 @@ Use this list when the owner says **`progress`** (in addition to the footer).
 ```
 ## Progress snapshot
 - **SaaS launch:** ~83% (~73% production-ready)
-- **Firm billing + BIR:** ~86%
-- **Combined:** ~79%
+- **Firm billing + BIR:** ~94%
+- **Combined:** ~83%
 - **Focus:** [one line]
 ```
 

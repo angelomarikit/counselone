@@ -1603,6 +1603,74 @@ export interface Database {
         Args: { p_firm_id: string; p_currency?: string | null }
         Returns: Json
       }
+      get_firm_revenue_by_matter: {
+        Args: { p_firm_id: string; p_currency?: string | null }
+        Returns: Json
+      }
+      get_firm_revenue_by_lawyer: {
+        Args: { p_firm_id: string; p_currency?: string | null }
+        Returns: Json
+      }
+      get_firm_retainer_balance_report: {
+        Args: { p_firm_id: string; p_currency?: string | null }
+        Returns: Json
+      }
+      get_firm_trust_fund_report: {
+        Args: { p_firm_id: string; p_currency?: string | null }
+        Returns: Json
+      }
+      get_firm_cash_receipts_journal: {
+        Args: { p_firm_id: string; p_currency?: string | null }
+        Returns: Json
+      }
+      get_firm_cash_disbursements_journal: {
+        Args: { p_firm_id: string; p_currency?: string | null }
+        Returns: Json
+      }
+      get_firm_financial_audit_trail: {
+        Args: { p_firm_id: string; p_limit?: number }
+        Returns: Json
+      }
+      get_firm_payment_reconciliation_summary: {
+        Args: { p_firm_id: string; p_currency?: string | null }
+        Returns: Json
+      }
+      get_firm_unbilled_by_matter: {
+        Args: { p_firm_id: string }
+        Returns: Json
+      }
+      get_firm_bir_compliance_calendar: {
+        Args: { p_firm_id: string }
+        Returns: Json
+      }
+      get_firm_bir_compliance_readiness: {
+        Args: { p_firm_id: string }
+        Returns: Json
+      }
+      get_firm_bir_form_working_papers: {
+        Args: { p_firm_id: string; p_currency?: string | null }
+        Returns: Json
+      }
+      get_firm_withholding_tax_register: {
+        Args: { p_firm_id: string }
+        Returns: Json
+      }
+      upsert_firm_withholding_tax_entry: {
+        Args: {
+          p_firm_id: string
+          p_id?: string | null
+          p_client_contact_id?: string | null
+          p_payment_id?: string | null
+          p_certificate_number?: string | null
+          p_atc_code?: string | null
+          p_income_payment?: number
+          p_tax_withheld?: number
+          p_period_start?: string | null
+          p_period_end?: string | null
+          p_notes?: string | null
+        }
+        Returns: string
+      }
       list_firm_notification_deliveries: {
         Args: { p_firm_id: string; p_limit?: number }
         Returns: {
@@ -1893,6 +1961,20 @@ export interface Database {
         Args: { p_firm_id: string; p_matter_id: string }
         Returns: string
       }
+      create_draft_invoice_manual: {
+        Args: {
+          p_firm_id: string
+          p_matter_id: string
+          p_currency: string
+          p_lines: Json
+          p_vat_included?: boolean
+        }
+        Returns: string
+      }
+      update_draft_invoice_vat: {
+        Args: { p_firm_id: string; p_invoice_id: string; p_vat_included: boolean }
+        Returns: undefined
+      }
       create_cashbook_entry: {
         Args: {
           p_firm_id: string
@@ -1949,6 +2031,7 @@ export interface Database {
           p_start_date?: string
           p_end_date?: string | null
           p_rollover_hours?: number
+          p_rollover_months?: number
         }
         Returns: string
       }

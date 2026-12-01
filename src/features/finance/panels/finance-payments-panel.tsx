@@ -7,8 +7,9 @@ import { Button } from '@/components/ui/button'
 import { FinanceDataTable } from '@/features/finance/components/finance-data-table'
 import { FinanceFiltersBar } from '@/features/finance/components/finance-filters-bar'
 import { FinanceSectionTabs } from '@/features/finance/components/finance-section-tabs'
-import { fetchFirmBirTaxSummary } from '@/features/finance/firm-finance-api'
-import { fetchFirmPayments } from '@/features/finance/firm-finance-api'
+import { fetchFirmBirTaxSummary, fetchFirmPayments } from '@/features/finance/firm-finance-api'
+import { fetchFirmPaymentReconciliationSummary } from '@/features/finance/firm-finance-reports-api'
+import { FirmWhtRegisterPanel } from '@/features/finance/panels/firm-wht-register-panel'
 import { useFirm } from '@/features/firms/firm-provider'
 import { formatMoney } from '@/lib/money'
 import { formatUserError } from '@/lib/user-messages'
@@ -29,6 +30,12 @@ export function FinancePaymentsPanel({ suppressBanner = false }: { suppressBanne
     queryKey: ['firm-bir-tax-summary', firmId, firm?.default_currency],
     enabled: Boolean(firmId) && tab === 'wht',
     queryFn: () => fetchFirmBirTaxSummary(firmId!, firm?.default_currency),
+  })
+
+  const reconSummaryQuery = useQuery({
+    queryKey: ['firm-payment-recon-summary', firmId, firm?.default_currency],
+    enabled: Boolean(firmId) && tab === 'recon',
+    queryFn: () => fetchFirmPaymentReconciliationSummary(firmId!, firm?.default_currency),
   })
 
   const paymentsQuery = useQuery({
@@ -88,15 +95,30 @@ export function FinancePaymentsPanel({ suppressBanner = false }: { suppressBanne
           Record payment
         </Button>
       )}
-      {tab === 'wht' ? (
-        <Alert variant="info">
-          Form 2307 certificate tracking is not automated yet. Use client payment records below and your tax working
-          papers. Estimated percentage tax (non-VAT):{' '}
-          {taxQuery.data ? formatMoney(taxQuery.data.estimated_percentage_tax, taxQuery.data.currency) : '—'}
-        </Alert>
+      {tab === 'wht' && firmId ? (
+        <>
+          {taxQuery.data ? (
+            <p className="mb-4 text-sm text-muted">
+              Estimated percentage tax (non-VAT):{' '}
+              {formatMoney(taxQuery.data.estimated_percentage_tax, taxQuery.data.currency)}
+            </p>
+          ) : null}
+          <FirmWhtRegisterPanel firmId={firmId} />
+        </>
       ) : null}
 
       {tab === 'recon' ? (
+        <>
+          {reconSummaryQuery.data ? (
+            <Alert variant="info" className="mb-4">
+              {reconSummaryQuery.data.payment_count} payment(s) · received{' '}
+              {formatMoney(reconSummaryQuery.data.total_received, reconSummaryQuery.data.currency)} · allocated{' '}
+              {formatMoney(reconSummaryQuery.data.total_allocated, reconSummaryQuery.data.currency)}
+              {reconSummaryQuery.data.unallocated > 0.009
+                ? ` · unallocated ${formatMoney(reconSummaryQuery.data.unallocated, reconSummaryQuery.data.currency)}`
+                : ''}
+            </Alert>
+          ) : null}
         reconRows.length === 0 ? (
           <Alert variant="info">No payments to reconcile.</Alert>
         ) : (
@@ -127,7 +149,8 @@ export function FinancePaymentsPanel({ suppressBanner = false }: { suppressBanne
             ]}
           />
         )
-      ) : rows.length === 0 ? (
+        </>
+      ) : tab === 'wht' ? null : rows.length === 0 ? (
         <Alert variant="info">No payments recorded yet for this firm.</Alert>
       ) : (
         <FinanceDataTable

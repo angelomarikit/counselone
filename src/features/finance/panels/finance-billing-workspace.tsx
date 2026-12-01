@@ -2,7 +2,9 @@ import { useState } from 'react'
 import { BillingPanel } from '@/features/billing/billing-panel'
 import { FirmBillingInvoiceList } from '@/features/finance/components/firm-billing-invoice-list'
 import { FinanceSectionTabs } from '@/features/finance/components/finance-section-tabs'
-import { Card, CardContent } from '@/components/ui/card'
+import { FirmRecurringBillingPanel } from '@/features/finance/panels/firm-recurring-billing-panel'
+import { FirmUnbilledMattersPanel } from '@/features/finance/panels/firm-unbilled-matters-panel'
+import { Alert } from '@/components/ui/alert'
 const BILLING_TABS = [
   { id: 'create', label: 'Create Billing' },
   { id: 'history', label: 'Billing History' },
@@ -19,7 +21,8 @@ export function FinanceBillingWorkspace({ firmId }: { firmId: string }) {
     <>
       <FinanceSectionTabs tabs={[...BILLING_TABS]} active={tab} onChange={setTab} />
 
-      {tab === 'create' || tab === 'unbilled' ? <BillingPanel firmId={firmId} /> : null}
+      {tab === 'create' ? <BillingPanel firmId={firmId} /> : null}
+      {tab === 'unbilled' ? <FirmUnbilledMattersPanel firmId={firmId} /> : null}
       {tab === 'drafts' ? (
         <>
           <BillingPanel firmId={firmId} />
@@ -32,15 +35,14 @@ export function FinanceBillingWorkspace({ firmId }: { firmId: string }) {
       {tab === 'history' ? (
         <FirmBillingInvoiceList firmId={firmId} statusFilter="issued" />
       ) : null}
-      {tab === 'recurring' || tab === 'approval' ? (
-        <Card>
-          <CardContent className="py-10">
-            <p className="text-sm text-muted">
-              {BILLING_TABS.find((t) => t.id === tab)?.label} is planned for a later release. Use issued invoices and
-              manual billing for now.
-            </p>
-          </CardContent>
-        </Card>
+      {tab === 'recurring' ? <FirmRecurringBillingPanel firmId={firmId} /> : null}
+      {tab === 'approval' ? (
+        <>
+          <Alert variant="info" className="mb-4">
+            Draft invoices pending partner review. Open a draft in Billing → Create to issue when approved.
+          </Alert>
+          <FirmBillingInvoiceList firmId={firmId} statusFilter="draft" />
+        </>
       ) : null}
     </>
   )

@@ -15,7 +15,7 @@ export function MarketingFooter() {
           <div className="lg:col-span-2">
             <MarketingWordmark />
             <p className="mt-4 max-w-sm text-sm leading-relaxed text-slate-teal">
-              Modern legal management software for high-performing law firms — matters, billing, documents, and
+              Practice management for solo lawyers and small firms — matters, billing, documents, and
               governance in one connected workspace.
             </p>
           </div>
