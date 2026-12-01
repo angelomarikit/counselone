@@ -146,8 +146,14 @@ Until Resend is live, **this is expected**: ops can inspect pending outbox in SQ
 
 When domain is ready:
 
-1. Set `RESEND_API_KEY`, `EMAIL_FROM`, `APP_BASE_URL` in Edge secrets.
-2. Deploy `send-invitation-email` and wire a delivery worker (future) or extend reminder function to flush `pending` rows.
+1. Set Edge secrets: `RESEND_API_KEY`, `EMAIL_FROM` (must match verified Resend domain, e.g. `CounselOne <noreply@contact.counselone.online>`), `APP_BASE_URL`.
+2. Deploy Edge functions:
+   - `send-invitation-email` — team / provision invites
+   - `process-notification-deliveries` — flush `notification_deliveries` (invoice issued, reminders)
+   - `flush-firm-pending-emails` — immediate send after issue (JWT)
+   - `process-billing-reminders` — daily queue + optional flush after run
+3. Schedule cron (Supabase or external): `process-billing-reminders` daily; `process-notification-deliveries` every 5–15 minutes.
+4. Smoke test: `npm run ops:notification-deliveries` (service role) after queuing a pending row.
 
 ---
 

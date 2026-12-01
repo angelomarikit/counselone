@@ -1,6 +1,6 @@
 # Launch progress snapshot
 
-**Last updated:** 2026-11-29  
+**Last updated:** 2026-12-01  
 **How to score:** “Done” = production-ready (live DB, real data paths, deliverable email/filing where applicable), not UI-only or sample data.
 
 Update this file when a material milestone lands (migrations applied, email live, finance wired off sample, etc.).
@@ -19,12 +19,12 @@ Update this file when a material milestone lands (migrations applied, email live
 | Manual subscription payments (approve → active) | 15% | ~100% |
 | Platform ops console | 12% | ~88% |
 | **Migrations on production Supabase** | 10% | **~95%** |
-| **Automated email delivery** | 12% | **~25%** |
+| **Automated email delivery** | 12% | **~70%** (worker in repo; prod deploy + secrets pending — see smoke 2026-12-01) |
 | Reminders + email templates + cron | 5% | ~95% |
 | Security / RBAC / platform vs firm separation | 8% | ~80% |
 | Deploy, env, UAT, runbook | 4% | ~92% |
 
-**Top blockers:** Resend / customer domain (email) · firm client finance off sample (separate track) · BIR (separate track).
+**Top blockers:** Deploy `process-notification-deliveries` + redeploy billing/invite workers + Edge secrets · BIR (separate track).
 
 ---
 
@@ -38,7 +38,7 @@ Update this file when a material milestone lands (migrations applied, email live
 | **Firm Finance hub (sample → live)** | 15% | **~96%** |
 | Expenses → billing | 8% | ~88% |
 | Trust / retainers | 8% | ~92% |
-| Client PDF + email | 10% | ~88% (email deliverability deferred) |
+| Client PDF + email | 10% | ~90% (outbox + flush paths; prod worker not fully deployed) |
 | Financial reports (live) | 8% | ~95% |
 | **BIR registration profile (live)** | 6% | **~95%** |
 | **BIR forms / filing readiness** | 6% | **~55%** |
@@ -59,7 +59,7 @@ Use this list when the owner says **`progress`** (in addition to the footer).
 
 | Still missing | Notes |
 |---------------|--------|
-| **Email delivery live** | Resend + customer domain; flush pending outbox rows; invite/forgot-password |
+| **Email delivery live** | Resend domain verified ✓; deploy 4 Edge functions + `RESEND_API_KEY`, `EMAIL_FROM`, `APP_BASE_URL`; cron `npm run ops:setup-notification-cron` |
 | **Marketing** | Final commercial pricing sign-off in `marketing-pricing.ts` / legal pages |
 | **Workspace** | Calendar OAuth optional; ongoing matter/doc polish |
 | **Platform ops** | Operator expense ledger + BIR profile modules (honest “coming soon” until built) |
@@ -73,7 +73,7 @@ Use this list when the owner says **`progress`** (in addition to the footer).
 | Still missing | Notes |
 |---------------|--------|
 | **Finance hub live** | All firm report tiles wired to ledger RPCs (empty until data exists) |
-| **Issue → PDF → client email** | PDF + outbox; **Resend** deferred — user will configure email later |
+| **Issue → PDF → client email** | PDF + outbox ✓; `flush-firm-pending-emails` + `process-notification-deliveries` need prod deploy |
 | **Payments** | History, unallocated, recon summary; WHT 2307 register (manual entries) |
 | **Expenses / cashbook** | Unbilled summary + Billing path; cashbook polish |
 | **Trust & retainers** | Retainers/trust live; firm-wide ledger RPC |

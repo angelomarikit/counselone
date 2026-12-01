@@ -9,6 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { CurrencySelect } from '@/components/ui/currency-select'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { sendInvitationEmail } from '@/lib/send-invitation-email'
 import { supabase } from '@/lib/supabase'
 
 const schema = z.object({
@@ -38,6 +39,7 @@ export function PlatformProvisionForm() {
   const [result, setResult] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
+  const [emailSent, setEmailSent] = useState(false)
 
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
@@ -63,6 +65,7 @@ export function PlatformProvisionForm() {
     setError(null)
     setResult(null)
     setCopied(false)
+    setEmailSent(false)
     const { data, error: rpcError } = await supabase.rpc('provision_firm', {
       p_name: values.name.trim(),
       p_slug: values.slug.trim(),
@@ -76,6 +79,14 @@ export function PlatformProvisionForm() {
       return
     }
     const token = (data as { invitation_token?: string } | null)?.invitation_token
+    if (token) {
+      const mail = await sendInvitationEmail({
+        to: values.owner_email.trim(),
+        token,
+        firmName: values.name.trim(),
+      })
+      setEmailSent(mail.ok)
+    }
     setResult(
       token
         ? `${window.location.origin}/invite/accept?token=${token}`
@@ -232,7 +243,11 @@ export function PlatformProvisionForm() {
                   </CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-4">
-                  <p className="text-sm text-muted">Share this link with the managing partner.</p>
+                  <p className="text-sm text-muted">
+                    {emailSent
+                      ? 'Invitation email sent via Resend. You can still copy the link below.'
+                      : 'Share this link with the managing partner (or configure Resend to email it automatically).'}
+                  </p>
                   <InviteLinkBlock>{result}</InviteLinkBlock>
                   {result.startsWith('http') ? (
                     <Button type="button" variant="secondary" className="h-11 w-full" onClick={() => void copyLink()}>

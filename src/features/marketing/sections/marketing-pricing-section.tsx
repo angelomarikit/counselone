@@ -10,6 +10,7 @@ import {
   type PricingSelection,
   calculateMarketingPrice,
   formatMarketingMoney,
+  getPackagePilotFirstMonthMinor,
 } from '@/lib/marketing-pricing'
 import { MarketingTrialCtaLink } from '@/features/marketing/components/marketing-trial-cta-link'
 import { cn } from '@/lib/utils'
@@ -65,7 +66,8 @@ export function MarketingPricingSection({
             <div className="grid gap-3 sm:grid-cols-3">
               {packages.map((pkg) => {
                 const selected = selection.packageId === pkg.id
-                const price = pkg.monthlyPrice[selection.currency]
+                const listMinor = pkg.monthlyPrice[selection.currency]
+                const pilotMinor = getPackagePilotFirstMonthMinor(pkg.id, selection.currency)
                 return (
                   <button
                     key={pkg.id}
@@ -84,9 +86,24 @@ export function MarketingPricingSection({
                     <p className="font-display text-base font-semibold text-midnight-navy">{pkg.name}</p>
                     <p className="mt-1.5 text-sm leading-snug text-muted">{pkg.description}</p>
                     <p className="mt-2.5 text-base font-semibold text-slate-teal">
-                      {formatMarketingMoney(price, selection.currency)}
-                      <span className="text-xs font-normal text-muted"> / seat / mo</span>
+                      {pilotMinor != null ? (
+                        <>
+                          {formatMarketingMoney(pilotMinor, selection.currency)}
+                          <span className="text-xs font-normal text-muted"> first month</span>
+                        </>
+                      ) : (
+                        <>
+                          {formatMarketingMoney(listMinor, selection.currency)}
+                          <span className="text-xs font-normal text-muted"> / seat / mo</span>
+                        </>
+                      )}
                     </p>
+                    {pilotMinor != null ? (
+                      <p className="mt-1 text-xs text-muted">
+                        Then {formatMarketingMoney(listMinor, selection.currency)} / seat / mo after pilot (through{' '}
+                        {MARKETING_PILOT_LAUNCH.endsOn})
+                      </p>
+                    ) : null}
                   </button>
                 )
               })}
@@ -210,6 +227,14 @@ export function MarketingPricingSection({
               </li>
             ))}
           </ul>
+          {selection.billing === 'annual' &&
+          isMarketingPilotActive() &&
+          selection.currency === 'PHP' &&
+          (selection.packageId === 'professional' || selection.packageId === 'enterprise') ? (
+            <p className="mt-3 text-sm text-warm-ivory/80">
+              Pilot ₱999 / ₱1,490 first month applies to <strong>monthly</strong> billing only. Annual uses standard rates.
+            </p>
+          ) : null}
           {selection.billing === 'annual' && breakdown.annualSavingsMinor > 0 ? (
             <p className="mt-3 rounded-full bg-slate-teal/40 px-3 py-1.5 text-center text-sm">
               Save {formatMarketingMoney(breakdown.annualSavingsMinor, selection.currency)} ({annualDiscountPercent}% annual)

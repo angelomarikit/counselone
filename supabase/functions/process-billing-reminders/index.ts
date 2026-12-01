@@ -54,7 +54,16 @@ Deno.serve(async (req) => {
   const supabase = createClient(url, serviceKey)
   const { data, error } = await supabase.rpc('run_scheduled_billing_notifications')
 
-  return new Response(JSON.stringify({ data, error: error?.message ?? null }), {
+  const resendKey = Deno.env.get('RESEND_API_KEY')
+  const emailFrom = Deno.env.get('EMAIL_FROM')
+  let delivery: Record<string, unknown> | null = null
+
+  if (!error && resendKey && emailFrom) {
+    const { flushPendingNotificationDeliveries } = await import('../_shared/notification-deliveries.ts')
+    delivery = await flushPendingNotificationDeliveries(supabase, { resendKey, emailFrom, limit: 50 })
+  }
+
+  return new Response(JSON.stringify({ data, error: error?.message ?? null, delivery }), {
     status: error ? 500 : 200,
     headers: { ...corsHeaders, 'Content-Type': 'application/json' },
   })

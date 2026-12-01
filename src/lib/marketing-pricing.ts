@@ -127,6 +127,15 @@ function formatMinor(amount: number, currency: PricingCurrency): string {
 
 export { formatMinor as formatMarketingMoney }
 
+/** Card / hero display: pilot first-month price when soft-launch is active (PHP). */
+export function getPackagePilotFirstMonthMinor(
+  packageId: MarketingPackageId,
+  currency: PricingCurrency,
+): number | undefined {
+  if (currency !== 'PHP' || !isMarketingPilotActive()) return undefined
+  return MARKETING_PILOT_LAUNCH.firstMonthMinorByPackage[packageId]
+}
+
 export function calculateMarketingPrice(selection: PricingSelection): PricingBreakdown {
   const { packages, addons, annualDiscountPercent } = MARKETING_PRICING_CATALOG
   const currency = selection.currency
@@ -139,9 +148,7 @@ export function calculateMarketingPrice(selection: PricingSelection): PricingBre
   const lines: PricingLine[] = []
   let packageMonthly = pkg.monthlyPrice[currency] * seats
   const pilotMinor =
-    currency === 'PHP' && isMarketingPilotActive()
-      ? MARKETING_PILOT_LAUNCH.firstMonthMinorByPackage[selection.packageId]
-      : undefined
+    selection.billing === 'monthly' ? getPackagePilotFirstMonthMinor(selection.packageId, currency) : undefined
   if (pilotMinor != null) {
     lines.push({
       label: `${pkg.name} — ${MARKETING_PILOT_LAUNCH.label}`,

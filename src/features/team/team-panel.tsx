@@ -14,6 +14,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select } from '@/components/ui/select'
 import { useFirm } from '@/features/firms/firm-provider'
+import { sendInvitationEmail } from '@/lib/send-invitation-email'
 import { supabase } from '@/lib/supabase'
 import { cn, formatDateTime } from '@/lib/utils'
 
@@ -38,8 +39,9 @@ type MemberRow = {
 
 export function TeamPanel({ firmId }: { firmId: string }) {
   const queryClient = useQueryClient()
-  const { hasPermission } = useFirm()
+  const { firm, hasPermission } = useFirm()
   const [inviteToken, setInviteToken] = useState<string | null>(null)
+  const [inviteEmailStatus, setInviteEmailStatus] = useState<'sent' | 'failed' | 'skipped' | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'invited'>('all')
 
@@ -116,6 +118,7 @@ export function TeamPanel({ firmId }: { firmId: string }) {
   const onInvite = form.handleSubmit(async (values) => {
     setError(null)
     setInviteToken(null)
+    setInviteEmailStatus(null)
     const { data, error: rpcError } = await supabase.rpc('create_firm_invitation', {
       p_firm_id: firmId,
       p_email: values.email.trim(),
@@ -128,6 +131,17 @@ export function TeamPanel({ firmId }: { firmId: string }) {
     }
     const token = (data as { invitation_token?: string } | null)?.invitation_token
     setInviteToken(token ?? null)
+    if (token) {
+      const mail = await sendInvitationEmail({
+        to: values.email.trim(),
+        token,
+        firmName: firm?.name,
+      })
+      setInviteEmailStatus(mail.ok ? 'sent' : mail.skipped ? 'skipped' : 'failed')
+      if (!mail.ok && mail.detail && !mail.skipped) {
+        setError(`Invitation created. Email not sent: ${mail.detail}`)
+      }
+    }
     form.reset({ email: '', roleCode: values.roleCode, message: '' })
     await queryClient.invalidateQueries({ queryKey: ['team', firmId] })
   })
@@ -190,7 +204,16 @@ export function TeamPanel({ firmId }: { firmId: string }) {
       {inviteToken ? (
         <Alert variant="success">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-            <span className="text-sm">Invitation ready — share this link (configure email delivery in production):</span>
+            <span className="text-sm">
+              Invitation ready
+              {inviteEmailStatus === 'sent'
+                ? ' — we emailed the invite link.'
+                : inviteEmailStatus === 'failed'
+                  ? ' — email failed; copy the link below.'
+                  : inviteEmailStatus === 'skipped'
+                    ? ' — email not configured; copy the link below.'
+                    : ' — share this link:'}
+            </span>
             <div className="flex flex-wrap items-center gap-2">
               <code className="max-w-md truncate rounded bg-warm-ivory px-2 py-1 text-xs">
                 {`${window.location.origin}/invite/accept?token=${inviteToken.slice(0, 24)}…`}

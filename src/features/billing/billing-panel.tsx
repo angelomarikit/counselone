@@ -16,6 +16,7 @@ import { normalizeCurrencyCode } from '@/lib/currencies'
 import { sumInCurrency, uniqueCurrencyCodes } from '@/lib/currency-aggregate'
 import { formatMoney } from '@/lib/money'
 import { resendClientInvoiceNotification } from '@/features/finance/billing-notifications-api'
+import { flushFirmPendingEmails } from '@/lib/flush-firm-emails'
 import { downloadInvoicePdf, fetchFirmInvoiceDocument } from '@/features/finance/invoice-document'
 import { formatUserError } from '@/lib/user-messages'
 import { supabase } from '@/lib/supabase'
@@ -196,6 +197,12 @@ export function BillingPanel({ firmId }: { firmId: string }) {
       const notify = data as { notification?: { skipped_email?: boolean; queued_email?: boolean } } | null
       if (notify?.notification?.skipped_email) {
         setError('Invoice issued. No client email on file — add contact email to queue delivery.')
+      } else {
+        try {
+          await flushFirmPendingEmails(firmId)
+        } catch {
+          /* queued — cron or manual flush will deliver */
+        }
       }
       await queryClient.invalidateQueries({ queryKey: ['invoices', firmId] })
       await queryClient.invalidateQueries({ queryKey: ['firm-finance-invoices', firmId] })
@@ -206,6 +213,11 @@ export function BillingPanel({ firmId }: { firmId: string }) {
     setError(null)
     try {
       await resendClientInvoiceNotification(firmId, invoiceId)
+      try {
+        await flushFirmPendingEmails(firmId)
+      } catch {
+        /* delivery worker or cron */
+      }
     } catch (e) {
       setError(formatUserError(e, 'Could not queue invoice email.'))
     }
@@ -513,7 +525,7 @@ export function BillingPanel({ firmId }: { firmId: string }) {
       </Card>
 
       <p className="text-xs text-muted">
-        Issuing queues client email to the notification outbox (delivers when Resend is connected). PDF uses live invoice lines.
+        Issuing queues client email; Resend sends immediately when Edge secrets are set. PDF uses live invoice lines.
       </p>
     </div>
   )
