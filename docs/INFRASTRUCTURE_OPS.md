@@ -9,7 +9,7 @@ CounselOne production shape: **Vercel** (SPA) + **Supabase** (Postgres, Auth, St
 If production already uses the same Supabase project as `supabase link`:
 
 1. **Vercel → Settings → Environment Variables** — `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` must match that project (Production scope). Redeploy after any change.
-2. **`VITE_SITE_URL`** — set to your live Vercel URL (or custom domain) for correct SEO/OG builds.
+2. **`VITE_SITE_URL`** — `https://www.counselone.online` (see [VERCEL_PRODUCTION_ENV.md](VERCEL_PRODUCTION_ENV.md)).
 3. **Scheduler** — deployed + `pg_cron` job `counselone-billing-reminders-daily` (02:00 UTC). Re-apply: `npm run ops:setup-billing-cron`. Smoke: `npm run ops:invoke-billing-edge` or `npm run ops:billing-reminders` (RPC).
 4. **Smoke on prod URL** — `/login`, platform admin, one firm workspace (not only localhost).
 

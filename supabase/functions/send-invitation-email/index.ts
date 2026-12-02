@@ -15,7 +15,7 @@ Deno.serve(async (req) => {
 
   const resendKey = Deno.env.get('RESEND_API_KEY')
   const from = Deno.env.get('EMAIL_FROM')
-  const appBase = Deno.env.get('APP_BASE_URL')
+  const appBase = (Deno.env.get('APP_BASE_URL') ?? '').replace(/\/$/, '')
 
   if (!resendKey || !from || !appBase) {
     return new Response(JSON.stringify({ error: 'Email provider not configured' }), {

@@ -3,6 +3,12 @@
 [functions.process-billing-reminders]
 verify_jwt = false
 
+[functions.process-notification-deliveries]
+verify_jwt = false
+
+[functions.flush-firm-pending-emails]
+verify_jwt = false
+
 [functions.calendar-oauth-start]
 verify_jwt = false
 

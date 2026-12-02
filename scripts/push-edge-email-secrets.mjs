@@ -31,7 +31,8 @@ function loadEnvLocal() {
 const env = loadEnvLocal()
 const resend = env.RESEND_API_KEY
 const from = env.EMAIL_FROM
-const base = env.APP_BASE_URL || env.VITE_APP_URL || env.VITE_SITE_URL
+const baseRaw = env.APP_BASE_URL || env.VITE_APP_URL || env.VITE_SITE_URL
+const base = baseRaw ? baseRaw.replace(/\/$/, '') : ''
 
 const missing = []
 if (!resend || resend === 'your-resend-api-key') missing.push('RESEND_API_KEY')

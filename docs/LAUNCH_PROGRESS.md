@@ -9,7 +9,7 @@ Update this file when a material milestone lands (migrations applied, email live
 
 ---
 
-## SaaS launch — **~83%** (production-ready **~73%**)
+## SaaS launch — **~86%** (production-ready **~82%**)
 
 | Area | Wt | Done |
 |------|-----|------|
@@ -19,12 +19,12 @@ Update this file when a material milestone lands (migrations applied, email live
 | Manual subscription payments (approve → active) | 15% | ~100% |
 | Platform ops console | 12% | ~88% |
 | **Migrations on production Supabase** | 10% | **~95%** |
-| **Automated email delivery** | 12% | **~70%** (worker in repo; prod deploy + secrets pending — see smoke 2026-12-01) |
+| **Automated email delivery** | 12% | **~88%** (Resend + workers smoke-tested 2026-12-01; end-to-end invoice/invite UAT left) |
 | Reminders + email templates + cron | 5% | ~95% |
 | Security / RBAC / platform vs firm separation | 8% | ~80% |
-| Deploy, env, UAT, runbook | 4% | ~92% |
+| Deploy, env, UAT, runbook | 4% | ~95% |
 
-**Top blockers:** Deploy `process-notification-deliveries` + redeploy billing/invite workers + Edge secrets · BIR (separate track).
+**Top blockers:** Owner inbox UAT + Vercel env confirm · Auth password-recovery SMTP · BIR (separate track).
 
 ---
 
@@ -59,7 +59,7 @@ Use this list when the owner says **`progress`** (in addition to the footer).
 
 | Still missing | Notes |
 |---------------|--------|
-| **Email delivery live** | Resend domain verified ✓; deploy 4 Edge functions + `RESEND_API_KEY`, `EMAIL_FROM`, `APP_BASE_URL`; cron `npm run ops:setup-notification-cron` |
+| **Email delivery live** | Prod `APP_BASE_URL` ✓; cron scripts in repo; owner UAT invoice + invite on www.counselone.online |
 | **Marketing** | Final commercial pricing sign-off in `marketing-pricing.ts` / legal pages |
 | **Workspace** | Calendar OAuth optional; ongoing matter/doc polish |
 | **Platform ops** | Operator expense ledger + BIR profile modules (honest “coming soon” until built) |
@@ -73,7 +73,7 @@ Use this list when the owner says **`progress`** (in addition to the footer).
 | Still missing | Notes |
 |---------------|--------|
 | **Finance hub live** | All firm report tiles wired to ledger RPCs (empty until data exists) |
-| **Issue → PDF → client email** | PDF + outbox ✓; `flush-firm-pending-emails` + `process-notification-deliveries` need prod deploy |
+| **Issue → PDF → client email** | PDF + outbox + delivery worker ✓; confirm one live send in inbox |
 | **Payments** | History, unallocated, recon summary; WHT 2307 register (manual entries) |
 | **Expenses / cashbook** | Unbilled summary + Billing path; cashbook polish |
 | **Trust & retainers** | Retainers/trust live; firm-wide ledger RPC |
@@ -93,7 +93,7 @@ Use this list when the owner says **`progress`** (in addition to the footer).
 
 ```
 ## Progress snapshot
-- **SaaS launch:** ~83% (~73% production-ready)
+- **SaaS launch:** ~86% (~82% production-ready)
 - **Firm billing + BIR:** ~94%
 - **Combined:** ~83%
 - **Focus:** [one line]

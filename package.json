@@ -14,7 +14,9 @@
     "ops:invoke-billing-edge": "node scripts/invoke-billing-edge-cron.mjs",
     "ops:notification-deliveries": "node scripts/run-notification-deliveries.mjs",
     "ops:setup-notification-cron": "node scripts/setup-notification-deliveries-cron.mjs",
+    "ops:setup-production-cron": "node scripts/setup-production-cron.mjs",
     "ops:push-email-secrets": "node scripts/push-edge-email-secrets.mjs",
+    "ops:check-email": "node scripts/check-email-delivery.mjs",
     "preview": "vite preview"
   },
   "dependencies": {
