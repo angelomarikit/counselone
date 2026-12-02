@@ -27,6 +27,15 @@ Through **`20261129170000_firm_billing_bir_live.sql`** (includes SaaS payment fi
 - `20261129190000_firm_billing_finish.sql` — BIR invoice numbering, report RPCs, resend invoice email, SOA
 - `20261129200000_firm_billing_live_reports_bir.sql` — live report RPCs, WHT register, BIR calendar/readiness/working papers
 - `20261201120000_client_review_dec2026.sql` — manual invoice draft, draft VAT, retainer rollover months
+- `20261201140000_notification_deliveries_service_role_grants.sql` — Edge worker can flush email outbox
+- `20261202130000_service_role_public_grants.sql` — service_role grants on tables created after phase1
+
+## Verify (email)
+
+| Check | Command |
+|-------|---------|
+| Delivery worker | `npm run ops:notification-deliveries` → HTTP 200 |
+| Notification cron | `cron.job` → `counselone-notification-deliveries` |
 
 ## Verify
 

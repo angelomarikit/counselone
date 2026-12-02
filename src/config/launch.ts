@@ -7,7 +7,7 @@ export const LAUNCH_CONFIG = {
   /** Public marketing reflects production SaaS (not pilot). */
   productionMarketing: true,
   /** `/invite/accept` self-service invite signup */
-  inviteOnboardingEnabled: false,
+  inviteOnboardingEnabled: true,
   /** Skip “no firm workspace” screen (dev seeding only) */
   pilotSkipNoWorkspaceScreen: false,
   registrationBypassStep1Validation: false,

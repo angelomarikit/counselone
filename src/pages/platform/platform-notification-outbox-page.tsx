@@ -20,7 +20,7 @@ export function PlatformNotificationOutboxPage() {
     <div className="mx-auto w-full max-w-7xl space-y-6">
       <PageHeader
         title="Notification outbox"
-        description="Queued billing and trial reminders. Email rows stay pending until Resend is configured; in-app deliveries update when the daily scheduler runs."
+        description="Queued billing and trial reminders. Pending rows are sent by the notification delivery worker (pg_cron every 5 minutes) or immediately after invoice issue."
       />
 
       <div className="flex flex-wrap items-end gap-3">

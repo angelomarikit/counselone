@@ -4,7 +4,7 @@ export function OnboardingPausedPage() {
   return (
     <AuthLayout
       title="Onboarding is paused"
-      subtitle="New account registration and invitation acceptance are temporarily disabled during the pilot. Sign in with credentials issued by your administrator."
+      subtitle="Invitation acceptance is temporarily unavailable. Sign in with an existing account or contact your platform administrator."
     >
       <div className="space-y-4">
         <p className="text-sm leading-relaxed text-muted">

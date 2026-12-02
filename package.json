@@ -17,6 +17,7 @@
     "ops:setup-production-cron": "node scripts/setup-production-cron.mjs",
     "ops:push-email-secrets": "node scripts/push-edge-email-secrets.mjs",
     "ops:check-email": "node scripts/check-email-delivery.mjs",
+    "ops:rls-spot-check": "node scripts/rls-spot-check.mjs",
     "preview": "vite preview"
   },
   "dependencies": {

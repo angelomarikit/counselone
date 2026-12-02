@@ -16,7 +16,7 @@ export const NPC_REGISTRATION = {
 
 export const privacyPolicy = {
   title: 'Privacy Policy',
-  lastUpdated: 'August 31, 2026',
+  lastUpdated: 'December 2, 2026',
   sections: [
     {
       title: '1. Overview',
@@ -162,7 +162,7 @@ export const privacyPolicy = {
 
 export const termsOfService = {
   title: 'Terms of Service',
-  lastUpdated: 'April 16, 2025',
+  lastUpdated: 'December 2, 2026',
   sections: [
     {
       title: '1. Acceptance of Terms',

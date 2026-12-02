@@ -24,7 +24,7 @@ const links = [
     to: '/platform/ops/notification-outbox',
     icon: Bell,
     title: 'Notification outbox',
-    description: 'Queued billing and trial reminders (email stays pending until Resend is live).',
+    description: 'Billing and trial reminders queue to the notification outbox; Resend delivers on schedule.',
   },
 ] as const
 
