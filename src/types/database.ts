@@ -396,6 +396,7 @@ export interface Database {
           country_code: string | null
           notes: string | null
           is_client: boolean
+          billing_currency: string | null
           archived_at: string | null
           created_by: string | null
           created_at: string
@@ -416,6 +417,7 @@ export interface Database {
           country_code?: string | null
           notes?: string | null
           is_client?: boolean
+          billing_currency?: string | null
           created_by?: string | null
         }
         Update: {
@@ -431,6 +433,7 @@ export interface Database {
           country_code?: string | null
           notes?: string | null
           is_client?: boolean
+          billing_currency?: string | null
           archived_at?: string | null
         }
         Relationships: []
@@ -479,6 +482,7 @@ export interface Database {
           docket_number: string | null
           jurisdiction: string | null
           is_restricted: boolean
+          billing_currency: string | null
           source_lead_id: string | null
           archived_at: string | null
           created_by: string | null
@@ -511,6 +515,7 @@ export interface Database {
           docket_number?: string | null
           jurisdiction?: string | null
           is_restricted?: boolean
+          billing_currency?: string | null
           source_lead_id?: string | null
           created_by?: string | null
         }
@@ -1580,7 +1585,11 @@ export interface Database {
         Returns: undefined
       }
       firm_resend_client_invoice_notification: {
-        Args: { p_firm_id: string; p_invoice_id: string }
+        Args: {
+          p_firm_id: string
+          p_invoice_id: string
+          p_recipient_contact_ids?: string[] | null
+        }
         Returns: Json
       }
       get_firm_invoice_numbering_status: {
@@ -1894,7 +1903,22 @@ export interface Database {
           p_invoice_id: string
           p_due_date?: string | null
           p_notify_client?: boolean
+          p_recipient_contact_ids?: string[] | null
         }
+        Returns: Json
+      }
+      list_invoice_email_recipients: {
+        Args: { p_firm_id: string; p_invoice_id: string }
+        Returns: {
+          contact_id: string
+          display_name: string
+          email: string
+          is_primary: boolean
+          party_role: string | null
+        }[]
+      }
+      get_retainer_period_summary: {
+        Args: { p_firm_id: string; p_retainer_id: string }
         Returns: Json
       }
       get_firm_invoice_document: {

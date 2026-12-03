@@ -1,4 +1,4 @@
-import { type ReactNode, useMemo, useState } from 'react'
+import { type ReactNode, useEffect, useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { BadgeDollarSign, FileText, Plus, Wallet } from 'lucide-react'
 import { Alert } from '@/components/ui/alert'
@@ -18,6 +18,7 @@ import { formatMoney } from '@/lib/money'
 import { resendClientInvoiceNotification } from '@/features/finance/billing-notifications-api'
 import { flushFirmPendingEmails } from '@/lib/flush-firm-emails'
 import { downloadInvoicePdf, fetchFirmInvoiceDocument } from '@/features/finance/invoice-document'
+import { InvoiceRecipientDialog } from '@/features/billing/invoice-recipient-dialog'
 import { formatUserError } from '@/lib/user-messages'
 import { supabase } from '@/lib/supabase'
 import { cn } from '@/lib/utils'
@@ -57,15 +58,42 @@ export function BillingPanel({ firmId }: { firmId: string }) {
   const [manualVat, setManualVat] = useState(false)
   const [manualDesc, setManualDesc] = useState('')
   const [manualAmount, setManualAmount] = useState('')
+  const [recipientInvoiceId, setRecipientInvoiceId] = useState<string | null>(null)
+  const [recipientMode, setRecipientMode] = useState<'issue' | 'resend'>('issue')
 
   const mattersQuery = useQuery({
     queryKey: ['billing-matter-options', firmId],
     enabled: hasPermission('billing.create'),
     queryFn: async () => {
-      const { data } = await supabase.from('matters').select('id, reference_number, title').eq('firm_id', firmId).limit(100)
+      const { data } = await supabase
+        .from('matters')
+        .select('id, reference_number, title, billing_currency, client_contact_id')
+        .eq('firm_id', firmId)
+        .limit(100)
       return data ?? []
     },
   })
+
+  useEffect(() => {
+    if (!manualMatterId) return
+    const row = (mattersQuery.data ?? []).find((m) => m.id === manualMatterId) as
+      | { billing_currency?: string | null; client_contact_id?: string | null }
+      | undefined
+    if (row?.billing_currency) {
+      setManualCurrency(normalizeCurrencyCode(row.billing_currency))
+      return
+    }
+    if (row?.client_contact_id) {
+      void supabase
+        .from('contacts')
+        .select('billing_currency')
+        .eq('id', row.client_contact_id)
+        .maybeSingle()
+        .then(({ data }) => {
+          if (data?.billing_currency) setManualCurrency(normalizeCurrencyCode(data.billing_currency))
+        })
+    }
+  }, [manualMatterId, mattersQuery.data])
 
   const unbilledQuery = useQuery({
     queryKey: ['unbilled-time', firmId, draftMatterId],
@@ -180,7 +208,7 @@ export function BillingPanel({ firmId }: { firmId: string }) {
     }
   }
 
-  const issue = async (invoiceId: string) => {
+  const issueWithRecipients = async (invoiceId: string, contactIds: string[]) => {
     setError(null)
     await supabase.rpc('update_draft_invoice_vat', {
       p_firm_id: firmId,
@@ -191,12 +219,13 @@ export function BillingPanel({ firmId }: { firmId: string }) {
       p_firm_id: firmId,
       p_invoice_id: invoiceId,
       p_notify_client: true,
+      p_recipient_contact_ids: contactIds,
     })
     if (iErr) setError(formatUserError(iErr, 'Could not issue invoice.'))
     else {
-      const notify = data as { notification?: { skipped_email?: boolean; queued_email?: boolean } } | null
+      const notify = data as { notification?: { skipped_email?: boolean; queued_email_count?: number } } | null
       if (notify?.notification?.skipped_email) {
-        setError('Invoice issued. No client email on file — add contact email to queue delivery.')
+        setError('Invoice issued. No recipients selected or no email on file.')
       } else {
         try {
           await flushFirmPendingEmails(firmId)
@@ -209,10 +238,15 @@ export function BillingPanel({ firmId }: { firmId: string }) {
     }
   }
 
-  const resendEmail = async (invoiceId: string) => {
+  const openIssueRecipients = (invoiceId: string) => {
+    setRecipientMode('issue')
+    setRecipientInvoiceId(invoiceId)
+  }
+
+  const resendWithRecipients = async (invoiceId: string, contactIds: string[]) => {
     setError(null)
     try {
-      await resendClientInvoiceNotification(firmId, invoiceId)
+      await resendClientInvoiceNotification(firmId, invoiceId, contactIds)
       try {
         await flushFirmPendingEmails(firmId)
       } catch {
@@ -221,6 +255,11 @@ export function BillingPanel({ firmId }: { firmId: string }) {
     } catch (e) {
       setError(formatUserError(e, 'Could not queue invoice email.'))
     }
+  }
+
+  const openResendRecipients = (invoiceId: string) => {
+    setRecipientMode('resend')
+    setRecipientInvoiceId(invoiceId)
   }
 
   const downloadPdf = async (invoiceId: string) => {
@@ -501,14 +540,14 @@ export function BillingPanel({ firmId }: { firmId: string }) {
                                   PDF
                                 </Button>
                                 {hasPermission('billing.issue') ? (
-                                  <Button type="button" size="sm" variant="ghost" onClick={() => void resendEmail(inv.id)}>
+                                  <Button type="button" size="sm" variant="ghost" onClick={() => openResendRecipients(inv.id)}>
                                     Resend email
                                   </Button>
                                 ) : null}
                               </>
                             ) : null}
                             {inv.status === 'draft' && hasPermission('billing.issue') ? (
-                              <Button type="button" size="sm" variant="secondary" onClick={() => void issue(inv.id)}>
+                              <Button type="button" size="sm" variant="secondary" onClick={() => openIssueRecipients(inv.id)}>
                                 Issue
                               </Button>
                             ) : null}
@@ -527,6 +566,25 @@ export function BillingPanel({ firmId }: { firmId: string }) {
       <p className="text-xs text-muted">
         Issuing queues client email; Resend sends immediately when Edge secrets are set. PDF uses live invoice lines.
       </p>
+
+      {recipientInvoiceId ? (
+        <InvoiceRecipientDialog
+          open
+          firmId={firmId}
+          invoiceId={recipientInvoiceId}
+          title={recipientMode === 'issue' ? 'Issue invoice' : 'Resend invoice email'}
+          confirmLabel={recipientMode === 'issue' ? 'Issue & send' : 'Send'}
+          onCancel={() => setRecipientInvoiceId(null)}
+          onConfirm={async (ids) => {
+            if (recipientMode === 'issue') {
+              await issueWithRecipients(recipientInvoiceId, ids)
+            } else {
+              await resendWithRecipients(recipientInvoiceId, ids)
+            }
+            setRecipientInvoiceId(null)
+          }}
+        />
+      ) : null}
     </div>
   )
 }

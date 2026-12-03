@@ -47,7 +47,7 @@ export const MARKETING_PRICING_CATALOG = {
       name: 'Starter',
       description: 'Core matters, documents, and intake for solo practitioners.',
       monthlyPrice: { USD: 2900, PHP: 149900 },
-      highlights: ['Matters & documents', 'Tasks & calendar', 'Client intake'],
+      highlights: ['Matters & documents', 'Tasks & calendar', 'Google & Outlook calendar sync', 'Client intake'],
     },
     {
       id: 'professional' as const,
@@ -165,6 +165,7 @@ export function calculateMarketingPrice(selection: PricingSelection): PricingBre
   let monthlyRecurring = packageMonthly
 
   for (const addonId of selection.addonIds) {
+    if (selection.packageId === 'essential' && addonId === 'integrations_plus') continue
     const addon = addons.find((a) => a.id === addonId)
     if (!addon) continue
     if (addon.billing === 'one_time') {

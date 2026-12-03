@@ -89,7 +89,7 @@ export function ContactsPage() {
               ) : null}
               {hasPermission('contact.archive') ? (
                 <Button type="button" size="sm" variant="ghost" onClick={() => void archiveContact(row)}>
-                  <Trash2 className="h-3.5 w-3.5" /> Archive
+                  <Trash2 className="h-3.5 w-3.5" /> Remove
                 </Button>
               ) : null}
             </div>
@@ -127,7 +127,7 @@ export function ContactsPage() {
     setEditId(row.id)
     const { data, error: qErr } = await supabase
       .from('contacts')
-      .select('kind, display_name, email, phone, organization_name, job_title, is_client, notes')
+      .select('kind, display_name, email, phone, organization_name, job_title, is_client, notes, billing_currency')
       .eq('id', row.id)
       .single()
     if (qErr || !data) {
@@ -143,6 +143,7 @@ export function ContactsPage() {
       job_title: data.job_title ?? '',
       is_client: Boolean(data.is_client),
       notes: data.notes ?? '',
+      billing_currency: data.billing_currency === 'USD' ? 'USD' : data.billing_currency === 'PHP' ? 'PHP' : undefined,
     })
     setShowCreate(true)
   }
@@ -171,6 +172,7 @@ export function ContactsPage() {
       job_title: values.job_title?.trim() || null,
       is_client: values.is_client,
       notes: values.notes?.trim() || null,
+      billing_currency: values.billing_currency ?? null,
     }
     const insErr = editId
       ? (

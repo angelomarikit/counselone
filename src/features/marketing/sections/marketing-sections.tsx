@@ -43,11 +43,11 @@ export function HeroSection() {
             Legal practice management, reimagined
           </p>
           <h1 className="mt-4 font-display text-[clamp(2rem,4vw,3.15rem)] leading-[1.08] font-semibold text-midnight-navy">
-            Practice management built for solo lawyers and small firms
+            Everything your legal practice needs. In one place.
           </h1>
           <p className="mt-5 max-w-[26rem] text-base leading-[1.55] text-pretty text-slate-teal sm:max-w-[28rem] md:max-w-[30rem] lg:max-w-[32rem] xl:max-w-[34rem]">
-            CounselOne brings matters, documents, workflows, billing and client funds into one workspace—so you can run a
-            modern practice without enterprise software overhead.
+            Everything your legal practice needs, seamlessly integrated and refreshingly simple—for solo lawyers and small
+            firms.
           </p>
           <div className="mt-8 flex flex-wrap gap-3">
             <MarketingTrialCtaLink className="h-11 rounded-lg bg-muted-gold px-5 text-sm font-medium text-white hover:bg-[#a68850] sm:text-base" />

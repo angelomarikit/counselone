@@ -9,6 +9,7 @@ export const contactFormSchema = z.object({
   job_title: z.string().optional(),
   is_client: z.boolean(),
   notes: z.string().optional(),
+  billing_currency: z.enum(['PHP', 'USD']).optional(),
 })
 
 export type ContactFormValues = z.infer<typeof contactFormSchema>

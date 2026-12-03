@@ -57,11 +57,10 @@ export function AuthLayout({
 
           <ContentBlock>
             <h2 className="max-w-lg text-3xl leading-snug font-semibold tracking-tight text-white xl:text-4xl">
-              Legal practice management built for serious firms.
+              Everything your legal practice needs. In one place.
             </h2>
             <p className="mt-4 max-w-md text-sm leading-relaxed text-white/65">
-              CounselOne unifies matters, billing, documents and governance in one enterprise
-              workspace — with tenant isolation and permissions enforced from day one.
+              Seamlessly integrated and refreshingly simple — built for solo lawyers and small firms.
             </p>
             <ul className="mt-10 space-y-5">
               {FEATURES.map(({ icon: Icon, title: featureTitle, description }) => (

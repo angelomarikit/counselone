@@ -174,7 +174,9 @@ export function MarketingPricingSection({
           <div>
             <p className="mb-3 text-sm font-semibold text-midnight-navy">Optional add-ons</p>
             <div className="grid gap-3 sm:grid-cols-2">
-              {addons.map((addon) => {
+              {addons
+                .filter((addon) => !(selection.packageId === 'essential' && addon.id === 'integrations_plus'))
+                .map((addon) => {
                 const currency = selection.currency
                 const addonPrice =
                   addon.billing === 'one_time' && 'oneTimePrice' in addon

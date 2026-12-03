@@ -1,0 +1,29 @@
+# Customer comments checklist (3 December 2026)
+
+**Source:** `CounselOne-Comments-3-December-2026.pptx`  
+**Implementation pass:** 2026-12-03 — migration `20261203120000_customer_comments_dec2026.sql` + frontend  
+**Apply DB:** `npx supabase db push --linked` then **redeploy Vercel**
+
+| Slide | Ask | Status |
+|-------|-----|--------|
+| 1 | Solo/small firms + tagline | **Done** — hero, login sidebar, `MARKETING_TAGLINE` |
+| 2 | Package pricing | **Done** — Starter / Practice / Enterprise catalog |
+| 4 | Pilot ₱999 / ₱1,490 until Jan | **Done** — marketing + checkout use `calculateMarketingPrice` |
+| 6 | Multi-recipient invoice email | **Done** — `list_invoice_email_recipients` + issue/resend checkboxes |
+| 7 | Edit/delete clients | **Done** — edit + archive (“Remove”) |
+| 8 | Manual billing | **Done** — manual draft + prominent billing card |
+| 9 | Retainer + rollover months + monthly tracking | **Done (MVP)** — `rollover_months`, `advance_retainer_periods`, `get_retainer_period_summary` |
+| 10 | Timer, VAT, currency on billing | **Done** — timer; VAT toggles; currency on manual/issue |
+| 13 | “Everything… in one place.” | **Done** — hero + login |
+| 14 | Calendar in Starter; add-on prices | **Partial** — calendar included in Starter; add-ons in catalog (confirm $ with customer deck image) |
+| 17 | “Seamlessly integrated…” | **Done** — hero subcopy + login |
+| 18 | One Partner tagline | **Done** — wordmark |
+| 19 | Matter save permission | **Done** — RLS fix for `matter_parties` / `matter_members` on create |
+| 20–21 | Manual billing + time blocked | **Unblock** after DB push + deploy |
+| 22 | USD/PHP per client; demo data | **Partial** — `contacts.billing_currency` + matter default on manual invoice; marketing GIF still labeled demo |
+
+## Deploy checklist
+
+1. `npx supabase db push --linked`
+2. Vercel production deploy (current `main`)
+3. UAT: create matter → manual invoice → issue with recipient checkboxes → retainer with rollover months

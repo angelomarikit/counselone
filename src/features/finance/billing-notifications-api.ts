@@ -41,10 +41,15 @@ export async function saveBillingNotificationSettings(
   if (error) throw error
 }
 
-export async function resendClientInvoiceNotification(firmId: string, invoiceId: string) {
+export async function resendClientInvoiceNotification(
+  firmId: string,
+  invoiceId: string,
+  recipientContactIds?: string[],
+) {
   const { data, error } = await supabase.rpc('firm_resend_client_invoice_notification', {
     p_firm_id: firmId,
     p_invoice_id: invoiceId,
+    p_recipient_contact_ids: recipientContactIds?.length ? recipientContactIds : undefined,
   })
   if (error) throw error
   return data as { queued?: boolean }

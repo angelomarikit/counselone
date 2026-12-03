@@ -29,6 +29,7 @@ Through **`20261129170000_firm_billing_bir_live.sql`** (includes SaaS payment fi
 - `20261201120000_client_review_dec2026.sql` — manual invoice draft, draft VAT, retainer rollover months
 - `20261201140000_notification_deliveries_service_role_grants.sql` — Edge worker can flush email outbox
 - `20261202130000_service_role_public_grants.sql` — service_role grants on tables created after phase1
+- `20261203120000_customer_comments_dec2026.sql` — matter RLS, multi-recipient invoice email, billing currency, retainer periods
 
 ## Verify (email)
 

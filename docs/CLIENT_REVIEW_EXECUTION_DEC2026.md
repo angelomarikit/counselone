@@ -1,7 +1,9 @@
 # Client review execution report (1 Dec 2026 PDF)
 
 **Executed:** 2026-12-01  
-**Scope:** Implement product/marketing items from client comments PDF; **email (Resend) excluded** per owner.
+**Scope:** Implement product/marketing items from client comments PDF; **email (Resend) excluded** per owner at first.
+
+**Superseded for tracking:** Use [CUSTOMER_COMMENTS_CHECKLIST_DEC2026.md](CUSTOMER_COMMENTS_CHECKLIST_DEC2026.md) for the **3 Dec 2026 PPTX** (includes slides 13–22 not in the original table).
 
 ## Summary
 
