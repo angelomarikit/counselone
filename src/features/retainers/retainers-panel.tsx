@@ -173,6 +173,7 @@ export function RetainersPanel({ firmId }: { firmId: string }) {
     else {
       setForm((s) => ({ ...s, title: '', fee_amount: '' }))
       await queryClient.invalidateQueries({ queryKey: ['retainer-agreements', firmId] })
+      await queryClient.invalidateQueries({ queryKey: ['retainer-period-summary', firmId] })
       if (data) selectRetainer(String(data))
     }
   }
@@ -194,6 +195,7 @@ export function RetainersPanel({ firmId }: { firmId: string }) {
     else {
       setTimeEntryId('')
       await queryClient.invalidateQueries({ queryKey: ['retainer-agreements', firmId] })
+      await queryClient.invalidateQueries({ queryKey: ['retainer-period-summary', firmId] })
       await queryClient.invalidateQueries({ queryKey: ['retainer-time-options', firmId] })
     }
   }
@@ -232,7 +234,7 @@ export function RetainersPanel({ firmId }: { firmId: string }) {
               </p>
             </div>
             {selectedRetainer ? (
-              <SelectedRetainerSummary retainer={selectedRetainer} />
+              <SelectedRetainerSummary firmId={firmId} retainer={selectedRetainer} />
             ) : (
               <div className="rounded-xl border border-white/10 bg-white/5 px-4 py-3 backdrop-blur-sm">
                 <p className="text-[10px] uppercase tracking-wider text-white/60">Register</p>
@@ -337,7 +339,7 @@ export function RetainersPanel({ firmId }: { firmId: string }) {
                         max="36"
                         value={form.rollover_months}
                         onChange={(e) => setForm((s) => ({ ...s, rollover_months: e.target.value }))}
-                        placeholder="e.g. 3 — stored for policy; expiry automation is next"
+                        placeholder="e.g. 3 — unused hours roll for this many months"
                       />
                     </Field>
                   </div>
@@ -505,7 +507,10 @@ export function RetainersPanel({ firmId }: { firmId: string }) {
               </div>
 
               {selectedRetainer ? (
-                <RegisterDetailTable rows={filteredRows} selectedId={selectedRetainerId} onSelect={selectRetainer} />
+                <>
+                  <RetainerMonthlyPanel firmId={firmId} retainerId={selectedRetainer.id} />
+                  <RegisterDetailTable rows={filteredRows} selectedId={selectedRetainerId} onSelect={selectRetainer} />
+                </>
               ) : (
                 <p className="p-8 text-center text-sm text-muted">
                   Select an agreement card to see details and apply time from the desk.
@@ -521,17 +526,108 @@ export function RetainersPanel({ firmId }: { firmId: string }) {
   )
 }
 
-function SelectedRetainerSummary({ retainer }: { retainer: RetainerRow }) {
-  const allowance = Number(retainer.included_hours) + Number(retainer.rollover_hours)
-  const used = Number(retainer.hours_used)
+type RetainerPeriodSummary = {
+  period_month: string
+  included_hours: number
+  rollover_in_hours: number
+  hours_used: number
+  rollover_out_hours: number
+  expiring_rollover_hours: number
+  rollover_months: number
+}
+
+function parseRetainerPeriodSummary(raw: unknown): RetainerPeriodSummary | null {
+  if (!raw || typeof raw !== 'object') return null
+  const o = raw as Record<string, unknown>
+  const period = typeof o.period_month === 'string' ? o.period_month : ''
+  if (!period) return null
+  return {
+    period_month: period,
+    included_hours: Number(o.included_hours) || 0,
+    rollover_in_hours: Number(o.rollover_in_hours) || 0,
+    hours_used: Number(o.hours_used) || 0,
+    rollover_out_hours: Number(o.rollover_out_hours) || 0,
+    expiring_rollover_hours: Number(o.expiring_rollover_hours) || 0,
+    rollover_months: Number(o.rollover_months) || 0,
+  }
+}
+
+function useRetainerPeriodSummary(firmId: string, retainerId: string) {
+  return useQuery({
+    queryKey: ['retainer-period-summary', firmId, retainerId],
+    enabled: Boolean(firmId && retainerId),
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc('get_retainer_period_summary', {
+        p_firm_id: firmId,
+        p_retainer_id: retainerId,
+      })
+      if (error) throw error
+      return parseRetainerPeriodSummary(data)
+    },
+  })
+}
+
+function formatPeriodMonth(ymd: string): string {
+  const d = new Date(`${ymd}T12:00:00`)
+  if (Number.isNaN(d.getTime())) return ymd
+  return d.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })
+}
+
+function SelectedRetainerSummary({ firmId, retainer }: { firmId: string; retainer: RetainerRow }) {
+  const periodQuery = useRetainerPeriodSummary(firmId, retainer.id)
+  const summary = periodQuery.data
+  const allowance = summary
+    ? summary.included_hours + summary.rollover_in_hours
+    : Number(retainer.included_hours) + Number(retainer.rollover_hours)
+  const used = summary ? summary.hours_used : Number(retainer.hours_used)
   const remaining = allowance - used
   return (
     <div className="rounded-xl border border-white/10 bg-white/5 px-4 py-3 backdrop-blur-sm">
-      <p className="text-[10px] uppercase tracking-wider text-white/60">Selected</p>
+      <p className="text-[10px] uppercase tracking-wider text-white/60">
+        Selected · {summary?.period_month ? formatPeriodMonth(summary.period_month) : 'This month'}
+      </p>
       <p className="font-medium text-[#f4f2ed]">{retainer.title}</p>
       <p className="text-lg font-semibold tabular-nums">
-        {remaining.toFixed(2)}h <span className="text-sm font-normal text-white/70">left</span>
+        {remaining.toFixed(2)}h <span className="text-sm font-normal text-white/70">left this month</span>
       </p>
+      {summary && summary.expiring_rollover_hours > 0 ? (
+        <p className="mt-1 text-xs text-amber-200/90">
+          {summary.expiring_rollover_hours.toFixed(2)}h rollover expiring (policy {summary.rollover_months} mo.)
+        </p>
+      ) : null}
+    </div>
+  )
+}
+
+function RetainerMonthlyPanel({ firmId, retainerId }: { firmId: string; retainerId: string }) {
+  const periodQuery = useRetainerPeriodSummary(firmId, retainerId)
+  const summary = periodQuery.data
+  if (periodQuery.isLoading) {
+    return <p className="border-t border-border/60 p-4 text-sm text-muted">Loading monthly balance…</p>
+  }
+  if (!summary) return null
+  const allowance = summary.included_hours + summary.rollover_in_hours
+  const remaining = allowance - summary.hours_used
+  return (
+    <div className="border-t border-border/60 bg-warm-ivory/20 p-4">
+      <p className="text-sm font-medium text-midnight-navy">Monthly tracking — {formatPeriodMonth(summary.period_month)}</p>
+      <dl className="mt-3 grid gap-2 text-sm sm:grid-cols-2 lg:grid-cols-4">
+        <Metric label="Included" value={`${summary.included_hours.toFixed(2)}h`} />
+        <Metric label="Rollover in" value={`${summary.rollover_in_hours.toFixed(2)}h`} />
+        <Metric label="Used" value={`${summary.hours_used.toFixed(2)}h`} />
+        <Metric label="Remaining" value={`${remaining.toFixed(2)}h`} highlight={remaining <= 0} />
+        <Metric label="Rollover out" value={`${summary.rollover_out_hours.toFixed(2)}h`} />
+        <Metric label="Expiring rollover" value={`${summary.expiring_rollover_hours.toFixed(2)}h`} />
+      </dl>
+    </div>
+  )
+}
+
+function Metric({ label, value, highlight }: { label: string; value: string; highlight?: boolean }) {
+  return (
+    <div className="rounded-lg border border-border/60 bg-surface/80 px-3 py-2">
+      <dt className="text-[10px] font-semibold uppercase tracking-wider text-muted">{label}</dt>
+      <dd className={cn('mt-0.5 font-semibold tabular-nums text-midnight-navy', highlight && 'text-warning')}>{value}</dd>
     </div>
   )
 }

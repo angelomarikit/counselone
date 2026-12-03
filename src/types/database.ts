@@ -542,6 +542,7 @@ export interface Database {
           docket_number?: string | null
           jurisdiction?: string | null
           is_restricted?: boolean
+          billing_currency?: string | null
           archived_at?: string | null
         }
         Relationships: []

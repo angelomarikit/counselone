@@ -52,7 +52,11 @@ Deno.serve(async (req) => {
   }
 
   const supabase = createClient(url, serviceKey)
+  const asOf = new Date().toISOString().slice(0, 10)
   const { data, error } = await supabase.rpc('run_scheduled_billing_notifications')
+  const { data: retainerAdvance, error: retainerAdvanceError } = await supabase.rpc('advance_retainer_periods', {
+    p_as_of: asOf,
+  })
 
   const resendKey = Deno.env.get('RESEND_API_KEY')
   const emailFrom = Deno.env.get('EMAIL_FROM')
@@ -63,8 +67,17 @@ Deno.serve(async (req) => {
     delivery = await flushPendingNotificationDeliveries(supabase, { resendKey, emailFrom, limit: 50 })
   }
 
-  return new Response(JSON.stringify({ data, error: error?.message ?? null, delivery }), {
-    status: error ? 500 : 200,
-    headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-  })
+  return new Response(
+    JSON.stringify({
+      data,
+      error: error?.message ?? null,
+      retainer_advance: retainerAdvance,
+      retainer_advance_error: retainerAdvanceError?.message ?? null,
+      delivery,
+    }),
+    {
+      status: error ? 500 : 200,
+      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+    },
+  )
 })

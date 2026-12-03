@@ -1,10 +1,11 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Building2, User, UserPlus, X } from 'lucide-react'
 import {
   MatterCaseDetailsFields,
+  MatterBillingCurrencyField,
   MatterFormSection,
   MatterInformationFields,
   MatterTypePicker,
@@ -76,10 +77,35 @@ export function MatterCreateForm({
       docket_number: '',
       jurisdiction: 'Metro Manila, Philippines',
       is_restricted: false,
+      billing_currency: '',
     },
   })
 
   const matterCategory = form.watch('matter_category')
+  const watchedClientId = form.watch('client_contact_id')
+  const primaryClientContactId = useMemo(() => {
+    const fromParty = parties.find((p) => p.party_role === 'client')?.contact_id
+    return fromParty || watchedClientId || ''
+  }, [parties, watchedClientId])
+
+  useEffect(() => {
+    if (!primaryClientContactId) return
+    let cancelled = false
+    void (async () => {
+      const { data } = await supabase
+        .from('contacts')
+        .select('billing_currency')
+        .eq('id', primaryClientContactId)
+        .maybeSingle()
+      if (cancelled || !data?.billing_currency) return
+      if (data.billing_currency === 'USD' || data.billing_currency === 'PHP') {
+        form.setValue('billing_currency', data.billing_currency)
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [primaryClientContactId, form])
 
   const contactsQuery = useQuery({
     queryKey: ['contacts-options', firmId],
@@ -207,6 +233,8 @@ export function MatterCreateForm({
         responsible_user_id: leadId,
         ...litigation,
         is_restricted: values.is_restricted,
+        billing_currency:
+          values.billing_currency === 'USD' || values.billing_currency === 'PHP' ? values.billing_currency : null,
         created_by: user.user?.id ?? null,
       })
       .select('id')
@@ -289,6 +317,9 @@ export function MatterCreateForm({
             placeholder="Brief description of the matter…"
             {...form.register('description')}
           />
+        </div>
+        <div className="mt-4 max-w-xs">
+          <MatterBillingCurrencyField register={form.register} />
         </div>
       </MatterFormSection>
 

@@ -64,6 +64,24 @@ export function MatterTypePicker({
   )
 }
 
+export function MatterBillingCurrencyField({
+  register,
+}: {
+  register: UseFormRegister<MatterFormValues>
+}) {
+  return (
+    <div>
+      <Label htmlFor="billing_currency">Billing currency</Label>
+      <Select id="billing_currency" className="mt-1" {...register('billing_currency')}>
+        <option value="">Firm default</option>
+        <option value="PHP">PHP</option>
+        <option value="USD">USD</option>
+      </Select>
+      <p className="mt-1 text-xs text-muted">Used for manual invoices when not overridden at issue time.</p>
+    </div>
+  )
+}
+
 export function MatterInformationFields({
   register,
   errors,

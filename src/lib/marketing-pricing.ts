@@ -83,10 +83,12 @@ export const MARKETING_PRICING_CATALOG = {
     {
       id: 'integrations_plus' as const,
       name: 'Calendar Integrations',
-      description: 'Google Calendar and Microsoft Outlook export sync.',
+      description: 'Google Calendar and Microsoft Outlook export sync (included with Starter).',
       billing: 'per_seat' as AddonBilling,
       monthlyPrice: { USD: 900, PHP: 49900 },
       available: true,
+      /** Shown as included in package highlights — not sold as add-on for Starter. */
+      includedInPackages: ['essential'] as const,
     },
     {
       id: 'migration_onboarding' as const,

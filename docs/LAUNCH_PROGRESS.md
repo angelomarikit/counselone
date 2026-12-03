@@ -1,6 +1,6 @@
 # Launch progress snapshot
 
-**Last updated:** 2026-12-02  
+**Last updated:** 2026-12-03  
 **How to score:** “Done” = production-ready (live DB, real data paths, deliverable email/filing where applicable), not UI-only or sample data.
 
 Update this file when a material milestone lands (migrations applied, email live, finance wired off sample, etc.).
@@ -22,9 +22,9 @@ Update this file when a material milestone lands (migrations applied, email live
 | **Automated email delivery** | 12% | **~95%** (prod URL, cron, workers; owner inbox UAT optional attestation) |
 | Reminders + email templates + cron | 5% | ~98% |
 | Security / RBAC / platform vs firm separation | 8% | ~92% |
-| Deploy, env, UAT, runbook | 4% | ~98% |
+| Deploy, env, UAT, runbook | 4% | ~99% |
 
-**Top blockers:** Product owner signature + Auth SMTP in Dashboard (doc’d); not firm BIR.
+**Top blockers:** Vercel prod deploy of customer-comment UI; owner inbox UAT + LAUNCH_SIGNOFF; Auth SMTP in Dashboard (doc’d).
 
 **Completion index:** [SAAS_LAUNCH_COMPLETE.md](SAAS_LAUNCH_COMPLETE.md)
 

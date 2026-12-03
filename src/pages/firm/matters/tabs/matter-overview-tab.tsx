@@ -9,6 +9,7 @@ import { Alert } from '@/components/ui/alert'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { SaveSuccessModal } from '@/components/ui/save-success-modal'
 import {
+  MatterBillingCurrencyField,
   MatterCaseDetailsFields,
   MatterFormSection,
   MatterInformationFields,
@@ -41,6 +42,8 @@ function matterToFormValues(matter: MatterRecord): MatterFormValues {
     docket_number: matter.docket_number ?? '',
     jurisdiction: matter.jurisdiction ?? '',
     is_restricted: matter.is_restricted,
+    billing_currency:
+      matter.billing_currency === 'USD' ? 'USD' : matter.billing_currency === 'PHP' ? 'PHP' : '',
   }
 }
 
@@ -123,6 +126,8 @@ export function MatterOverviewTab({
         status: values.status,
         matter_category: values.matter_category,
         ...litigation,
+        billing_currency:
+          values.billing_currency === 'USD' || values.billing_currency === 'PHP' ? values.billing_currency : null,
       })
       .eq('id', matter.id)
     if (error) {
@@ -181,6 +186,10 @@ export function MatterOverviewTab({
               <Item label="Matter name" value={matter.title} />
               <Item label="Matter type" value={matter.matter_category === 'litigation' ? 'Litigation' : 'Non-litigation'} />
               <Item label="Status" value={matter.status.replaceAll('_', ' ')} />
+              <Item
+                label="Billing currency"
+                value={matter.billing_currency === 'USD' ? 'USD' : matter.billing_currency === 'PHP' ? 'PHP' : 'Firm default'}
+              />
               {matter.matter_category === 'litigation' ? (
                 <>
                   <Item label="Case title" value={matter.case_title ?? '—'} />
@@ -212,6 +221,9 @@ export function MatterOverviewTab({
                     className="mt-1 min-h-[80px] w-full rounded-md border border-border px-3 py-2 text-sm"
                     {...form.register('description')}
                   />
+                </div>
+                <div className="mt-4 max-w-xs">
+                  <MatterBillingCurrencyField register={form.register} />
                 </div>
               </MatterFormSection>
 

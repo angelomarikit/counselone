@@ -25,6 +25,7 @@ export const matterFormSchema = z
     docket_number: z.string().optional(),
     jurisdiction: z.string().optional(),
     is_restricted: z.boolean(),
+    billing_currency: z.enum(['PHP', 'USD']).optional().or(z.literal('')),
   })
   .superRefine((data, ctx) => {
     if (data.matter_category === 'litigation') {
