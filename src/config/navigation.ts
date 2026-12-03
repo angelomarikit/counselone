@@ -9,7 +9,6 @@ import {
   FileText,
   FolderOpen,
   Gavel,
-  Landmark,
   LayoutDashboard,
   Scale,
   CreditCard,
@@ -165,14 +164,6 @@ export const NAV_GROUPS: NavGroup[] = [
         icon: Wallet,
         permission: 'expense.read',
         phaseAvailable: 6,
-      },
-      {
-        id: 'finance-tax',
-        label: 'Firm Tax Compliance (BIR)',
-        path: 'finance/tax',
-        icon: Landmark,
-        permission: 'settings.read',
-        phaseAvailable: 5,
       },
       {
         id: 'finance-reports',

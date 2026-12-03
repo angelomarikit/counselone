@@ -42,7 +42,6 @@ import { FinanceInvoicesPage } from '@/pages/firm/finance/finance-invoices-page'
 import { FinancePaymentsPage } from '@/pages/firm/finance/finance-payments-page'
 import { FinanceReceivablesPage } from '@/pages/firm/finance/finance-receivables-page'
 import { FinanceRetainersTrustPage } from '@/pages/firm/finance/finance-retainers-trust-page'
-import { FinanceTaxPage } from '@/pages/firm/finance/finance-tax-page'
 import { FinanceReportsPage } from '@/pages/firm/finance/finance-reports-page'
 import { PlatformFinanceOverviewPage } from '@/pages/platform/finance/platform-finance-overview-page'
 import { PlatformFinanceSubscriptionBillingPage } from '@/pages/platform/finance/platform-finance-subscription-billing-page'
@@ -51,7 +50,6 @@ import { PlatformFinancePaymentsPage } from '@/pages/platform/finance/platform-f
 import { PlatformFinanceReceivablesPage } from '@/pages/platform/finance/platform-finance-receivables-page'
 import { PlatformFinanceRecurringPage } from '@/pages/platform/finance/platform-finance-recurring-page'
 import { PlatformFinanceExpensesPage } from '@/pages/platform/finance/platform-finance-expenses-page'
-import { PlatformFinanceTaxPage } from '@/pages/platform/finance/platform-finance-tax-page'
 import { PlatformFinanceReportsPage } from '@/pages/platform/finance/platform-finance-reports-page'
 import { PlatformFinanceBillingSettingsPage } from '@/pages/platform/finance/platform-finance-settings-page'
 import { PlatformPaymentSettingsPage } from '@/pages/platform/finance/platform-payment-settings-page'
@@ -132,7 +130,7 @@ export const router = createBrowserRouter([
           { path: 'finance/payments', element: <FinancePaymentsPage /> },
           { path: 'finance/receivables', element: <FinanceReceivablesPage /> },
           { path: 'finance/retainers-trust', element: <FinanceRetainersTrustPage /> },
-          { path: 'finance/tax', element: <FinanceTaxPage /> },
+          { path: 'finance/tax', element: <Navigate to="../finance/overview" replace /> },
           { path: 'finance/reports', element: <FinanceReportsPage /> },
           { path: 'finance/billing-settings', element: <Navigate to="../settings" replace /> },
           { path: 'finance/email-templates', element: <Navigate to="../settings" replace /> },
@@ -170,7 +168,7 @@ export const router = createBrowserRouter([
               { path: 'finance/receivables', element: <PlatformFinanceReceivablesPage /> },
               { path: 'finance/recurring-billing', element: <PlatformFinanceRecurringPage /> },
               { path: 'finance/expenses', element: <PlatformFinanceExpensesPage /> },
-              { path: 'finance/tax', element: <PlatformFinanceTaxPage /> },
+              { path: 'finance/tax', element: <Navigate to="../finance/overview" replace /> },
               { path: 'finance/reports', element: <PlatformFinanceReportsPage /> },
               { path: 'finance/billing-settings', element: <PlatformFinanceBillingSettingsPage /> },
               { path: 'subscriptions', element: <Navigate to="../finance/subscription-billing" replace /> },

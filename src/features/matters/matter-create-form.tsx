@@ -21,7 +21,6 @@ import { Label } from '@/components/ui/label'
 import { Select } from '@/components/ui/select'
 import { matterFormSchema, type MatterFormValues } from '@/lib/validations/matter'
 import { supabase } from '@/lib/supabase'
-import { useFirm } from '@/features/firms/firm-provider'
 
 type PendingParty = {
   contact_id: string
@@ -44,10 +43,9 @@ export function MatterCreateForm({
   onCreated: (matterId: string) => void
   onCancel: () => void
 }) {
-  const { hasPermission } = useFirm()
   const [error, setError] = useState<string | null>(null)
   const [success, setSuccess] = useState<{ title: string; message: string; matterId: string } | null>(null)
-  const canCreateContact = hasPermission('contact.create')
+  const canCreateContact = Boolean(firmId)
   const [parties, setParties] = useState<PendingParty[]>([])
   const [existingContactId, setExistingContactId] = useState('')
   const [inlineContact, setInlineContact] = useState<{

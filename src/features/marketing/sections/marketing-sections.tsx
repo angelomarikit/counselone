@@ -60,7 +60,7 @@ export function HeroSection() {
             </button>
           </div>
           <ul className="mt-8 flex flex-col gap-2 text-sm text-slate-teal sm:flex-row sm:flex-wrap sm:gap-x-6">
-            {['All-in-one legal workspace', 'Sized for small practices', 'Billing and BIR-ready workflows'].map((item) => (
+            {['All-in-one legal workspace', 'Sized for small practices', 'Billing and client fund workflows'].map((item) => (
               <li key={item} className="flex items-center gap-2">
                 <Check className="h-4 w-4 shrink-0 text-muted-gold" aria-hidden />
                 {item}

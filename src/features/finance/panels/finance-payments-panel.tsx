@@ -5,7 +5,11 @@ import { Alert } from '@/components/ui/alert'
 import { AppLoader } from '@/components/layout/app-loader'
 import { Button } from '@/components/ui/button'
 import { FinanceDataTable } from '@/features/finance/components/finance-data-table'
-import { FinanceFiltersBar } from '@/features/finance/components/finance-filters-bar'
+import {
+  EMPTY_FINANCE_FILTERS,
+  FinanceFiltersBar,
+  type FinanceFiltersValue,
+} from '@/features/finance/components/finance-filters-bar'
 import { FinanceSectionTabs } from '@/features/finance/components/finance-section-tabs'
 import { fetchFirmBirTaxSummary, fetchFirmPayments } from '@/features/finance/firm-finance-api'
 import { fetchFirmPaymentReconciliationSummary } from '@/features/finance/firm-finance-reports-api'
@@ -25,6 +29,7 @@ export function FinancePaymentsPanel({ suppressBanner = false }: { suppressBanne
   const { firmId } = useParams<{ firmId: string }>()
   const { firm } = useFirm()
   const [tab, setTab] = useState('history')
+  const [filters, setFilters] = useState<FinanceFiltersValue>(EMPTY_FINANCE_FILTERS)
 
   const taxQuery = useQuery({
     queryKey: ['firm-bir-tax-summary', firmId, firm?.default_currency],
@@ -52,7 +57,13 @@ export function FinancePaymentsPanel({ suppressBanner = false }: { suppressBanne
     return <Alert variant="error">{formatUserError(paymentsQuery.error, 'Could not load payments.')}</Alert>
   }
 
-  const all = paymentsQuery.data ?? []
+  const allRaw = paymentsQuery.data ?? []
+  const all = allRaw.filter((p) => {
+    if (filters.dateFrom && (p.paid_on ?? '') < filters.dateFrom) return false
+    if (filters.dateTo && (p.paid_on ?? '9999-12-31') > filters.dateTo) return false
+    if (filters.clientName && p.client_name !== filters.clientName) return false
+    return true
+  })
   const rows =
     tab === 'unallocated'
       ? all.filter((p) => p.unallocated > 0.009)
@@ -71,7 +82,7 @@ export function FinancePaymentsPanel({ suppressBanner = false }: { suppressBanne
   return (
     <>
       <FinanceSectionTabs tabs={TABS} active={tab} onChange={setTab} />
-      <FinanceFiltersBar />
+      <FinanceFiltersBar value={filters} onApply={setFilters} />
       <p className="mb-4 text-sm text-muted">
         Collections recorded against client invoices. To record a new payment, open{' '}
         {firmId ? (

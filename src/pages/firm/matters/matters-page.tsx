@@ -17,7 +17,6 @@ import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
-import { useFirm } from '@/features/firms/firm-provider'
 import { MatterCreateForm } from '@/features/matters/matter-create-form'
 import { supabase } from '@/lib/supabase'
 
@@ -36,7 +35,6 @@ const columnHelper = legacyCreateColumnHelper<MatterRow>()
 
 export function MattersPage() {
   const { firmId } = useParams<{ firmId: string }>()
-  const { hasPermission } = useFirm()
   const queryClient = useQueryClient()
   const [, setSearchParams] = useSearchParams()
   const [showCreate, setShowCreate] = useState(() => {
@@ -60,7 +58,7 @@ export function MattersPage() {
   const [statusFilter, setStatusFilter] = useState<string>('all')
   const query = useQuery({
     queryKey: ['matters', firmId],
-    enabled: Boolean(firmId && hasPermission('matter.read')),
+    enabled: Boolean(firmId),
     queryFn: async () => {
       const { data, error: qErr } = await supabase
         .from('matters')
@@ -120,21 +118,15 @@ export function MattersPage() {
     initialState: { pagination: { pageSize: 15, pageIndex: 0 } },
   })
 
-  if (!hasPermission('matter.read')) {
-    return <Alert variant="warning">You do not have permission to view matters.</Alert>
-  }
-
   return (
     <>
       <PageHeader
         title="Matters"
         description="Central register of legal matters for this firm."
         actions={
-          hasPermission('matter.create') ? (
-            <Button type="button" onClick={() => setCreateOpen(!showCreate)}>
-              <Plus className="h-4 w-4" /> New matter
-            </Button>
-          ) : null
+          <Button type="button" onClick={() => setCreateOpen(!showCreate)}>
+            <Plus className="h-4 w-4" /> New matter
+          </Button>
         }
       />
 

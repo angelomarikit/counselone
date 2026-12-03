@@ -80,7 +80,7 @@ export function FinanceInvoicePreview({
             {tin ? (
               <p className="mt-2 text-muted">TIN: {tin}</p>
             ) : (
-              <p className="mt-2 text-xs text-muted">Add TIN under Finance → Tax (BIR profile).</p>
+              <p className="mt-2 text-xs text-muted">Add tax ID in Firm Settings.</p>
             )}
           </div>
         </div>

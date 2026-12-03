@@ -6,7 +6,11 @@ import { Button } from '@/components/ui/button'
 import { Alert } from '@/components/ui/alert'
 import { AppLoader } from '@/components/layout/app-loader'
 import { FinanceDataTable } from '@/features/finance/components/finance-data-table'
-import { FinanceFiltersBar } from '@/features/finance/components/finance-filters-bar'
+import {
+  EMPTY_FINANCE_FILTERS,
+  FinanceFiltersBar,
+  type FinanceFiltersValue,
+} from '@/features/finance/components/finance-filters-bar'
 import { FinanceInvoicePreview } from '@/features/finance/panels/finance-invoice-preview'
 import { FinanceSectionTabs } from '@/features/finance/components/finance-section-tabs'
 import { fetchFirmInvoices } from '@/features/finance/firm-finance-api'
@@ -42,6 +46,7 @@ function isOverdue(row: { status: string; due_date: string | null; total: number
 export function FinanceInvoicesPanel() {
   const { firmId } = useParams<{ firmId: string }>()
   const [tab, setTab] = useState('register')
+  const [filters, setFilters] = useState<FinanceFiltersValue>(EMPTY_FINANCE_FILTERS)
   const [previewId, setPreviewId] = useState<string | null>(null)
 
   const invoicesQuery = useQuery({
@@ -57,16 +62,20 @@ export function FinanceInvoicesPanel() {
   })
 
   const rows = useMemo(() => {
-    const all = invoicesQuery.data ?? []
-    if (tab === 'register') return all
-    if (tab === 'overdue') return all.filter(isOverdue)
-    if (tab === 'drafts') return all.filter((i) => i.status === 'draft')
-    if (tab === 'issued') return all.filter((i) => i.status === 'issued' && !isOverdue(i))
-    if (tab === 'partial') return all.filter((i) => i.status === 'partially_paid')
-    if (tab === 'paid') return all.filter((i) => i.status === 'paid')
-    if (tab === 'void') return all.filter((i) => i.status === 'void')
-    return all
-  }, [invoicesQuery.data, tab])
+    let list = invoicesQuery.data ?? []
+    if (filters.dateFrom) list = list.filter((i) => (i.issue_date ?? '') >= filters.dateFrom)
+    if (filters.dateTo) list = list.filter((i) => (i.issue_date ?? '9999-12-31') <= filters.dateTo)
+    if (filters.clientName) list = list.filter((i) => i.client_name === filters.clientName)
+    if (filters.matterRef) list = list.filter((i) => (i.matter_label ?? '').startsWith(filters.matterRef))
+    if (tab === 'register') return list
+    if (tab === 'overdue') return list.filter(isOverdue)
+    if (tab === 'drafts') return list.filter((i) => i.status === 'draft')
+    if (tab === 'issued') return list.filter((i) => i.status === 'issued' && !isOverdue(i))
+    if (tab === 'partial') return list.filter((i) => i.status === 'partially_paid')
+    if (tab === 'paid') return list.filter((i) => i.status === 'paid')
+    if (tab === 'void') return list.filter((i) => i.status === 'void')
+    return list
+  }, [invoicesQuery.data, tab, filters])
 
   if (!firmId) return null
 
@@ -92,7 +101,7 @@ export function FinanceInvoicesPanel() {
         </Alert>
       ) : null}
       <FinanceSectionTabs tabs={TABS} active={tab} onChange={setTab} />
-      <FinanceFiltersBar />
+      <FinanceFiltersBar value={filters} onApply={setFilters} />
       <div className="mb-6 flex flex-wrap gap-2">
         <Link
           to={`/app/${firmId}/billing`}

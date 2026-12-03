@@ -50,8 +50,7 @@ export function FirmWhtRegisterPanel({ firmId }: { firmId: string }) {
   return (
     <div className="space-y-6">
       <Alert variant="info">
-        Record Form 2307 certificates your firm issued to clients. This does not file with BIR — export from Reports →
-        Withholding tax summary.
+        Record withholding tax (Form 2307) certificates issued to clients and export summaries from Financial Reports.
       </Alert>
 
       {reg ? (

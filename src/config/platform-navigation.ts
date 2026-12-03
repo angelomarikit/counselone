@@ -6,7 +6,6 @@ import {
   ClipboardList,
   History,
   Inbox,
-  Landmark,
   LayoutDashboard,
   Mail,
   Receipt,
@@ -38,7 +37,6 @@ export const PLATFORM_NAV_BILLING_FINANCE: PlatformNavItem[] = [
   { to: '/platform/finance/receivables', label: 'Accounts Receivable', icon: ClipboardList, end: false },
   { to: '/platform/finance/expenses', label: 'Expenses', icon: Wallet, end: false },
   { to: '/platform/finance/reports', label: 'Financial Reports', icon: BarChart3, end: false },
-  { to: '/platform/finance/tax', label: 'Tax Compliance (BIR)', icon: Landmark, end: false },
   { to: '/platform/finance/payment-settings', label: 'Payment Settings', icon: Wrench, end: false },
   { to: '/platform/finance/billing-settings', label: 'Billing Settings', icon: Settings, end: false },
 ]

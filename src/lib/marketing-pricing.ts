@@ -54,7 +54,7 @@ export const MARKETING_PRICING_CATALOG = {
       name: 'Practice',
       description: 'Time, billing, trust, and collections for small firms.',
       monthlyPrice: { USD: 4900, PHP: 249900 },
-      highlights: ['Time & billing', 'Trust accounts', 'BIR working papers'],
+      highlights: ['Time & billing', 'Trust accounts', 'Financial reporting'],
       popular: true,
     },
     {

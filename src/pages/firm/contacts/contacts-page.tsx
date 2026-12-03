@@ -21,7 +21,6 @@ import { SAVE_SUCCESS, formatUserError } from '@/lib/user-messages'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
-import { useFirm } from '@/features/firms/firm-provider'
 import { ContactCreateModal } from '@/features/contacts/contact-create-modal'
 import { contactFormSchema, type ContactFormValues } from '@/lib/validations/contact'
 import { supabase } from '@/lib/supabase'
@@ -39,7 +38,6 @@ const col = legacyCreateColumnHelper<ContactRow>()
 
 export function ContactsPage() {
   const { firmId } = useParams<{ firmId: string }>()
-  const { hasPermission } = useFirm()
   const queryClient = useQueryClient()
   const [showCreate, setShowCreate] = useState(false)
   const [editId, setEditId] = useState<string | null>(null)
@@ -49,7 +47,7 @@ export function ContactsPage() {
 
   const query = useQuery({
     queryKey: ['contacts', firmId],
-    enabled: Boolean(firmId && hasPermission('contact.read')),
+    enabled: Boolean(firmId),
     queryFn: async () => {
       const { data, error: qErr } = await supabase
         .from('contacts')
@@ -82,22 +80,18 @@ export function ContactsPage() {
           const row = c.row.original
           return (
             <div className="flex justify-end gap-1">
-              {hasPermission('contact.edit') ? (
-                <Button type="button" size="sm" variant="ghost" onClick={() => openEdit(row)}>
-                  <Pencil className="h-3.5 w-3.5" /> Edit
-                </Button>
-              ) : null}
-              {hasPermission('contact.archive') ? (
-                <Button type="button" size="sm" variant="ghost" onClick={() => void archiveContact(row)}>
-                  <Trash2 className="h-3.5 w-3.5" /> Remove
-                </Button>
-              ) : null}
+              <Button type="button" size="sm" variant="ghost" onClick={() => openEdit(row)}>
+                <Pencil className="h-3.5 w-3.5" /> Edit
+              </Button>
+              <Button type="button" size="sm" variant="ghost" onClick={() => void archiveContact(row)}>
+                <Trash2 className="h-3.5 w-3.5" /> Remove
+              </Button>
             </div>
           )
         },
       }),
     ],
-    [hasPermission],
+    [],
   )
 
   const table = useLegacyTable({
@@ -199,21 +193,15 @@ export function ContactsPage() {
     return () => window.removeEventListener('keydown', onKey)
   }, [showCreate])
 
-  if (!hasPermission('contact.read')) {
-    return <Alert variant="warning">You do not have permission to view contacts.</Alert>
-  }
-
   return (
     <>
       <PageHeader
         title="Clients & Contacts"
         description="Directory of people and organizations for matters and intake."
         actions={
-          hasPermission('contact.create') ? (
-            <Button type="button" onClick={() => setShowCreate(true)}>
-              <Plus className="h-4 w-4" /> New contact
-            </Button>
-          ) : null
+          <Button type="button" onClick={() => setShowCreate(true)}>
+            <Plus className="h-4 w-4" /> New contact
+          </Button>
         }
       />
 

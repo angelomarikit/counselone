@@ -7,7 +7,7 @@ export function PlatformFinanceInvoicesPage() {
     <div className="mx-auto w-full max-w-7xl space-y-4">
       <PlatformFinancePageHeader
         title="Invoices"
-        description="Subscription invoices addressed to registered law firms. Official issuance remains disabled until BIR authorization is verified."
+        description="Subscription invoices addressed to registered law firms."
       />
       <PlatformFinanceNotice />
       <PlatformInvoicesPage embedded />
