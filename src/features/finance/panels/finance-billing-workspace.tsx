@@ -7,6 +7,7 @@ import { FirmUnbilledMattersPanel } from '@/features/finance/panels/firm-unbille
 import { Alert } from '@/components/ui/alert'
 const BILLING_TABS = [
   { id: 'create', label: 'Create Billing' },
+  { id: 'manual', label: 'Manual Billing' },
   { id: 'history', label: 'Billing History' },
   { id: 'recurring', label: 'Recurring Billing' },
   { id: 'unbilled', label: 'Unbilled Time Entries' },
@@ -21,7 +22,10 @@ export function FinanceBillingWorkspace({ firmId }: { firmId: string }) {
     <>
       <FinanceSectionTabs tabs={[...BILLING_TABS]} active={tab} onChange={setTab} />
 
-      {tab === 'create' ? <BillingPanel firmId={firmId} /> : null}
+      {tab === 'create' ? (
+        <BillingPanel firmId={firmId} onSwitchView={(v) => setTab(v === 'manual' ? 'manual' : 'create')} />
+      ) : null}
+      {tab === 'manual' ? <BillingPanel firmId={firmId} view="manual" /> : null}
       {tab === 'unbilled' ? <FirmUnbilledMattersPanel firmId={firmId} /> : null}
       {tab === 'drafts' ? (
         <>

@@ -23,6 +23,7 @@ import { EmptyState } from '@/components/layout/empty-state'
 import { SaveSuccessModal } from '@/components/ui/save-success-modal'
 import { SAVE_SUCCESS, formatUserError } from '@/lib/user-messages'
 import { useFirm } from '@/features/firms/firm-provider'
+import { useFirmMemberOptions } from '@/features/tasks/use-firm-member-options'
 import {
   addMonths,
   buildMonthGrid,
@@ -61,6 +62,9 @@ type CalendarEventRow = {
   all_day: boolean
   matter_id: string | null
   matter_label: string | null
+  client_contact_id: string | null
+  client_label: string | null
+  team_labels: string[]
 }
 
 type TaskRow = {
@@ -100,6 +104,14 @@ function matchesUrgencyFilter(item: Item, filter: string) {
   return itemUrgency(item) === filter
 }
 
+function itemMetaExtra(item: Item): string {
+  if (item.source !== 'event') return ''
+  const parts: string[] = []
+  if (item.client_label) parts.push(`Client: ${item.client_label}`)
+  if (item.team_labels.length) parts.push(`Team: ${item.team_labels.join(', ')}`)
+  return parts.length ? ` · ${parts.join(' · ')}` : ''
+}
+
 function subscribeCalendarDay(onStoreChange: () => void) {
   const id = window.setInterval(onStoreChange, 60_000)
   return () => window.clearInterval(id)
@@ -117,6 +129,7 @@ export function LegalCalendarPanel({ firmId }: { firmId: string }) {
   const [monthCursor, setMonthCursor] = useState(() => startOfDay(new Date()))
   const [selectedDay, setSelectedDay] = useState(() => startOfDay(new Date()))
   const [matterFilter, setMatterFilter] = useState('')
+  const [clientFilter, setClientFilter] = useState('')
   const [urgencyFilter, setUrgencyFilter] = useState('all')
   const [showTour, setShowTour] = useState(false)
   const [showAdd, setShowAdd] = useState(false)
@@ -129,15 +142,34 @@ export function LegalCalendarPanel({ firmId }: { firmId: string }) {
     kind: 'deadline' as (typeof EVENT_KINDS)[number],
     starts_at: '',
     matter_id: '',
+    client_contact_id: '',
+    assignee_user_ids: [] as string[],
+  })
+
+  const teamQuery = useFirmMemberOptions(firmId)
+
+  const contactsQuery = useQuery({
+    queryKey: ['calendar-contact-options', firmId],
+    enabled: hasPermission('calendar.read'),
+    queryFn: async () => {
+      const { data, error: qErr } = await supabase
+        .from('contacts')
+        .select('id, display_name, is_client')
+        .eq('firm_id', firmId)
+        .is('archived_at', null)
+        .order('display_name')
+      if (qErr) throw qErr
+      return data ?? []
+    },
   })
 
   const mattersQuery = useQuery({
     queryKey: ['calendar-matter-options', firmId],
-    enabled: hasPermission('matter.read'),
+    enabled: hasPermission('calendar.read'),
     queryFn: async () => {
       const { data, error: qErr } = await supabase
         .from('matters')
-        .select('id, reference_number, title')
+        .select('id, reference_number, title, client_contact_id')
         .eq('firm_id', firmId)
         .order('updated_at', { ascending: false })
         .limit(200)
@@ -145,6 +177,46 @@ export function LegalCalendarPanel({ firmId }: { firmId: string }) {
       return data ?? []
     },
   })
+
+  const addFormClientMattersQuery = useQuery({
+    queryKey: ['calendar-add-form-matters', firmId, form.client_contact_id],
+    enabled: Boolean(showAdd && form.client_contact_id),
+    queryFn: async () => {
+      const contact = form.client_contact_id
+      const { data: primary, error: pErr } = await supabase
+        .from('matters')
+        .select('id, reference_number, title')
+        .eq('firm_id', firmId)
+        .eq('client_contact_id', contact)
+        .order('reference_number')
+      if (pErr) throw pErr
+      const { data: partyRows, error: mpErr } = await supabase
+        .from('matter_parties')
+        .select('matter_id')
+        .eq('firm_id', firmId)
+        .eq('contact_id', contact)
+        .eq('party_role', 'client')
+      if (mpErr) throw mpErr
+      const map = new Map<string, { id: string; reference_number: string; title: string }>()
+      for (const m of primary ?? []) map.set(m.id, m)
+      const extraIds = (partyRows ?? []).map((r) => r.matter_id).filter((id) => !map.has(id))
+      if (extraIds.length) {
+        const { data: partyMatters, error: pmErr } = await supabase
+          .from('matters')
+          .select('id, reference_number, title')
+          .eq('firm_id', firmId)
+          .in('id', extraIds)
+        if (pmErr) throw pmErr
+        for (const m of partyMatters ?? []) map.set(m.id, m)
+      }
+      return [...map.values()].sort((a, b) => a.reference_number.localeCompare(b.reference_number))
+    },
+  })
+
+  const mattersForAddForm = useMemo(() => {
+    if (!form.client_contact_id) return mattersQuery.data ?? []
+    return addFormClientMattersQuery.data ?? []
+  }, [form.client_contact_id, mattersQuery.data, addFormClientMattersQuery.data])
 
   const matterLabelMap = useMemo(() => {
     const m = new Map<string, string>()
@@ -154,15 +226,44 @@ export function LegalCalendarPanel({ firmId }: { firmId: string }) {
     return m
   }, [mattersQuery.data])
 
+  const matterClientMap = useMemo(() => {
+    const m = new Map<string, string | null>()
+    for (const row of mattersQuery.data ?? []) {
+      m.set(row.id, row.client_contact_id ?? null)
+    }
+    return m
+  }, [mattersQuery.data])
+
+  const clientLabelMap = useMemo(() => {
+    const m = new Map<string, string>()
+    for (const row of contactsQuery.data ?? []) {
+      m.set(row.id, row.display_name)
+    }
+    return m
+  }, [contactsQuery.data])
+
   const eventsQuery = useQuery({
     queryKey: ['legal-calendar-events', firmId],
     enabled: hasPermission('calendar.read'),
     queryFn: async () => {
       const { data, error: qErr } = await supabase
         .from('calendar_events')
-        .select('id, title, kind, starts_at, all_day, matter_id')
+        .select('id, title, kind, starts_at, all_day, matter_id, client_contact_id')
         .eq('firm_id', firmId)
         .order('starts_at', { ascending: true })
+      if (qErr) throw qErr
+      return data ?? []
+    },
+  })
+
+  const assigneesQuery = useQuery({
+    queryKey: ['calendar-event-assignees', firmId],
+    enabled: hasPermission('calendar.read'),
+    queryFn: async () => {
+      const { data, error: qErr } = await supabase
+        .from('calendar_event_assignees')
+        .select('calendar_event_id, user_id')
+        .eq('firm_id', firmId)
       if (qErr) throw qErr
       return data ?? []
     },
@@ -183,19 +284,39 @@ export function LegalCalendarPanel({ firmId }: { firmId: string }) {
     },
   })
 
+  const eventTeamMap = useMemo(() => {
+    const memberLabel = new Map((teamQuery.data ?? []).map((m) => [m.id, m.label]))
+    const map = new Map<string, string[]>()
+    for (const row of assigneesQuery.data ?? []) {
+      const label = memberLabel.get(row.user_id)
+      if (!label) continue
+      const list = map.get(row.calendar_event_id) ?? []
+      list.push(label)
+      map.set(row.calendar_event_id, list)
+    }
+    return map
+  }, [assigneesQuery.data, teamQuery.data])
+
   const eventRows: CalendarEventRow[] = useMemo(
     () =>
-      (eventsQuery.data ?? []).map((e) => ({
-        id: e.id,
-        source: 'event' as const,
-        title: e.title,
-        kind: e.kind,
-        starts_at: e.starts_at,
-        all_day: e.all_day,
-        matter_id: e.matter_id,
-        matter_label: e.matter_id ? (matterLabelMap.get(e.matter_id) ?? null) : null,
-      })),
-    [eventsQuery.data, matterLabelMap],
+      (eventsQuery.data ?? []).map((e) => {
+        const clientId =
+          e.client_contact_id ?? (e.matter_id ? (matterClientMap.get(e.matter_id) ?? null) : null)
+        return {
+          id: e.id,
+          source: 'event' as const,
+          title: e.title,
+          kind: e.kind,
+          starts_at: e.starts_at,
+          all_day: e.all_day,
+          matter_id: e.matter_id,
+          matter_label: e.matter_id ? (matterLabelMap.get(e.matter_id) ?? null) : null,
+          client_contact_id: clientId,
+          client_label: clientId ? (clientLabelMap.get(clientId) ?? null) : null,
+          team_labels: eventTeamMap.get(e.id) ?? [],
+        }
+      }),
+    [eventsQuery.data, matterLabelMap, matterClientMap, clientLabelMap, eventTeamMap],
   )
 
   const taskRows: TaskRow[] = useMemo(
@@ -226,9 +347,15 @@ export function LegalCalendarPanel({ firmId }: { firmId: string }) {
       if (tab === 'all') items = [...items, ...tasks]
     }
     if (matterFilter) items = items.filter((i) => i.matter_id === matterFilter)
+    if (clientFilter) {
+      items = items.filter((i) => {
+        if (i.source === 'event') return i.client_contact_id === clientFilter
+        return matterClientMap.get(i.matter_id) === clientFilter
+      })
+    }
     items = items.filter((i) => matchesUrgencyFilter(i, urgencyFilter))
     return items.sort((a, b) => new Date(a.starts_at).getTime() - new Date(b.starts_at).getTime())
-  }, [eventRows, taskRows, tab, matterFilter, urgencyFilter])
+  }, [eventRows, taskRows, tab, matterFilter, clientFilter, urgencyFilter, matterClientMap])
 
   const itemsByDay = useMemo(() => {
     const map = new Map<string, Item[]>()
@@ -290,17 +417,39 @@ export function LegalCalendarPanel({ firmId }: { firmId: string }) {
       p_title: form.title.trim(),
       p_starts_at: new Date(form.starts_at).toISOString(),
       p_matter_id: form.matter_id || null,
+      p_client_contact_id: form.client_contact_id || null,
+      p_assignee_user_ids: form.assignee_user_ids,
       p_kind: form.kind as Database['public']['Tables']['calendar_events']['Row']['kind'],
     })
     setBusy(false)
     if (cErr) setError(formatUserError(cErr, 'Could not save this event. Please try again.'))
     else {
       setSuccess(SAVE_SUCCESS.calendarEvent)
-      setForm({ title: '', kind: 'deadline', starts_at: '', matter_id: '' })
+      setForm({ title: '', kind: 'deadline', starts_at: '', matter_id: '', client_contact_id: '', assignee_user_ids: [] })
       setShowAdd(false)
       await queryClient.invalidateQueries({ queryKey: ['legal-calendar-events', firmId] })
+      await queryClient.invalidateQueries({ queryKey: ['calendar-event-assignees', firmId] })
       await queryClient.invalidateQueries({ queryKey: ['calendar-events', firmId] })
     }
+  }
+
+  const toggleAssignee = (userId: string) => {
+    setForm((s) => {
+      const has = s.assignee_user_ids.includes(userId)
+      return {
+        ...s,
+        assignee_user_ids: has ? s.assignee_user_ids.filter((id) => id !== userId) : [...s.assignee_user_ids, userId],
+      }
+    })
+  }
+
+  const onMatterPick = (matterId: string) => {
+    const clientFromMatter = matterId ? matterClientMap.get(matterId) : null
+    setForm((s) => ({
+      ...s,
+      matter_id: matterId,
+      client_contact_id: clientFromMatter ?? s.client_contact_id,
+    }))
   }
 
   const exportCsv = () => {
@@ -458,6 +607,14 @@ export function LegalCalendarPanel({ firmId }: { firmId: string }) {
               ))}
             </div>
             <div className="flex flex-wrap gap-2">
+              <Select value={clientFilter} onChange={(e) => setClientFilter(e.target.value)} className="h-9 min-w-[140px] text-xs">
+                <option value="">All clients</option>
+                {(contactsQuery.data ?? []).map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.display_name}
+                  </option>
+                ))}
+              </Select>
               <Select value={matterFilter} onChange={(e) => setMatterFilter(e.target.value)} className="h-9 min-w-[140px] text-xs">
                 <option value="">All cases</option>
                 {(mattersQuery.data ?? []).map((m) => (
@@ -542,6 +699,7 @@ export function LegalCalendarPanel({ firmId }: { firmId: string }) {
                             <p className="text-xs text-muted">
                               {formatDateTime(i.starts_at)} · {KIND_LABEL[i.kind] ?? i.kind}
                               {i.matter_label ? ` · ${i.matter_label.split(' — ')[0]}` : ''}
+                              {itemMetaExtra(i)}
                             </p>
                           </div>
                           <Badge className="capitalize">{itemUrgency(i)}</Badge>
@@ -575,6 +733,7 @@ export function LegalCalendarPanel({ firmId }: { firmId: string }) {
                           <span className="font-medium text-midnight-navy">{i.title}</span>
                           <span className="block text-xs text-muted">
                             {KIND_LABEL[i.kind]} · {formatDateTime(i.starts_at)}
+                            {itemMetaExtra(i)}
                           </span>
                         </li>
                       ))}
@@ -588,7 +747,10 @@ export function LegalCalendarPanel({ firmId }: { firmId: string }) {
                         <FileText className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-teal" />
                         <div>
                           <p className="font-medium text-midnight-navy">{i.title}</p>
-                          <p className="text-xs text-muted">{formatDateTime(i.starts_at)}</p>
+                          <p className="text-xs text-muted">
+                            {formatDateTime(i.starts_at)}
+                            {itemMetaExtra(i)}
+                          </p>
                         </div>
                       </li>
                     ))}
@@ -607,16 +769,73 @@ export function LegalCalendarPanel({ firmId }: { firmId: string }) {
             <CardContent className="space-y-4 pt-6">
               <h3 className="text-lg font-semibold text-midnight-navy">Add event</h3>
               <div>
+                <Label>Client</Label>
+                <Select
+                  value={form.client_contact_id}
+                  onChange={(e) =>
+                    setForm((s) => ({
+                      ...s,
+                      client_contact_id: e.target.value,
+                      matter_id: '',
+                    }))
+                  }
+                >
+                  <option value="">Select a client…</option>
+                  {(contactsQuery.data ?? []).map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.display_name}
+                      {c.is_client ? '' : ' (contact)'}
+                    </option>
+                  ))}
+                </Select>
+                {contactsQuery.isLoading ? (
+                  <p className="mt-1 text-xs text-muted">Loading clients…</p>
+                ) : contactsQuery.error ? (
+                  <p className="mt-1 text-xs text-error">Could not load clients.</p>
+                ) : !(contactsQuery.data ?? []).length ? (
+                  <p className="mt-1 text-xs text-muted">
+                    No clients yet. Add them under{' '}
+                    <Link to={`/app/${firmId}/contacts`} className="font-medium text-slate-teal underline">
+                      Clients &amp; Contacts
+                    </Link>
+                    , then reopen this form.
+                  </p>
+                ) : null}
+              </div>
+              <div>
                 <Label>Matter (optional)</Label>
-                <Select value={form.matter_id} onChange={(e) => setForm((s) => ({ ...s, matter_id: e.target.value }))}>
-                  <option value="">Firm-wide</option>
-                  {(mattersQuery.data ?? []).map((m) => (
+                <Select
+                  value={form.matter_id}
+                  disabled={Boolean(form.client_contact_id && addFormClientMattersQuery.isLoading)}
+                  onChange={(e) => onMatterPick(e.target.value)}
+                >
+                  <option value="">
+                    {form.client_contact_id ? 'No matter (client-wide)' : 'Firm-wide'}
+                  </option>
+                  {mattersForAddForm.map((m) => (
                     <option key={m.id} value={m.id}>
                       {m.reference_number} — {m.title}
                     </option>
                   ))}
                 </Select>
               </div>
+              {(teamQuery.data ?? []).length ? (
+                <div>
+                  <Label>Handling team</Label>
+                  <div className="mt-2 max-h-32 space-y-2 overflow-y-auto rounded-md border border-border/70 p-2">
+                    {(teamQuery.data ?? []).map((member) => (
+                      <label key={member.id} className="flex cursor-pointer items-center gap-2 text-sm">
+                        <input
+                          type="checkbox"
+                          checked={form.assignee_user_ids.includes(member.id)}
+                          onChange={() => toggleAssignee(member.id)}
+                        />
+                        {member.label}
+                      </label>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
               <div>
                 <Label>Title</Label>
                 <Input value={form.title} onChange={(e) => setForm((s) => ({ ...s, title: e.target.value }))} placeholder="Motion filing deadline" />

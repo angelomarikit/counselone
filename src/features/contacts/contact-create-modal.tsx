@@ -1,5 +1,5 @@
-import { Building2, Mail, Phone, User, X } from 'lucide-react'
-import { type UseFormReturn } from 'react-hook-form'
+import { Building2, Mail, Phone, Plus, Trash2, User, Users, X } from 'lucide-react'
+import { useFieldArray, type UseFormReturn } from 'react-hook-form'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -26,6 +26,8 @@ export function ContactCreateModal({
   description?: string
   submitLabel?: string
 }) {
+  const personsArray = useFieldArray({ control: form.control, name: 'persons' })
+
   if (!open) return null
 
   const kind = form.watch('kind')
@@ -209,6 +211,103 @@ export function ContactCreateModal({
                   {...form.register('notes')}
                 />
               </div>
+            </div>
+          </ModalSection>
+
+          <ModalSection title="Contact persons">
+            <p className="mb-3 text-xs text-muted">
+              Add everyone at this {kind === 'organization' ? 'organization' : 'client'} who should receive billing.
+              When you issue or resend an invoice you tick who gets it.
+            </p>
+            <div className="space-y-3">
+              {personsArray.fields.map((field, index) => {
+                const err = form.formState.errors.persons?.[index]
+                return (
+                  <div key={field.id} className="rounded-xl border border-border bg-warm-ivory/30 p-3">
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <div>
+                        <Label htmlFor={`person_name_${index}`} className="flex items-center gap-1.5">
+                          <Users className="h-3.5 w-3.5 text-muted" aria-hidden />
+                          Full name
+                        </Label>
+                        <Input
+                          id={`person_name_${index}`}
+                          className="h-10"
+                          placeholder="e.g. Maria Santos"
+                          {...form.register(`persons.${index}.full_name` as const)}
+                        />
+                        {err?.full_name ? (
+                          <p className="mt-1 text-xs text-deep-burgundy">{err.full_name.message}</p>
+                        ) : null}
+                      </div>
+                      <div>
+                        <Label htmlFor={`person_title_${index}`}>Role / job title</Label>
+                        <Input
+                          id={`person_title_${index}`}
+                          className="h-10"
+                          placeholder="e.g. Finance Manager"
+                          {...form.register(`persons.${index}.job_title` as const)}
+                        />
+                      </div>
+                      <div>
+                        <Label htmlFor={`person_email_${index}`} className="flex items-center gap-1.5">
+                          <Mail className="h-3.5 w-3.5 text-muted" aria-hidden />
+                          Email
+                        </Label>
+                        <Input
+                          id={`person_email_${index}`}
+                          type="email"
+                          className="h-10"
+                          placeholder="name@example.com"
+                          {...form.register(`persons.${index}.email` as const)}
+                        />
+                        {err?.email ? <p className="mt-1 text-xs text-deep-burgundy">{err.email.message}</p> : null}
+                      </div>
+                      <div>
+                        <Label htmlFor={`person_phone_${index}`} className="flex items-center gap-1.5">
+                          <Phone className="h-3.5 w-3.5 text-muted" aria-hidden />
+                          Phone
+                        </Label>
+                        <Input
+                          id={`person_phone_${index}`}
+                          className="h-10"
+                          placeholder="+63 9XX XXX XXXX"
+                          {...form.register(`persons.${index}.phone` as const)}
+                        />
+                      </div>
+                    </div>
+                    <div className="mt-3 flex items-center justify-between gap-3">
+                      <label className="flex cursor-pointer items-center gap-2 text-xs text-midnight-navy">
+                        <input
+                          type="checkbox"
+                          className="size-4 accent-midnight-navy"
+                          {...form.register(`persons.${index}.receives_invoices` as const)}
+                        />
+                        Pre-tick as invoice recipient
+                      </label>
+                      <Button type="button" size="sm" variant="ghost" onClick={() => personsArray.remove(index)}>
+                        <Trash2 className="h-3.5 w-3.5" /> Remove
+                      </Button>
+                    </div>
+                  </div>
+                )
+              })}
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() =>
+                  personsArray.append({
+                    full_name: '',
+                    email: '',
+                    phone: '',
+                    job_title: '',
+                    receives_invoices: true,
+                  })
+                }
+              >
+                <Plus className="h-4 w-4" /> Add contact person
+              </Button>
             </div>
           </ModalSection>
 

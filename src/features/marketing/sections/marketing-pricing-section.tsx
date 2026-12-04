@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { Minus, Plus } from 'lucide-react'
+import { Check, Minus, Plus } from 'lucide-react'
 import { MarketingSection, SectionEyebrow, SectionTitle } from '@/features/marketing/components/marketing-section'
 import {
   MARKETING_PRICING_CATALOG,
@@ -9,6 +9,7 @@ import {
   type MarketingPackageId,
   type PricingSelection,
   calculateMarketingPrice,
+  formatAddonPrice,
   formatMarketingMoney,
   getPackagePilotFirstMonthMinor,
 } from '@/lib/marketing-pricing'
@@ -53,20 +54,29 @@ export function MarketingPricingSection({
         </div>
         <p className="mx-auto mt-6 max-w-3xl text-sm leading-relaxed text-slate-teal sm:text-base">
           Customize seats, capabilities, and billing frequency.
-          {isMarketingPilotActive()
-            ? ` Pilot soft-launch: first month Practice ${formatMarketingMoney(MARKETING_PILOT_LAUNCH.firstMonthMinorByPackage.professional ?? 0, 'PHP')} · Enterprise ${formatMarketingMoney(MARKETING_PILOT_LAUNCH.firstMonthMinorByPackage.enterprise ?? 0, 'PHP')} through ${MARKETING_PILOT_LAUNCH.endsOn}.`
-            : ' Contact us for custom quotations.'}
+          {isMarketingPilotActive() ? null : ' Contact us for custom quotations.'}
         </p>
+        {isMarketingPilotActive() ? (
+          <p className="mx-auto mt-4 inline-flex flex-wrap items-center justify-center gap-x-2 gap-y-1 rounded-full border border-muted-gold/40 bg-muted-gold/10 px-4 py-2 text-sm font-medium text-[#7a5f22]">
+            <span className="rounded-full bg-muted-gold px-2.5 py-0.5 text-[11px] font-bold tracking-wide text-white uppercase">
+              {MARKETING_PILOT_LAUNCH.badge}
+            </span>
+            Practice {formatMarketingMoney(MARKETING_PILOT_LAUNCH.firstMonthMinorByPackage.professional ?? 0, 'PHP')} ·
+            Enterprise {formatMarketingMoney(MARKETING_PILOT_LAUNCH.firstMonthMinorByPackage.enterprise ?? 0, 'PHP')} for
+            your first month — offer ends {MARKETING_PILOT_LAUNCH.endsOn}
+          </p>
+        ) : null}
       </div>
 
       <div className="mx-auto grid w-full max-w-[min(100%,44rem)] gap-8 sm:max-w-[min(100%,56rem)] lg:max-w-[min(100%,72rem)] lg:grid-cols-[minmax(0,1.6fr)_minmax(270px,340px)] lg:items-stretch lg:gap-10">
         <div className="space-y-5 rounded-2xl border border-border bg-surface p-5 shadow-(--shadow-card) sm:p-6 lg:p-7">
           <div>
             <p className="mb-3 text-sm font-semibold text-midnight-navy">Choose a package</p>
-            <div className="grid gap-3 sm:grid-cols-3">
+            <div className="grid gap-3 sm:grid-cols-2">
               {packages.map((pkg) => {
                 const selected = selection.packageId === pkg.id
-                const listMinor = pkg.monthlyPrice[selection.currency]
+                const listMinor = pkg.firstSeatPrice[selection.currency]
+                const extraMinor = pkg.additionalSeatPrice[selection.currency]
                 const pilotMinor = getPackagePilotFirstMonthMinor(pkg.id, selection.currency)
                 return (
                   <button
@@ -78,32 +88,53 @@ export function MarketingPricingSection({
                       selected ? 'border-muted-gold ring-2 ring-muted-gold/30' : 'border-border hover:border-slate-teal/40',
                     )}
                   >
-                    {'popular' in pkg && pkg.popular ? (
-                      <span className="mb-1.5 inline-block rounded-full bg-muted-gold/15 px-2.5 py-0.5 text-xs font-semibold text-muted-gold">
-                        Most popular
-                      </span>
-                    ) : null}
+                    <div className="mb-1.5 flex flex-wrap gap-1.5">
+                      {pilotMinor != null ? (
+                        <span className="inline-block rounded-full bg-muted-gold px-2.5 py-0.5 text-xs font-bold text-white">
+                          {MARKETING_PILOT_LAUNCH.badge}
+                        </span>
+                      ) : null}
+                      {'popular' in pkg && pkg.popular ? (
+                        <span className="inline-block rounded-full bg-muted-gold/15 px-2.5 py-0.5 text-xs font-semibold text-muted-gold">
+                          Most popular
+                        </span>
+                      ) : null}
+                    </div>
                     <p className="font-display text-base font-semibold text-midnight-navy">{pkg.name}</p>
                     <p className="mt-1.5 text-sm leading-snug text-muted">{pkg.description}</p>
                     <p className="mt-2.5 text-base font-semibold text-slate-teal">
                       {pilotMinor != null ? (
                         <>
                           {formatMarketingMoney(pilotMinor, selection.currency)}
-                          <span className="text-xs font-normal text-muted"> first month</span>
+                          <span className="text-xs font-normal text-muted"> first month · first seat</span>
                         </>
                       ) : (
                         <>
                           {formatMarketingMoney(listMinor, selection.currency)}
-                          <span className="text-xs font-normal text-muted"> / seat / mo</span>
+                          <span className="text-xs font-normal text-muted"> / month · first seat</span>
                         </>
                       )}
                     </p>
                     {pilotMinor != null ? (
                       <p className="mt-1 text-xs text-muted">
-                        Then {formatMarketingMoney(listMinor, selection.currency)} / seat / mo after pilot (through{' '}
-                        {MARKETING_PILOT_LAUNCH.endsOn})
+                        Promotional launch price (offer through {MARKETING_PILOT_LAUNCH.endsOn}). Then{' '}
+                        {formatMarketingMoney(listMinor, selection.currency)} / month for the first seat.
                       </p>
                     ) : null}
+                    <p className="mt-1 text-xs font-medium text-slate-teal">
+                      Each additional seat: {formatMarketingMoney(extraMinor, selection.currency)} / month
+                    </p>
+                    <p className="mt-3 border-t border-border/70 pt-3 text-xs font-semibold text-midnight-navy">
+                      {pkg.featuresHeading}
+                    </p>
+                    <ul className="mt-2 space-y-1.5 text-xs leading-snug text-midnight-navy/85">
+                      {pkg.highlights.map((h) => (
+                        <li key={h} className="flex gap-1.5">
+                          <Check className="mt-0.5 h-3 w-3 shrink-0 text-muted-gold" aria-hidden />
+                          {h}
+                        </li>
+                      ))}
+                    </ul>
                   </button>
                 )
               })}
@@ -174,18 +205,8 @@ export function MarketingPricingSection({
           <div>
             <p className="mb-3 text-sm font-semibold text-midnight-navy">Optional add-ons</p>
             <div className="grid gap-3 sm:grid-cols-2">
-              {addons
-                .filter((addon) => !(selection.packageId === 'essential' && addon.id === 'integrations_plus'))
-                .map((addon) => {
-                const currency = selection.currency
-                const addonPrice =
-                  addon.billing === 'one_time' && 'oneTimePrice' in addon
-                    ? `${formatMarketingMoney(addon.oneTimePrice[currency], currency)} one-time`
-                    : addon.billing === 'per_seat' && 'monthlyPrice' in addon
-                      ? `${formatMarketingMoney(addon.monthlyPrice[currency], currency)} / seat / mo`
-                      : 'monthlyPrice' in addon
-                        ? `${formatMarketingMoney(addon.monthlyPrice[currency], currency)} / firm / mo`
-                        : ''
+              {addons.map((addon) => {
+                const addonPrice = formatAddonPrice(addon, selection.currency)
                 return (
                   <label
                     key={addon.id}
@@ -225,16 +246,22 @@ export function MarketingPricingSection({
             {breakdown.lines.map((line) => (
               <li key={line.label} className="flex justify-between gap-2">
                 <span>{line.label}</span>
-                <span>{formatMarketingMoney(line.amountMinor, selection.currency)}</span>
+                <span>{line.display ?? formatMarketingMoney(line.amountMinor, selection.currency)}</span>
               </li>
             ))}
           </ul>
+          {breakdown.lines.some((l) => l.display) ? (
+            <p className="mt-3 text-xs text-warm-ivory/70">
+              Estimate uses the lowest price in a range. Quoted and project-based items are not included in the total.
+            </p>
+          ) : null}
           {selection.billing === 'annual' &&
           isMarketingPilotActive() &&
           selection.currency === 'PHP' &&
           (selection.packageId === 'professional' || selection.packageId === 'enterprise') ? (
             <p className="mt-3 text-sm text-warm-ivory/80">
-              Pilot ₱999 / ₱1,490 first month applies to <strong>monthly</strong> billing only. Annual uses standard rates.
+              Launch promo (₱999 / ₱1,490 first month) applies to <strong>monthly</strong> billing only. Annual uses
+              standard rates.
             </p>
           ) : null}
           {selection.billing === 'annual' && breakdown.annualSavingsMinor > 0 ? (

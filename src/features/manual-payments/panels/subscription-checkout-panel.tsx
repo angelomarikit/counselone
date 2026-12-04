@@ -28,7 +28,8 @@ import {
   calculateMarketingPrice,
   formatMarketingMoney,
   MARKETING_PRICING_CATALOG,
-  type MarketingPackageId,
+  getMarketingPackage,
+  resolveMarketingPackageId,
   type PricingSelection,
 } from '@/lib/marketing-pricing'
 
@@ -40,17 +41,25 @@ export function SubscriptionCheckoutPanel() {
   const [params] = useSearchParams()
   const { firm } = useFirm()
   const queryClient = useQueryClient()
-  const initialPlan = (params.get('plan') as MarketingPackageId) || 'professional'
+  const initialPlan = resolveMarketingPackageId(params.get('plan'))
   const savedDraft = firmId ? loadSubscriptionCheckoutDraft(firmId) : null
 
   const [selection, setSelection] = useState<PricingSelection>(() =>
-    savedDraft?.selection ?? {
-      packageId: initialPlan,
-      seats: 1,
-      addonIds: [],
-      billing: 'monthly',
-      currency: 'PHP',
-    },
+    savedDraft?.selection
+      ? {
+          ...savedDraft.selection,
+          packageId: resolveMarketingPackageId(savedDraft.selection.packageId),
+          addonIds: savedDraft.selection.addonIds.filter((id) =>
+            MARKETING_PRICING_CATALOG.addons.some((a) => a.id === id),
+          ),
+        }
+      : {
+          packageId: initialPlan,
+          seats: 1,
+          addonIds: [],
+          billing: 'monthly',
+          currency: 'PHP',
+        },
   )
 
   const [methodId, setMethodId] = useState(savedDraft?.methodId ?? '')
@@ -66,9 +75,7 @@ export function SubscriptionCheckoutPanel() {
   const [submitting, setSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState<string | null>(null)
 
-  const pkg =
-    MARKETING_PRICING_CATALOG.packages.find((p) => p.id === selection.packageId) ??
-    MARKETING_PRICING_CATALOG.packages[1]
+  const pkg = getMarketingPackage(selection.packageId)
 
   const methodsQuery = useQuery({
     queryKey: ['firm-enabled-payment-methods'],

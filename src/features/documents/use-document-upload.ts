@@ -18,6 +18,7 @@ export async function uploadDocumentFile(params: {
   title: string
   folderId?: string | null
   matterId?: string | null
+  clientContactId?: string | null
   description?: string
   versionNotes?: string
   isNewVersionForDocumentId?: string
@@ -37,6 +38,7 @@ export async function uploadDocumentFile(params: {
     p_byte_size: params.file.size,
     p_folder_id: params.folderId ?? null,
     p_matter_id: params.matterId ?? null,
+    p_client_contact_id: params.clientContactId ?? null,
     p_description: params.description?.trim() || null,
     p_version_notes: params.versionNotes?.trim() || null,
     p_existing_document_id: params.isNewVersionForDocumentId ?? null,

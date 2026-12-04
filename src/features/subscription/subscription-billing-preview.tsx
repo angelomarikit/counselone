@@ -6,7 +6,7 @@ import {
   formatMarketingMoney,
   type PricingSelection,
   calculateMarketingPrice,
-  MARKETING_PRICING_CATALOG,
+  getMarketingPackage,
 } from '@/lib/marketing-pricing'
 import {
   getTrialBarPreviewDays,
@@ -36,7 +36,7 @@ const TRIAL_STATES: { label: string; value: TrialPreviewDays }[] = [
 export function SubscriptionBillingPreview() {
   const [previewDays, setPreviewDays] = useState<TrialPreviewDays | null>(() => getTrialBarPreviewDays())
   const breakdown = calculateMarketingPrice(PREVIEW_SELECTION)
-  const pkg = MARKETING_PRICING_CATALOG.packages.find((p) => p.id === PREVIEW_SELECTION.packageId)!
+  const pkg = getMarketingPackage(PREVIEW_SELECTION.packageId)
 
   const applyTrial = (value: TrialPreviewDays) => {
     setTrialBarPreviewDays(value)

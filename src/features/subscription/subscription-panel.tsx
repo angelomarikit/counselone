@@ -13,7 +13,7 @@ import { formatPhp } from '@/features/platform/platform-billing-types'
 import { MANUAL_PAYMENT_PHASE1_NOTICE } from '@/features/manual-payments/payment-method-session'
 import { LAUNCH_CONFIG } from '@/config/launch'
 import { SubscriptionBillingPreview } from '@/features/subscription/subscription-billing-preview'
-import { MARKETING_PRICING_CATALOG } from '@/lib/marketing-pricing'
+import { getMarketingPackage } from '@/lib/marketing-pricing'
 import { usePlatformCheckoutOptions } from '@/features/subscription/use-platform-checkout-options'
 
 function formatPhpMonthly(amount: number) {
@@ -68,7 +68,7 @@ export function SubscriptionPanel({ firmId }: { firmId: string }) {
   const pendingRef = sub?.pending_payment_reference
   const planName =
     sub?.subscription_plan &&
-    MARKETING_PRICING_CATALOG.packages.find((p) => p.id === sub.subscription_plan)?.name
+    getMarketingPackage(sub.subscription_plan).name
   const activeUsers = sub?.active_member_count ?? 0
   const seatLimit = sub?.seat_limit ?? 10
   const seatsAvailable = Math.max(0, seatLimit - activeUsers)

@@ -218,28 +218,36 @@ export function MatterCreateForm({
     const leadId = values.lead_lawyer_user_id || null
     const litigation = litigationPayloadFromForm(values.matter_category, values)
 
-    const { data: inserted, error: insErr } = await supabase
+    const { error: insErr } = await supabase.from('matters').insert({
+      firm_id: firmId,
+      reference_number,
+      title: values.title.trim(),
+      description: values.description?.trim() || null,
+      status: values.status,
+      matter_category: values.matter_category,
+      client_contact_id: primaryClient,
+      responsible_user_id: leadId,
+      ...litigation,
+      is_restricted: values.is_restricted,
+      billing_currency:
+        values.billing_currency === 'USD' || values.billing_currency === 'PHP' ? values.billing_currency : null,
+      created_by: user.user?.id ?? null,
+    })
+
+    if (insErr) {
+      setError(formatUserError(insErr, 'Could not create this matter. Check required fields and try again.'))
+      return
+    }
+
+    const { data: inserted, error: fetchErr } = await supabase
       .from('matters')
-      .insert({
-        firm_id: firmId,
-        reference_number,
-        title: values.title.trim(),
-        description: values.description?.trim() || null,
-        status: values.status,
-        matter_category: values.matter_category,
-        client_contact_id: primaryClient,
-        responsible_user_id: leadId,
-        ...litigation,
-        is_restricted: values.is_restricted,
-        billing_currency:
-          values.billing_currency === 'USD' || values.billing_currency === 'PHP' ? values.billing_currency : null,
-        created_by: user.user?.id ?? null,
-      })
       .select('id')
+      .eq('firm_id', firmId)
+      .eq('reference_number', reference_number)
       .single()
 
-    if (insErr || !inserted) {
-      setError(formatUserError(insErr, 'Could not create this matter. Check required fields and try again.'))
+    if (fetchErr || !inserted) {
+      setError(formatUserError(fetchErr, 'Matter was saved but could not be opened. Refresh the matters list.'))
       return
     }
 

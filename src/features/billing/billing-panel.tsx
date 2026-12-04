@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useMemo, useState } from 'react'
+import { type ReactNode, useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { BadgeDollarSign, FileText, Plus, Wallet } from 'lucide-react'
 import { Alert } from '@/components/ui/alert'
@@ -11,7 +11,6 @@ import { Select } from '@/components/ui/select'
 import { EmptyState } from '@/components/layout/empty-state'
 import { useFirm } from '@/features/firms/firm-provider'
 import { CurrencyFilter } from '@/components/ui/currency-filter'
-import { CurrencySelect } from '@/components/ui/currency-select'
 import { normalizeCurrencyCode } from '@/lib/currencies'
 import { sumInCurrency, uniqueCurrencyCodes } from '@/lib/currency-aggregate'
 import { formatMoney } from '@/lib/money'
@@ -19,6 +18,8 @@ import { resendClientInvoiceNotification } from '@/features/finance/billing-noti
 import { flushFirmPendingEmails } from '@/lib/flush-firm-emails'
 import { downloadInvoicePdf, fetchFirmInvoiceDocument } from '@/features/finance/invoice-document'
 import { InvoiceRecipientDialog } from '@/features/billing/invoice-recipient-dialog'
+import { CurrencySelect } from '@/components/ui/currency-select'
+import { ManualBillingForm } from '@/features/billing/manual-billing-form'
 import { formatUserError } from '@/lib/user-messages'
 import { supabase } from '@/lib/supabase'
 import { cn } from '@/lib/utils'
@@ -29,6 +30,7 @@ type InvoiceRow = {
   status: string
   invoice_number: string | null
   currency: string
+  tax_amount: number
   total: number
   amount_paid: number
   matters?: { reference_number: string; title: string } | null
@@ -42,7 +44,15 @@ const STATUS_LABEL: Record<string, string> = {
   void: 'Void',
 }
 
-export function BillingPanel({ firmId }: { firmId: string }) {
+export function BillingPanel({
+  firmId,
+  view = 'create',
+  onSwitchView,
+}: {
+  firmId: string
+  view?: 'create' | 'manual'
+  onSwitchView?: (view: 'create' | 'manual') => void
+}) {
   const queryClient = useQueryClient()
   const { firm, hasPermission } = useFirm()
   const [error, setError] = useState<string | null>(null)
@@ -50,14 +60,11 @@ export function BillingPanel({ firmId }: { firmId: string }) {
   const defaultCurrency = normalizeCurrencyCode(firm?.default_currency)
   const [currencyFilter, setCurrencyFilter] = useState(defaultCurrency)
   const [draftMatterId, setDraftMatterId] = useState('')
+  const [draftRate, setDraftRate] = useState('')
+  const [draftCurrency, setDraftCurrency] = useState(defaultCurrency)
+  const [draftVat, setDraftVat] = useState(false)
   const [paymentInvoiceId, setPaymentInvoiceId] = useState('')
   const [paymentAmount, setPaymentAmount] = useState('')
-  const [vatOnIssue, setVatOnIssue] = useState(false)
-  const [manualMatterId, setManualMatterId] = useState('')
-  const [manualCurrency, setManualCurrency] = useState(defaultCurrency)
-  const [manualVat, setManualVat] = useState(false)
-  const [manualDesc, setManualDesc] = useState('')
-  const [manualAmount, setManualAmount] = useState('')
   const [recipientInvoiceId, setRecipientInvoiceId] = useState<string | null>(null)
   const [recipientMode, setRecipientMode] = useState<'issue' | 'resend'>('issue')
 
@@ -73,27 +80,6 @@ export function BillingPanel({ firmId }: { firmId: string }) {
       return data ?? []
     },
   })
-
-  useEffect(() => {
-    if (!manualMatterId) return
-    const row = (mattersQuery.data ?? []).find((m) => m.id === manualMatterId) as
-      | { billing_currency?: string | null; client_contact_id?: string | null }
-      | undefined
-    if (row?.billing_currency) {
-      setManualCurrency(normalizeCurrencyCode(row.billing_currency))
-      return
-    }
-    if (row?.client_contact_id) {
-      void supabase
-        .from('contacts')
-        .select('billing_currency')
-        .eq('id', row.client_contact_id)
-        .maybeSingle()
-        .then(({ data }) => {
-          if (data?.billing_currency) setManualCurrency(normalizeCurrencyCode(data.billing_currency))
-        })
-    }
-  }, [manualMatterId, mattersQuery.data])
 
   const unbilledQuery = useQuery({
     queryKey: ['unbilled-time', firmId, draftMatterId],
@@ -128,12 +114,16 @@ export function BillingPanel({ firmId }: { firmId: string }) {
     },
   })
 
-  const unbilledSum = useMemo(() => {
-    const cur = normalizeCurrencyCode(currencyFilter)
-    const timeSum = sumInCurrency(unbilledQuery.data ?? [], cur, (t) => Number(t.amount), (t) => t.currency)
-    const expSum = sumInCurrency(unbilledExpensesQuery.data ?? [], cur, (e) => Number(e.amount), (e) => e.currency)
-    return timeSum + expSum
-  }, [unbilledQuery.data, unbilledExpensesQuery.data, currencyFilter])
+  const draftPreview = useMemo(() => {
+    const cur = normalizeCurrencyCode(draftCurrency)
+    const rate = Number(draftRate)
+    const hours = (unbilledQuery.data ?? []).reduce((s, t) => s + Number(t.duration_minutes), 0) / 60
+    const timeAmount = Number.isFinite(rate) && rate > 0 ? Math.round(hours * rate * 100) / 100 : 0
+    const expenseAmount = sumInCurrency(unbilledExpensesQuery.data ?? [], cur, (e) => Number(e.amount), (e) => e.currency)
+    const subtotal = timeAmount + expenseAmount
+    const vat = draftVat ? Math.round(subtotal * 0.12 * 100) / 100 : 0
+    return { cur, hours, timeAmount, expenseAmount, subtotal, vat, total: subtotal + vat }
+  }, [unbilledQuery.data, unbilledExpensesQuery.data, draftCurrency, draftRate, draftVat])
 
   const invoicesQuery = useQuery({
     queryKey: ['invoices', firmId],
@@ -141,7 +131,7 @@ export function BillingPanel({ firmId }: { firmId: string }) {
     queryFn: async () => {
       const { data, error: qErr } = await supabase
         .from('invoices')
-        .select('id, matter_id, status, invoice_number, currency, total, amount_paid')
+        .select('id, matter_id, status, invoice_number, currency, tax_amount, total, amount_paid')
         .eq('firm_id', firmId)
         .order('created_at', { ascending: false })
       if (qErr) throw qErr
@@ -167,15 +157,24 @@ export function BillingPanel({ firmId }: { firmId: string }) {
       setError('No unbilled billable time or approved expenses for this matter.')
       return
     }
+    const rate = Number(draftRate)
+    if (hasTime && (!Number.isFinite(rate) || rate <= 0)) {
+      setError('Enter the rate per hour to bill this time.')
+      return
+    }
     setBusy(true)
     setError(null)
-    const { error: cErr } = await supabase.rpc('create_draft_invoice_from_unbilled', {
+    const { error: cErr } = await supabase.rpc('create_draft_invoice_priced_time', {
       p_firm_id: firmId,
       p_matter_id: draftMatterId,
+      p_currency: normalizeCurrencyCode(draftCurrency),
+      p_rate_per_hour: rate > 0 ? rate : 1,
+      p_vat_included: draftVat,
     })
     setBusy(false)
     if (cErr) setError(formatUserError(cErr, 'Could not create the draft invoice.'))
     else {
+      setDraftRate('')
       await queryClient.invalidateQueries({ queryKey: ['invoices', firmId] })
       await queryClient.invalidateQueries({ queryKey: ['time-entries', firmId] })
       await queryClient.invalidateQueries({ queryKey: ['expenses', firmId] })
@@ -184,37 +183,19 @@ export function BillingPanel({ firmId }: { firmId: string }) {
     }
   }
 
-  const createManualDraft = async () => {
-    const amount = Number(manualAmount)
-    if (!manualMatterId || !manualDesc.trim() || !Number.isFinite(amount) || amount <= 0) {
-      setError('Matter, description, and a positive amount are required for manual billing.')
-      return
-    }
-    setBusy(true)
+  const toggleDraftVat = async (invoiceId: string, vatIncluded: boolean) => {
     setError(null)
-    const { error: cErr } = await supabase.rpc('create_draft_invoice_manual', {
+    const { error: vErr } = await supabase.rpc('update_draft_invoice_vat', {
       p_firm_id: firmId,
-      p_matter_id: manualMatterId,
-      p_currency: normalizeCurrencyCode(manualCurrency),
-      p_vat_included: manualVat,
-      p_lines: [{ description: manualDesc.trim(), quantity: 1, unit_price: amount }],
+      p_invoice_id: invoiceId,
+      p_vat_included: vatIncluded,
     })
-    setBusy(false)
-    if (cErr) setError(formatUserError(cErr, 'Could not create manual draft invoice.'))
-    else {
-      setManualDesc('')
-      setManualAmount('')
-      await queryClient.invalidateQueries({ queryKey: ['invoices', firmId] })
-    }
+    if (vErr) setError(formatUserError(vErr, 'Could not update VAT on this draft.'))
+    await queryClient.invalidateQueries({ queryKey: ['invoices', firmId] })
   }
 
   const issueWithRecipients = async (invoiceId: string, contactIds: string[]) => {
     setError(null)
-    await supabase.rpc('update_draft_invoice_vat', {
-      p_firm_id: firmId,
-      p_invoice_id: invoiceId,
-      p_vat_included: vatOnIssue,
-    })
     const { data, error: iErr } = await supabase.rpc('issue_invoice', {
       p_firm_id: firmId,
       p_invoice_id: invoiceId,
@@ -343,7 +324,7 @@ export function BillingPanel({ firmId }: { firmId: string }) {
         <StatCard label="Issued (active)" value={String(stats.issued)} />
       </div>
 
-      {(hasPermission('billing.create') || hasPermission('billing.record_payment')) && (
+      {view !== 'manual' && (hasPermission('billing.create') || hasPermission('billing.record_payment')) && (
         <Card className="overflow-hidden">
           <CardHeader className="border-b border-border/60 bg-warm-ivory/30 py-4">
             <CardTitle className="text-base">Billing actions</CardTitle>
@@ -355,31 +336,83 @@ export function BillingPanel({ firmId }: { firmId: string }) {
                   <Plus className="h-4 w-4 text-slate-teal" />
                   Draft invoice from unbilled work
                 </p>
-                <div className="grid gap-3 sm:grid-cols-[1fr_auto] lg:grid-cols-1 xl:grid-cols-[1fr_auto]">
-                  <Field label="Matter">
-                    <Select value={draftMatterId} onChange={(e) => setDraftMatterId(e.target.value)}>
-                      <option value="">Select matter…</option>
-                      {(mattersQuery.data ?? []).map((m) => (
-                        <option key={m.id} value={m.id}>
-                          {m.reference_number} — {m.title}
-                        </option>
-                      ))}
-                    </Select>
+                <Field label="Matter">
+                  <Select
+                    value={draftMatterId}
+                    onChange={(e) => {
+                      const id = e.target.value
+                      setDraftMatterId(id)
+                      const m = (mattersQuery.data ?? []).find((x) => x.id === id)
+                      if (m?.billing_currency) setDraftCurrency(normalizeCurrencyCode(m.billing_currency))
+                    }}
+                  >
+                    <option value="">Select matter…</option>
+                    {(mattersQuery.data ?? []).map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.reference_number} — {m.title}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <Field label="Rate per hour">
+                    <Input
+                      type="number"
+                      min="0.01"
+                      step="0.01"
+                      placeholder="e.g. 2500"
+                      value={draftRate}
+                      onChange={(e) => setDraftRate(e.target.value)}
+                    />
                   </Field>
-                  <div className="flex flex-col justify-end">
-                    <Button type="button" className="w-full xl:w-auto" loading={busy} onClick={() => void createDraft()}>
-                      Create draft
-                    </Button>
-                  </div>
+                  <Field label="Currency">
+                    <CurrencySelect value={draftCurrency} onChange={setDraftCurrency} showSearch={false} />
+                  </Field>
                 </div>
+                <label className="flex h-10 items-center gap-2 rounded-md border border-border bg-surface px-3 text-sm">
+                  <input
+                    type="checkbox"
+                    className="size-4 accent-midnight-navy"
+                    checked={draftVat}
+                    onChange={(e) => setDraftVat(e.target.checked)}
+                  />
+                  Include 12% VAT
+                </label>
                 {draftMatterId ? (
-                  <p className="text-xs text-muted">
-                    {unbilledQuery.data?.length ?? 0} time · {unbilledExpensesQuery.data?.length ?? 0} expenses ·{' '}
-                    {formatMoney(unbilledSum, normalizeCurrencyCode(currencyFilter))} ready to invoice
-                  </p>
+                  <div className="rounded-lg border border-border/70 bg-warm-ivory/40 px-3 py-2 text-sm">
+                    <p className="text-xs text-muted">
+                      {unbilledQuery.data?.length ?? 0} time entries ({draftPreview.hours.toFixed(2)}h) ·{' '}
+                      {unbilledExpensesQuery.data?.length ?? 0} expenses
+                    </p>
+                    <dl className="mt-1 space-y-0.5 tabular-nums">
+                      <div className="flex justify-between">
+                        <dt className="text-muted">Time ({draftPreview.hours.toFixed(2)}h × rate)</dt>
+                        <dd>{formatMoney(draftPreview.timeAmount, draftPreview.cur)}</dd>
+                      </div>
+                      {draftPreview.expenseAmount > 0 ? (
+                        <div className="flex justify-between">
+                          <dt className="text-muted">Expenses</dt>
+                          <dd>{formatMoney(draftPreview.expenseAmount, draftPreview.cur)}</dd>
+                        </div>
+                      ) : null}
+                      {draftVat ? (
+                        <div className="flex justify-between">
+                          <dt className="text-muted">VAT 12%</dt>
+                          <dd>{formatMoney(draftPreview.vat, draftPreview.cur)}</dd>
+                        </div>
+                      ) : null}
+                      <div className="flex justify-between border-t border-border/60 pt-1 font-semibold text-midnight-navy">
+                        <dt>Total</dt>
+                        <dd>{formatMoney(draftPreview.total, draftPreview.cur)}</dd>
+                      </div>
+                    </dl>
+                  </div>
                 ) : (
                   <p className="text-xs text-muted">Select a matter to load unbilled time and approved expenses.</p>
                 )}
+                <Button type="button" className="w-full" loading={busy} onClick={() => void createDraft()}>
+                  Create draft invoice
+                </Button>
               </div>
             ) : null}
 
@@ -422,44 +455,34 @@ export function BillingPanel({ firmId }: { firmId: string }) {
         </Card>
       )}
 
-      {hasPermission('billing.create') ? (
-        <Card className="mt-6 overflow-hidden">
-          <CardHeader className="border-b border-border/60 bg-warm-ivory/30 py-4">
-            <CardTitle className="text-base">Manual / fixed-fee billing</CardTitle>
-          </CardHeader>
-          <CardContent className="grid gap-4 p-4 lg:grid-cols-2 lg:p-6">
-            <Field label="Matter">
-              <Select value={manualMatterId} onChange={(e) => setManualMatterId(e.target.value)}>
-                <option value="">Select matter…</option>
-                {(mattersQuery.data ?? []).map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.reference_number} — {m.title}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            <Field label="Invoice currency">
-              <CurrencySelect value={manualCurrency} onChange={setManualCurrency} showSearch={false} />
-            </Field>
-            <Field label="Line description" className="lg:col-span-2">
-              <Input value={manualDesc} onChange={(e) => setManualDesc(e.target.value)} placeholder="Fixed fee, monthly retainer, milestone…" />
-            </Field>
-            <Field label="Amount">
-              <Input type="number" min="0.01" step="0.01" value={manualAmount} onChange={(e) => setManualAmount(e.target.value)} />
-            </Field>
-            <Field label="VAT (12%)" className="flex flex-col justify-end">
-              <label className="flex h-10 items-center gap-2 rounded-md border border-border bg-surface px-3 text-sm">
-                <input type="checkbox" className="size-4 accent-midnight-navy" checked={manualVat} onChange={(e) => setManualVat(e.target.checked)} />
-                Include VAT on draft (VAT-registered firms)
-              </label>
-            </Field>
-            <div className="flex items-end lg:col-span-2">
-              <Button type="button" loading={busy} onClick={() => void createManualDraft()}>
-                Create manual draft invoice
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
+      {view === 'manual' ? (
+        hasPermission('billing.create') ? (
+          <div className="mt-6">
+            <ManualBillingForm
+              firmId={firmId}
+              defaultCurrency={defaultCurrency}
+              onCreated={async (invoiceId, issueNow) => {
+                await queryClient.invalidateQueries({ queryKey: ['invoices', firmId] })
+                await queryClient.invalidateQueries({ queryKey: ['firm-finance-invoices', firmId] })
+                if (issueNow) openIssueRecipients(invoiceId)
+              }}
+            />
+          </div>
+        ) : (
+          <Alert variant="warning" className="mt-6">
+            Your role does not have permission to create invoices (billing.create). Ask the firm owner to grant it
+            under Settings → Roles.
+          </Alert>
+        )
+      ) : hasPermission('billing.create') ? (
+        <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-warm-ivory/40 px-4 py-3">
+          <p className="text-sm text-midnight-navy">
+            Billing a fixed fee, a monthly retainer or custom charges without time entries?
+          </p>
+          <Button type="button" variant="secondary" size="sm" onClick={() => onSwitchView?.('manual')}>
+            <Plus className="h-4 w-4" /> Create manual billing
+          </Button>
+        </div>
       ) : null}
 
       <Card className="overflow-hidden">
@@ -470,19 +493,6 @@ export function BillingPanel({ firmId }: { firmId: string }) {
           </CardTitle>
           <span className="text-xs text-muted">{invoices.length} total</span>
         </CardHeader>
-        {hasPermission('billing.issue') ? (
-          <CardContent className="border-b border-border/60 bg-warm-ivory/20 py-3">
-            <label className="flex items-center gap-2 text-sm text-midnight-navy">
-              <input
-                type="checkbox"
-                className="size-4 accent-midnight-navy"
-                checked={vatOnIssue}
-                onChange={(e) => setVatOnIssue(e.target.checked)}
-              />
-              Add 12% VAT when issuing draft invoices (VAT-registered firms only)
-            </label>
-          </CardContent>
-        ) : null}
         <CardContent className="p-0">
           {invoicesQuery.isLoading ? (
             <p className="p-6 text-sm text-muted">Loading…</p>
@@ -545,6 +555,17 @@ export function BillingPanel({ firmId }: { firmId: string }) {
                                   </Button>
                                 ) : null}
                               </>
+                            ) : null}
+                            {inv.status === 'draft' && hasPermission('billing.create') ? (
+                              <label className="flex items-center gap-1.5 text-xs text-midnight-navy">
+                                <input
+                                  type="checkbox"
+                                  className="size-4 accent-midnight-navy"
+                                  checked={Number(inv.tax_amount) > 0}
+                                  onChange={(e) => void toggleDraftVat(inv.id, e.target.checked)}
+                                />
+                                VAT 12%
+                              </label>
                             ) : null}
                             {inv.status === 'draft' && hasPermission('billing.issue') ? (
                               <Button type="button" size="sm" variant="secondary" onClick={() => openIssueRecipients(inv.id)}>

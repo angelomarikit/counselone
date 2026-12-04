@@ -3,11 +3,26 @@ import { Button } from '@/components/ui/button'
 import { supabase } from '@/lib/supabase'
 
 export type InvoiceRecipient = {
+  recipient_id: string
+  recipient_type: 'contact' | 'contact_person'
   contact_id: string
   display_name: string
   email: string
+  parent_contact_name: string | null
+  job_title: string | null
   is_primary: boolean
   party_role: string | null
+  default_selected: boolean
+}
+
+function recipientSubtitle(r: InvoiceRecipient): string | null {
+  if (r.recipient_type === 'contact_person') {
+    const parts = [r.job_title, r.parent_contact_name].filter(Boolean)
+    return parts.length ? parts.join(' · ') : null
+  }
+  if (r.is_primary) return 'Primary client'
+  if (r.party_role) return r.party_role.replaceAll('_', ' ')
+  return null
 }
 
 export function InvoiceRecipientDialog({
@@ -25,7 +40,8 @@ export function InvoiceRecipientDialog({
   title: string
   confirmLabel: string
   onCancel: () => void
-  onConfirm: (contactIds: string[]) => void | Promise<void>
+  /** Receives recipient ids (contact ids and contact person ids). */
+  onConfirm: (recipientIds: string[]) => void | Promise<void>
 }) {
   const [rows, setRows] = useState<InvoiceRecipient[]>([])
   const [selected, setSelected] = useState<Set<string>>(new Set())
@@ -47,7 +63,7 @@ export function InvoiceRecipientDialog({
       }
       const list = (data ?? []) as InvoiceRecipient[]
       setRows(list)
-      setSelected(new Set(list.filter((r) => r.email).map((r) => r.contact_id)))
+      setSelected(new Set(list.filter((r) => r.default_selected).map((r) => r.recipient_id)))
     })()
   }, [open, firmId, invoiceId])
 
@@ -62,6 +78,8 @@ export function InvoiceRecipientDialog({
     })
   }
 
+  const allSelected = rows.length > 0 && rows.every((r) => selected.has(r.recipient_id))
+
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-midnight-navy/50 p-4"
@@ -73,36 +91,49 @@ export function InvoiceRecipientDialog({
     >
       <div className="w-full max-w-md rounded-xl border border-border bg-surface p-5 shadow-(--shadow-elevated)">
         <h3 className="text-lg font-semibold text-midnight-navy">{title}</h3>
-        <p className="mt-1 text-sm text-muted">Choose who receives this invoice by email.</p>
+        <p className="mt-1 text-sm text-muted">Tick everyone who should receive this invoice by email.</p>
         {loadErr ? <p className="mt-3 text-sm text-destructive">{loadErr}</p> : null}
-        <ul className="mt-4 max-h-64 space-y-2 overflow-y-auto">
+        {rows.length > 1 ? (
+          <button
+            type="button"
+            className="mt-3 text-xs font-medium text-slate-teal underline"
+            onClick={() => setSelected(allSelected ? new Set() : new Set(rows.map((r) => r.recipient_id)))}
+          >
+            {allSelected ? 'Clear all' : 'Select all'}
+          </button>
+        ) : null}
+        <ul className="mt-3 max-h-64 space-y-2 overflow-y-auto">
           {rows.length === 0 ? (
-            <li className="text-sm text-muted">No contacts with email on this matter.</li>
+            <li className="text-sm text-muted">
+              No contacts with an email on this invoice. Add an email or contact persons under Clients &amp; Contacts.
+            </li>
           ) : (
-            rows.map((r) => (
-              <li key={r.contact_id}>
-                <label className="flex cursor-pointer items-start gap-2 rounded-md border border-border/70 px-3 py-2 text-sm">
-                  <input
-                    type="checkbox"
-                    className="mt-0.5 size-4 accent-midnight-navy"
-                    checked={selected.has(r.contact_id)}
-                    onChange={() => toggle(r.contact_id)}
-                  />
-                  <span>
-                    <span className="font-medium text-midnight-navy">{r.display_name}</span>
-                    <span className="block text-xs text-muted">{r.email}</span>
-                    {r.is_primary ? (
-                      <span className="text-xs text-slate-teal">Primary client</span>
-                    ) : r.party_role ? (
-                      <span className="text-xs text-muted capitalize">{r.party_role.replaceAll('_', ' ')}</span>
-                    ) : null}
-                  </span>
-                </label>
-              </li>
-            ))
+            rows.map((r) => {
+              const subtitle = recipientSubtitle(r)
+              return (
+                <li key={r.recipient_id}>
+                  <label className="flex cursor-pointer items-start gap-2 rounded-md border border-border/70 px-3 py-2 text-sm">
+                    <input
+                      type="checkbox"
+                      className="mt-0.5 size-4 accent-midnight-navy"
+                      checked={selected.has(r.recipient_id)}
+                      onChange={() => toggle(r.recipient_id)}
+                    />
+                    <span className="min-w-0">
+                      <span className="font-medium text-midnight-navy">{r.display_name}</span>
+                      <span className="block truncate text-xs text-muted">{r.email}</span>
+                      {subtitle ? <span className="text-xs text-slate-teal capitalize">{subtitle}</span> : null}
+                    </span>
+                  </label>
+                </li>
+              )
+            })
           )}
         </ul>
-        <div className="mt-5 flex justify-end gap-2">
+        <p className="mt-3 text-xs text-muted">
+          {selected.size} recipient{selected.size === 1 ? '' : 's'} selected
+        </p>
+        <div className="mt-4 flex justify-end gap-2">
           <Button type="button" variant="secondary" onClick={onCancel} disabled={busy}>
             Cancel
           </Button>

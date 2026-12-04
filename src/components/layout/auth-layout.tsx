@@ -56,11 +56,11 @@ export function AuthLayout({
           <BrandHeader variant="dark" />
 
           <ContentBlock>
-            <h2 className="max-w-lg text-3xl leading-snug font-semibold tracking-tight text-white xl:text-4xl">
+            <h2 className="max-w-xl text-[clamp(2rem,4vw,3.25rem)] leading-[1.08] font-semibold tracking-tight text-white">
               Everything your legal practice needs. In one place.
             </h2>
-            <p className="mt-4 max-w-md text-sm leading-relaxed text-white/65">
-              Seamlessly integrated and refreshingly simple — built for solo lawyers and small firms.
+            <p className="mt-6 max-w-lg text-base leading-relaxed text-white/70">
+              Seamlessly integrated and refreshingly simple.
             </p>
             <ul className="mt-10 space-y-5">
               {FEATURES.map(({ icon: Icon, title: featureTitle, description }) => (

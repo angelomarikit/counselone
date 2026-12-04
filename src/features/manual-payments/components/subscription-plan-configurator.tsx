@@ -1,12 +1,15 @@
 import { useMemo } from 'react'
 import { Minus, Plus } from 'lucide-react'
 import {
+  MARKETING_PILOT_LAUNCH,
   MARKETING_PRICING_CATALOG,
   type MarketingAddonId,
   type MarketingPackageId,
   type PricingSelection,
   calculateMarketingPrice,
+  formatAddonPrice,
   formatMarketingMoney,
+  getPackagePilotFirstMonthMinor,
 } from '@/lib/marketing-pricing'
 import { cn } from '@/lib/utils'
 
@@ -41,10 +44,13 @@ export function SubscriptionPlanConfigurator({
     <div className="space-y-5">
       <div>
         <p className="mb-2 text-sm font-semibold text-midnight-navy">Choose a package</p>
-        <div className="grid gap-2 sm:grid-cols-3">
+        <div className="grid gap-2 sm:grid-cols-2">
           {packages.map((pkg) => {
             const selected = selection.packageId === pkg.id
-            const price = pkg.monthlyPrice[currency]
+            const price = pkg.firstSeatPrice[currency]
+            const extraPrice = pkg.additionalSeatPrice[currency]
+            const promoMinor =
+              selection.billing === 'monthly' ? getPackagePilotFirstMonthMinor(pkg.id, currency) : undefined
             return (
               <button
                 key={pkg.id}
@@ -55,16 +61,40 @@ export function SubscriptionPlanConfigurator({
                   selected ? 'border-muted-gold ring-2 ring-muted-gold/30' : 'border-border hover:border-slate-teal/40',
                 )}
               >
-                {'popular' in pkg && pkg.popular ? (
-                  <span className="mb-1 inline-block rounded-full bg-muted-gold/15 px-2 py-0.5 text-[10px] font-semibold text-muted-gold">
-                    Popular
-                  </span>
-                ) : null}
+                <div className="mb-1 flex flex-wrap gap-1">
+                  {promoMinor != null ? (
+                    <span className="inline-block rounded-full bg-muted-gold px-2 py-0.5 text-[10px] font-bold text-white">
+                      {MARKETING_PILOT_LAUNCH.badge}
+                    </span>
+                  ) : null}
+                  {'popular' in pkg && pkg.popular ? (
+                    <span className="inline-block rounded-full bg-muted-gold/15 px-2 py-0.5 text-[10px] font-semibold text-muted-gold">
+                      Popular
+                    </span>
+                  ) : null}
+                </div>
                 <p className="font-semibold text-midnight-navy">{pkg.name}</p>
                 <p className="mt-1 text-xs leading-snug text-muted">{pkg.description}</p>
                 <p className="mt-2 text-sm font-semibold text-slate-teal">
-                  {formatMarketingMoney(price, currency)}
-                  <span className="text-xs font-normal text-muted"> / seat / mo</span>
+                  {promoMinor != null ? (
+                    <>
+                      {formatMarketingMoney(promoMinor, currency)}
+                      <span className="text-xs font-normal text-muted"> first month · first seat</span>
+                    </>
+                  ) : (
+                    <>
+                      {formatMarketingMoney(price, currency)}
+                      <span className="text-xs font-normal text-muted"> / month · first seat</span>
+                    </>
+                  )}
+                </p>
+                {promoMinor != null ? (
+                  <p className="mt-0.5 text-[11px] text-muted">
+                    Promotional launch price, then {formatMarketingMoney(price, currency)} / month
+                  </p>
+                ) : null}
+                <p className="mt-0.5 text-[11px] font-medium text-slate-teal">
+                  Each additional seat: {formatMarketingMoney(extraPrice, currency)} / month
                 </p>
               </button>
             )
@@ -120,15 +150,8 @@ export function SubscriptionPlanConfigurator({
       <div>
         <p className="mb-2 text-sm font-semibold text-midnight-navy">Optional add-ons</p>
         <div className="grid gap-2 sm:grid-cols-2">
-          {addons.map((addon) => {
-            const addonPrice =
-              addon.billing === 'one_time' && 'oneTimePrice' in addon
-                ? `${formatMarketingMoney(addon.oneTimePrice[currency], currency)} one-time`
-                : addon.billing === 'per_seat' && 'monthlyPrice' in addon
-                  ? `${formatMarketingMoney(addon.monthlyPrice[currency], currency)} / seat / mo`
-                  : 'monthlyPrice' in addon
-                    ? `${formatMarketingMoney(addon.monthlyPrice[currency], currency)} / firm / mo`
-                    : ''
+          {addons.filter((addon) => addon.pricing.kind !== 'quote').map((addon) => {
+            const addonPrice = formatAddonPrice(addon, currency)
             return (
               <label
                 key={addon.id}
@@ -152,6 +175,9 @@ export function SubscriptionPlanConfigurator({
             )
           })}
         </div>
+        <p className="mt-2 text-xs text-muted">
+          Custom integrations and specialized implementation are quoted separately — contact us.
+        </p>
       </div>
 
       <div className="rounded-xl bg-midnight-navy p-4 text-warm-ivory">
@@ -160,7 +186,7 @@ export function SubscriptionPlanConfigurator({
           {breakdown.lines.map((line) => (
             <li key={line.label} className="flex justify-between gap-2">
               <span>{line.label}</span>
-              <span>{formatMarketingMoney(line.amountMinor, currency)}</span>
+              <span>{line.display ?? formatMarketingMoney(line.amountMinor, currency)}</span>
             </li>
           ))}
         </ul>

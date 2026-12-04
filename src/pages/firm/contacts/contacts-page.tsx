@@ -3,7 +3,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useParams } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { Pencil, Plus, Search, Trash2 } from 'lucide-react'
+import { Calendar, FileText, Pencil, Plus, Search, Trash2 } from 'lucide-react'
+import { ClientCalendarSummary } from '@/features/calendar/client-calendar-summary'
 import { flexRender } from '@tanstack/react-table'
 import {
   getCoreRowModel,
@@ -19,7 +20,8 @@ import { Alert } from '@/components/ui/alert'
 import { SaveSuccessModal } from '@/components/ui/save-success-modal'
 import { SAVE_SUCCESS, formatUserError } from '@/lib/user-messages'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent } from '@/components/ui/card'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { DocumentLibrary } from '@/features/documents/document-library'
 import { Input } from '@/components/ui/input'
 import { ContactCreateModal } from '@/features/contacts/contact-create-modal'
 import { contactFormSchema, type ContactFormValues } from '@/lib/validations/contact'
@@ -44,6 +46,8 @@ export function ContactsPage() {
   const [globalFilter, setGlobalFilter] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [success, setSuccess] = useState<{ title: string; message: string } | null>(null)
+  const [docsContact, setDocsContact] = useState<ContactRow | null>(null)
+  const [calendarContact, setCalendarContact] = useState<ContactRow | null>(null)
 
   const query = useQuery({
     queryKey: ['contacts', firmId],
@@ -80,11 +84,33 @@ export function ContactsPage() {
           const row = c.row.original
           return (
             <div className="flex justify-end gap-1">
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                onClick={() => {
+                  setCalendarContact(row)
+                  setDocsContact(null)
+                }}
+              >
+                <Calendar className="h-3.5 w-3.5" /> Calendar
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                onClick={() => {
+                  setDocsContact(row)
+                  setCalendarContact(null)
+                }}
+              >
+                <FileText className="h-3.5 w-3.5" /> Documents
+              </Button>
               <Button type="button" size="sm" variant="ghost" onClick={() => openEdit(row)}>
                 <Pencil className="h-3.5 w-3.5" /> Edit
               </Button>
               <Button type="button" size="sm" variant="ghost" onClick={() => void archiveContact(row)}>
-                <Trash2 className="h-3.5 w-3.5" /> Remove
+                <Trash2 className="h-3.5 w-3.5" /> Delete
               </Button>
             </div>
           )
@@ -107,14 +133,14 @@ export function ContactsPage() {
 
   const form = useForm<ContactFormValues>({
     resolver: zodResolver(contactFormSchema),
-    defaultValues: { kind: 'person', display_name: '', is_client: true },
+    defaultValues: { kind: 'person', display_name: '', is_client: true, persons: [] },
   })
 
   const closeCreateModal = () => {
     setShowCreate(false)
     setEditId(null)
     setError(null)
-    form.reset({ kind: 'person', display_name: '', is_client: true })
+    form.reset({ kind: 'person', display_name: '', is_client: true, persons: [] })
   }
 
   const openEdit = async (row: ContactRow) => {
@@ -128,7 +154,20 @@ export function ContactsPage() {
       setError(formatUserError(qErr, 'Could not load contact.'))
       return
     }
+    const { data: personRows } = await supabase
+      .from('contact_persons')
+      .select('id, full_name, email, phone, job_title, receives_invoices')
+      .eq('contact_id', row.id)
+      .order('created_at')
     form.reset({
+      persons: (personRows ?? []).map((p) => ({
+        id: p.id,
+        full_name: p.full_name,
+        email: p.email ?? '',
+        phone: p.phone ?? '',
+        job_title: p.job_title ?? '',
+        receives_invoices: p.receives_invoices,
+      })),
       kind: (data.kind as ContactFormValues['kind']) ?? 'person',
       display_name: data.display_name ?? '',
       email: data.email ?? '',
@@ -143,7 +182,7 @@ export function ContactsPage() {
   }
 
   const archiveContact = async (row: ContactRow) => {
-    if (!firmId || !window.confirm(`Archive ${row.display_name}? They will be hidden from the directory.`)) return
+    if (!firmId || !window.confirm(`Delete ${row.display_name}? They will be removed from the directory. Existing invoices and matters keep their history.`)) return
     const { error: upErr } = await supabase
       .from('contacts')
       .update({ archived_at: new Date().toISOString() })
@@ -168,16 +207,52 @@ export function ContactsPage() {
       notes: values.notes?.trim() || null,
       billing_currency: values.billing_currency ?? null,
     }
-    const insErr = editId
-      ? (
-          await supabase.from('contacts').update(payload).eq('id', editId).eq('firm_id', firmId)
-        ).error
-      : (
-          await supabase.from('contacts').insert({ ...payload, firm_id: firmId, created_by: user.user?.id })
-        ).error
-    if (insErr) {
+    let contactId = editId
+    let insErr: { message: string } | null = null
+    if (editId) {
+      insErr = (await supabase.from('contacts').update(payload).eq('id', editId).eq('firm_id', firmId)).error
+    } else {
+      const res = await supabase
+        .from('contacts')
+        .insert({ ...payload, firm_id: firmId, created_by: user.user?.id })
+        .select('id')
+        .single()
+      insErr = res.error
+      contactId = res.data?.id ?? null
+    }
+    if (insErr || !contactId) {
       setError(formatUserError(insErr, 'Could not save this contact. Check the details and try again.'))
       return
+    }
+
+    const persons = (values.persons ?? []).filter((p) => p.full_name.trim())
+    const keepIds = persons.map((p) => p.id).filter((id): id is string => Boolean(id))
+    if (editId) {
+      const { data: existing } = await supabase.from('contact_persons').select('id').eq('contact_id', contactId)
+      const removeIds = (existing ?? []).map((r) => r.id).filter((id) => !keepIds.includes(id))
+      if (removeIds.length) {
+        const { error: delErr } = await supabase.from('contact_persons').delete().in('id', removeIds)
+        if (delErr) {
+          setError(formatUserError(delErr, 'Could not remove a contact person.'))
+          return
+        }
+      }
+    }
+    for (const p of persons) {
+      const personPayload = {
+        full_name: p.full_name.trim(),
+        email: p.email?.trim() || null,
+        phone: p.phone?.trim() || null,
+        job_title: p.job_title?.trim() || null,
+        receives_invoices: p.receives_invoices,
+      }
+      const { error: pErr } = p.id
+        ? await supabase.from('contact_persons').update(personPayload).eq('id', p.id)
+        : await supabase.from('contact_persons').insert({ ...personPayload, firm_id: firmId, contact_id: contactId })
+      if (pErr) {
+        setError(formatUserError(pErr, 'Contact saved, but a contact person could not be saved.'))
+        return
+      }
     }
     closeCreateModal()
     setSuccess(SAVE_SUCCESS.contactSaved(values.display_name.trim()))
@@ -221,6 +296,38 @@ export function ContactsPage() {
         title={editId ? 'Edit contact' : 'New contact'}
         submitLabel={editId ? 'Save changes' : 'Save contact'}
       />
+
+      {calendarContact && firmId ? (
+        <Card className="mb-6">
+          <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 space-y-0">
+            <CardTitle className="text-lg">Calendar — {calendarContact.display_name}</CardTitle>
+            <Button type="button" size="sm" variant="ghost" onClick={() => setCalendarContact(null)}>
+              Close
+            </Button>
+          </CardHeader>
+          <CardContent>
+            <ClientCalendarSummary firmId={firmId} contactId={calendarContact.id} contactName={calendarContact.display_name} />
+          </CardContent>
+        </Card>
+      ) : null}
+
+      {docsContact && firmId ? (
+        <Card className="mb-6">
+          <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 space-y-0">
+            <CardTitle className="text-lg">Documents — {docsContact.display_name}</CardTitle>
+            <Button type="button" size="sm" variant="ghost" onClick={() => setDocsContact(null)}>
+              Close
+            </Button>
+          </CardHeader>
+          <CardContent>
+            <DocumentLibrary
+              firmId={firmId}
+              contactId={docsContact.id}
+              title="Client documents"
+            />
+          </CardContent>
+        </Card>
+      ) : null}
 
       <Card>
         <CardContent className="py-4">

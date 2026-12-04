@@ -14,7 +14,7 @@ import {
   formatMarketingMoney,
 } from '@/lib/marketing-pricing'
 import { MARKETING_TRIAL_CTA_LABEL } from '@/features/marketing/data/marketing-content'
-import { MARKETING_PRICING_CATALOG } from '@/lib/marketing-pricing'
+import { getMarketingPackage } from '@/lib/marketing-pricing'
 
 const demoSchema = z.object({
   fullName: z.string().min(2, 'Enter your name'),
@@ -151,7 +151,7 @@ export function QuoteRequestModal({
     defaultValues: { contactMethod: 'email' },
   })
 
-  const pkg = MARKETING_PRICING_CATALOG.packages.find((p) => p.id === selection.packageId)
+  const pkg = getMarketingPackage(selection.packageId)
 
   const onSubmit = form.handleSubmit(() => {
     form.setError('root', {

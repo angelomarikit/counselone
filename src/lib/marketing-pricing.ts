@@ -4,16 +4,23 @@ export type PricingCurrency = 'USD' | 'PHP'
 
 export type BillingFrequency = 'monthly' | 'annual'
 
-export type AddonBilling = 'per_seat' | 'firm_monthly' | 'one_time'
+export type MarketingPackageId = 'professional' | 'enterprise'
 
-export type MarketingPackageId = 'essential' | 'professional' | 'enterprise'
+export type MarketingAddonId =
+  | 'extra_storage'
+  | 'migration_onboarding'
+  | 'custom_integrations'
+  | 'specialized_implementation'
 
-export type MarketingAddonId = 'advanced_reporting' | 'extra_storage' | 'integrations_plus' | 'migration_onboarding'
+type Money = Record<PricingCurrency, number>
 
 export const MARKETING_PILOT_LAUNCH = {
   /** Soft-launch first-month pricing (PHP, minor units) through this date inclusive. */
   endsOn: '2027-01-31',
-  label: 'Pilot pricing — first month',
+  label: 'Promotional launch price — first month',
+  badge: 'Launch promo',
+  tagline: 'Promotional launch price — your first month, then standard rates apply.',
+  /** Replaces the first-seat price for the first month; additional seats stay at the standard rate. */
   firstMonthMinorByPackage: {
     professional: 99900,
     enterprise: 149000,
@@ -26,7 +33,7 @@ export function isMarketingPilotActive(asOf = new Date()): boolean {
 }
 
 export const MARKETING_PRICING_NOTICE = isMarketingPilotActive()
-  ? `Pilot soft-launch: first month from ${formatMarketingMoneyPreview(99900)} (Practice) through ${MARKETING_PILOT_LAUNCH.endsOn}.`
+  ? `Promotional launch price: first month from ${formatMarketingMoneyPreview(99900)} (Practice) through ${MARKETING_PILOT_LAUNCH.endsOn}.`
   : 'Published commercial rates — contact us for custom quotations.'
 
 function formatMarketingMoneyPreview(minor: number): string {
@@ -35,70 +42,116 @@ function formatMarketingMoneyPreview(minor: number): string {
   )
 }
 
-export const MARKETING_PRICING_CATALOG = {
+export type MarketingPackage = {
+  id: MarketingPackageId
+  name: string
+  description: string
+  /** Price of the first seat per month (minor units). */
+  firstSeatPrice: Money
+  /** Price of each additional seat per month (minor units). */
+  additionalSeatPrice: Money
+  featuresHeading: string
+  highlights: string[]
+  popular?: boolean
+}
+
+export type AddonPricing =
+  | { kind: 'firm_monthly_range'; min: Money; max: Money }
+  | { kind: 'one_time_from'; from: Money }
+  | { kind: 'quote'; label: string }
+
+export type MarketingAddon = {
+  id: MarketingAddonId
+  name: string
+  description: string
+  pricing: AddonPricing
+}
+
+export const MARKETING_PRICING_CATALOG: {
+  published: boolean
+  currencies: readonly PricingCurrency[]
+  annualDiscountPercent: number
+  minSeats: number
+  maxSeats: number
+  packages: MarketingPackage[]
+  addons: MarketingAddon[]
+} = {
   published: true,
-  currencies: ['USD', 'PHP'] as const satisfies readonly PricingCurrency[],
+  currencies: ['USD', 'PHP'],
   annualDiscountPercent: 16,
   minSeats: 1,
   maxSeats: 250,
   packages: [
     {
-      id: 'essential' as const,
-      name: 'Starter',
-      description: 'Core matters, documents, and intake for solo practitioners.',
-      monthlyPrice: { USD: 2900, PHP: 149900 },
-      highlights: ['Matters & documents', 'Tasks & calendar', 'Google & Outlook calendar sync', 'Client intake'],
-    },
-    {
-      id: 'professional' as const,
+      id: 'professional',
       name: 'Practice',
-      description: 'Time, billing, trust, and collections for small firms.',
-      monthlyPrice: { USD: 4900, PHP: 249900 },
-      highlights: ['Time & billing', 'Trust accounts', 'Financial reporting'],
+      description: 'Everything a solo practitioner or small firm needs to run the practice.',
+      firstSeatPrice: { USD: 2900, PHP: 149000 },
+      additionalSeatPrice: { USD: 1700, PHP: 89000 },
+      featuresHeading: 'Included features',
+      highlights: [
+        'Matter and case management',
+        'Client management and intake',
+        'Document management',
+        'Tasks, deadlines and calendar',
+        'Google Calendar and Outlook integration',
+        'Timekeeping',
+        'Billing, invoicing and collections',
+        'Matter expenses and financial tracking',
+        'Basic reports and dashboards',
+        'Team collaboration and user permissions',
+      ],
       popular: true,
     },
     {
-      id: 'enterprise' as const,
+      id: 'enterprise',
       name: 'Enterprise',
-      description: 'Multi-lawyer governance, reporting, and onboarding.',
-      monthlyPrice: { USD: 7900, PHP: 349900 },
-      highlights: ['Practice groups', 'Financial reports', 'Priority onboarding'],
+      description: 'For established firms requiring more advanced management and controls.',
+      firstSeatPrice: { USD: 4900, PHP: 249000 },
+      additionalSeatPrice: { USD: 2900, PHP: 149000 },
+      featuresHeading: 'Everything in Practice, plus:',
+      highlights: [
+        'Advanced financial and profitability reporting',
+        'Advanced user roles and permissions',
+        'Multi-team and department management',
+        'Advanced workflows and automation',
+        'Expanded administrative controls',
+        'Priority support',
+        'Advanced integrations, where available',
+      ],
     },
   ],
   addons: [
     {
-      id: 'advanced_reporting' as const,
-      name: 'Advanced Reporting',
-      description: 'Extended firm and matter profitability reporting.',
-      billing: 'per_seat' as AddonBilling,
-      monthlyPrice: { USD: 500, PHP: 29900 },
-    },
-    {
-      id: 'extra_storage' as const,
-      name: 'Additional Document Storage',
+      id: 'extra_storage',
+      name: 'Additional document storage',
       description: 'Expanded firm document library capacity.',
-      billing: 'firm_monthly' as AddonBilling,
-      monthlyPrice: { USD: 2900, PHP: 169900 },
+      pricing: {
+        kind: 'firm_monthly_range',
+        min: { USD: 900, PHP: 49900 },
+        max: { USD: 1500, PHP: 79900 },
+      },
     },
     {
-      id: 'integrations_plus' as const,
-      name: 'Calendar Integrations',
-      description: 'Google Calendar and Microsoft Outlook export sync (included with Starter).',
-      billing: 'per_seat' as AddonBilling,
-      monthlyPrice: { USD: 900, PHP: 49900 },
-      available: true,
-      /** Shown as included in package highlights — not sold as add-on for Starter. */
-      includedInPackages: ['essential'] as const,
-    },
-    {
-      id: 'migration_onboarding' as const,
-      name: 'Migration & Onboarding',
+      id: 'migration_onboarding',
+      name: 'Migration and onboarding',
       description: 'Structured data migration and administrator onboarding sessions.',
-      billing: 'one_time' as AddonBilling,
-      oneTimePrice: { USD: 250000, PHP: 14990000 },
+      pricing: { kind: 'one_time_from', from: { USD: 9900, PHP: 500000 } },
+    },
+    {
+      id: 'custom_integrations',
+      name: 'Custom integrations',
+      description: 'Connect CounselOne to the tools your firm already uses.',
+      pricing: { kind: 'quote', label: 'Quoted separately' },
+    },
+    {
+      id: 'specialized_implementation',
+      name: 'Specialized implementation',
+      description: 'Tailored setup and configuration for complex firm requirements.',
+      pricing: { kind: 'quote', label: 'Project-based pricing' },
     },
   ],
-} as const
+}
 
 export type PricingSelection = {
   packageId: MarketingPackageId
@@ -108,7 +161,12 @@ export type PricingSelection = {
   currency: PricingCurrency
 }
 
-export type PricingLine = { label: string; amountMinor: number }
+export type PricingLine = {
+  label: string
+  amountMinor: number
+  /** Overrides the formatted amount (e.g. "Quoted separately"). */
+  display?: string
+}
 
 export type PricingBreakdown = {
   currency: PricingCurrency
@@ -129,7 +187,31 @@ function formatMinor(amount: number, currency: PricingCurrency): string {
 
 export { formatMinor as formatMarketingMoney }
 
-/** Card / hero display: pilot first-month price when soft-launch is active (PHP). */
+/** Human-readable add-on price, e.g. "₱499–₱799 / firm / month". */
+export function formatAddonPrice(addon: MarketingAddon, currency: PricingCurrency): string {
+  const p = addon.pricing
+  if (p.kind === 'firm_monthly_range') {
+    return `${formatMinor(p.min[currency], currency)}–${formatMinor(p.max[currency], currency)} / firm / month`
+  }
+  if (p.kind === 'one_time_from') {
+    return `Starting at ${formatMinor(p.from[currency], currency)} one-time`
+  }
+  return p.label
+}
+
+/** Maps legacy/unknown plan ids (e.g. retired "essential") to a current package. */
+export function resolveMarketingPackageId(id: string | null | undefined): MarketingPackageId {
+  if (id === 'enterprise') return 'enterprise'
+  return 'professional'
+}
+
+export function getMarketingPackage(id: string | null | undefined): MarketingPackage {
+  const resolved = resolveMarketingPackageId(id)
+  const { packages } = MARKETING_PRICING_CATALOG
+  return packages.find((p) => p.id === resolved) ?? (packages[0] as MarketingPackage)
+}
+
+/** Card / hero display: promo first-seat first-month price when launch promo is active (PHP). */
 export function getPackagePilotFirstMonthMinor(
   packageId: MarketingPackageId,
   currency: PricingCurrency,
@@ -139,49 +221,61 @@ export function getPackagePilotFirstMonthMinor(
 }
 
 export function calculateMarketingPrice(selection: PricingSelection): PricingBreakdown {
-  const { packages, addons, annualDiscountPercent } = MARKETING_PRICING_CATALOG
+  const { addons, annualDiscountPercent } = MARKETING_PRICING_CATALOG
   const currency = selection.currency
-  const pkg = packages.find((p) => p.id === selection.packageId)!
+  const pkg = getMarketingPackage(selection.packageId)
   const seats = Math.min(
     MARKETING_PRICING_CATALOG.maxSeats,
     Math.max(MARKETING_PRICING_CATALOG.minSeats, selection.seats),
   )
 
   const lines: PricingLine[] = []
-  let packageMonthly = pkg.monthlyPrice[currency] * seats
   const pilotMinor =
-    selection.billing === 'monthly' ? getPackagePilotFirstMonthMinor(selection.packageId, currency) : undefined
-  if (pilotMinor != null) {
+    selection.billing === 'monthly' ? getPackagePilotFirstMonthMinor(pkg.id, currency) : undefined
+  const firstSeatMinor = pilotMinor ?? pkg.firstSeatPrice[currency]
+  lines.push({
+    label:
+      pilotMinor != null
+        ? `${pkg.name} first seat — launch promo (first month)`
+        : `${pkg.name} — first seat`,
+    amountMinor: firstSeatMinor,
+  })
+  let packageMonthly = firstSeatMinor
+
+  if (seats > 1) {
+    const extraSeats = seats - 1
+    const extraMinor = pkg.additionalSeatPrice[currency] * extraSeats
     lines.push({
-      label: `${pkg.name} — ${MARKETING_PILOT_LAUNCH.label}`,
-      amountMinor: pilotMinor,
+      label: `Additional seats × ${extraSeats}`,
+      amountMinor: extraMinor,
     })
-    packageMonthly = pilotMinor
-  } else {
-    lines.push({
-      label: `${pkg.name} (${seats} seat${seats === 1 ? '' : 's'})`,
-      amountMinor: packageMonthly,
-    })
+    packageMonthly += extraMinor
   }
 
   let monthlyRecurring = packageMonthly
 
   for (const addonId of selection.addonIds) {
-    if (selection.packageId === 'essential' && addonId === 'integrations_plus') continue
     const addon = addons.find((a) => a.id === addonId)
     if (!addon) continue
-    if (addon.billing === 'one_time') {
-      const amount = 'oneTimePrice' in addon ? addon.oneTimePrice[currency] : 0
-      lines.push({ label: `${addon.name} (one-time)`, amountMinor: amount })
+    const p = addon.pricing
+    if (p.kind === 'one_time_from') {
+      lines.push({
+        label: `${addon.name} (one-time, starting at)`,
+        amountMinor: p.from[currency],
+      })
       continue
     }
-    const unit = 'monthlyPrice' in addon ? addon.monthlyPrice[currency] : 0
-    const amount = addon.billing === 'per_seat' ? unit * seats : unit
-    lines.push({
-      label: addon.billing === 'per_seat' ? `${addon.name} × ${seats}` : addon.name,
-      amountMinor: amount,
-    })
-    monthlyRecurring += amount
+    if (p.kind === 'firm_monthly_range') {
+      const low = p.min[currency]
+      lines.push({
+        label: `${addon.name} (from)`,
+        amountMinor: low,
+        display: `${formatMinor(low, currency)}–${formatMinor(p.max[currency], currency)}`,
+      })
+      monthlyRecurring += low
+      continue
+    }
+    lines.push({ label: addon.name, amountMinor: 0, display: p.label })
   }
 
   const annualBeforeDiscount = monthlyRecurring * 12

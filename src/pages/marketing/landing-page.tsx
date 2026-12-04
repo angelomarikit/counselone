@@ -25,7 +25,7 @@ import {
 const DEFAULT_PRICING: PricingSelection = {
   packageId: 'professional',
   seats: 1,
-  addonIds: ['integrations_plus'],
+  addonIds: [],
   billing: 'annual',
   currency: 'PHP',
 }

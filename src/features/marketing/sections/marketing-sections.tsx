@@ -33,6 +33,14 @@ const PLATFORM_CARDS = [
   { title: 'Governance and Reporting', desc: 'Operational visibility and access controls.', icon: LineChart },
 ] as const
 
+const HERO_FEATURE_HIGHLIGHTS = [
+  'Time tracking',
+  'Billing & invoice generation',
+  'Matters & document management',
+  'Calendar, tasks & deadlines',
+  'Client intake & contacts',
+] as const
+
 export function HeroSection() {
   return (
     <MarketingSection className="overflow-hidden bg-warm-ivory pt-10 pb-14 sm:pt-12 sm:pb-16 md:pt-16 md:pb-24">
@@ -42,12 +50,11 @@ export function HeroSection() {
             <span className="h-px w-8 bg-muted-gold" aria-hidden />
             Legal practice management, reimagined
           </p>
-          <h1 className="mt-4 font-display text-[clamp(2rem,4vw,3.15rem)] leading-[1.08] font-semibold text-midnight-navy">
+          <h1 className="mt-4 font-display text-[clamp(2rem,4.5vw,3.75rem)] leading-[1.08] font-semibold tracking-tight text-midnight-navy">
             Everything your legal practice needs. In one place.
           </h1>
-          <p className="mt-5 max-w-[26rem] text-base leading-[1.55] text-pretty text-slate-teal sm:max-w-[28rem] md:max-w-[30rem] lg:max-w-[32rem] xl:max-w-[34rem]">
-            Everything your legal practice needs, seamlessly integrated and refreshingly simple—for solo lawyers and small
-            firms.
+          <p className="mt-6 max-w-[26rem] text-base leading-[1.55] text-pretty text-slate-teal sm:max-w-[28rem] md:max-w-[30rem] lg:max-w-[32rem] xl:max-w-[34rem]">
+            Everything your legal practice needs, seamlessly integrated and refreshingly simple.
           </p>
           <div className="mt-8 flex flex-wrap gap-3">
             <MarketingTrialCtaLink className="h-11 rounded-lg bg-muted-gold px-5 text-sm font-medium text-white hover:bg-[#a68850] sm:text-base" />
@@ -60,7 +67,7 @@ export function HeroSection() {
             </button>
           </div>
           <ul className="mt-8 flex flex-col gap-2 text-sm text-slate-teal sm:flex-row sm:flex-wrap sm:gap-x-6">
-            {['All-in-one legal workspace', 'Sized for small practices', 'Billing and client fund workflows'].map((item) => (
+            {HERO_FEATURE_HIGHLIGHTS.map((item) => (
               <li key={item} className="flex items-center gap-2">
                 <Check className="h-4 w-4 shrink-0 text-muted-gold" aria-hidden />
                 {item}
@@ -119,7 +126,7 @@ export function CoreModulesSection({ onLearnMore }: { onLearnMore: (m: ModuleCar
           <span className="mx-auto mt-4 block h-0.5 w-12 bg-muted-gold" aria-hidden />
         </div>
         <p className="mx-auto mt-6 max-w-3xl text-sm leading-relaxed text-slate-teal sm:text-base">
-          Integrated modules for solo practitioners and boutique firms—without the complexity of legacy enterprise systems.
+          Everything your legal practice needs, seamlessly integrated and refreshingly simple.
         </p>
       </div>
       <div className="mt-10 grid grid-cols-1 gap-4 sm:mt-12 sm:grid-cols-2 sm:gap-5 lg:grid-cols-3">

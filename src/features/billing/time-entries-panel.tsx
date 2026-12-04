@@ -10,11 +10,9 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select } from '@/components/ui/select'
 import { EmptyState } from '@/components/layout/empty-state'
-import { CurrencyFilter } from '@/components/ui/currency-filter'
 import { useFirm } from '@/features/firms/firm-provider'
 import { normalizeCurrencyCode } from '@/lib/currencies'
-import { sumInCurrency, uniqueCurrencyCodes } from '@/lib/currency-aggregate'
-import { formatMoney } from '@/lib/money'
+import { formatUserError } from '@/lib/user-messages'
 import { supabase } from '@/lib/supabase'
 import { cn } from '@/lib/utils'
 
@@ -38,7 +36,6 @@ export function TimeEntriesPanel({ firmId, matterId }: { firmId: string; matterI
   const defaultCurrency = normalizeCurrencyCode(firm?.default_currency)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const [currencyFilter, setCurrencyFilter] = useState(defaultCurrency)
   const [form, setForm] = useState(() => ({
     matter_id: matterId ?? '',
     hours: '1',
@@ -49,16 +46,28 @@ export function TimeEntriesPanel({ firmId, matterId }: { firmId: string; matterI
 
   const mattersQuery = useQuery({
     queryKey: ['time-matter-options', firmId],
-    enabled: hasPermission('time.create') && !matterId,
+    enabled: hasPermission('time.create'),
     queryFn: async () => {
       const { data, error: qErr } = await supabase
         .from('matters')
-        .select('id, reference_number, title')
+        .select('id, reference_number, title, client_contact_id')
         .eq('firm_id', firmId)
         .order('updated_at', { ascending: false })
-        .limit(100)
+        .limit(300)
       if (qErr) throw qErr
-      return data ?? []
+      const rows = data ?? []
+      const clientIds = [...new Set(rows.map((m) => m.client_contact_id).filter((x): x is string => Boolean(x)))]
+      const names = new Map<string, string>()
+      if (clientIds.length) {
+        const { data: contacts } = await supabase.from('contacts').select('id, display_name').in('id', clientIds)
+        for (const c of contacts ?? []) names.set(c.id, c.display_name)
+      }
+      return rows.map((m) => ({
+        id: m.id,
+        reference_number: m.reference_number,
+        title: m.title,
+        client_name: m.client_contact_id ? (names.get(m.client_contact_id) ?? null) : null,
+      }))
     },
   })
 
@@ -120,25 +129,14 @@ export function TimeEntriesPanel({ firmId, matterId }: { firmId: string; matterI
 
   const stats = useMemo(() => {
     const rows = entriesQuery.data ?? []
-    const currency = normalizeCurrencyCode(currencyFilter)
-    const inCurrency = rows.filter((r) => normalizeCurrencyCode(r.currency) === currency)
-    const totalHours = inCurrency.reduce((s, r) => s + r.duration_minutes, 0) / 60
-    const unbilled = sumInCurrency(
-      inCurrency.filter((r) => r.billable && !r.invoice_line_id),
-      currency,
-      (r) => Number(r.amount),
-      (r) => r.currency,
-    )
-    const billed = sumInCurrency(inCurrency, currency, (r) => Number(r.amount), (r) => r.currency)
+    const hoursOf = (list: TimeRow[]) => list.reduce((s, r) => s + r.duration_minutes, 0) / 60
     return {
-      currency,
-      totalHours,
-      unbilled,
-      billed,
-      count: inCurrency.length,
-      currencies: uniqueCurrencyCodes(rows, (r) => r.currency),
+      totalHours: hoursOf(rows),
+      unbilledHours: hoursOf(rows.filter((r) => r.billable && !r.invoice_line_id)),
+      billedHours: hoursOf(rows.filter((r) => r.invoice_line_id)),
+      count: rows.length,
     }
-  }, [entriesQuery.data, currencyFilter])
+  }, [entriesQuery.data])
 
   const rows = entriesQuery.data ?? []
 
@@ -157,12 +155,13 @@ export function TimeEntriesPanel({ firmId, matterId }: { firmId: string; matterI
         </Alert>
       ) : null}
 
-      {hasPermission('time.create') && !matterId ? (
+      {hasPermission('time.create') ? (
         <TimeEntryTimer
+          storageKey={`counselone:timer:${firmId}:${matterId ?? 'all'}`}
           matters={mattersQuery.data ?? []}
-          defaultMatterId={form.matter_id}
+          fixedMatterId={matterId}
           loading={busy}
-          onSave={async ({ matter_id, description, duration_minutes }) => {
+          onSave={async ({ matter_id, description, duration_minutes, billable }) => {
             setBusy(true)
             setError(null)
             const { error: cErr } = await supabase.rpc('create_time_entry', {
@@ -171,27 +170,19 @@ export function TimeEntriesPanel({ firmId, matterId }: { firmId: string; matterI
               p_duration_minutes: duration_minutes,
               p_description: description || null,
               p_entry_date: new Date().toISOString().slice(0, 10),
-              p_billable: true,
+              p_billable: billable,
               p_currency: defaultCurrency,
             })
             setBusy(false)
-            if (cErr) setError(cErr.message)
+            if (cErr) setError(formatUserError(cErr, 'Could not save the time entry.'))
             else await queryClient.invalidateQueries({ queryKey: ['time-entries', firmId] })
           }}
         />
       ) : null}
 
-      <CurrencyFilter
-        value={currencyFilter}
-        currencies={stats.currencies}
-        firmDefault={defaultCurrency}
-        onChange={setCurrencyFilter}
-        className="mb-2 mt-4"
-      />
-
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard label="Unbilled" value={formatMoney(stats.unbilled, stats.currency)} accent="teal" />
-        <StatCard label="Billed (listed)" value={formatMoney(stats.billed, stats.currency)} accent="gold" />
+      <div className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <StatCard label="Unbilled hours" value={`${stats.unbilledHours.toFixed(2)}h`} accent="teal" />
+        <StatCard label="Billed hours" value={`${stats.billedHours.toFixed(2)}h`} accent="gold" />
         <StatCard label="Total hours" value={`${stats.totalHours.toFixed(2)}h`} />
         <StatCard label="Entries" value={String(stats.count)} />
       </div>
@@ -219,7 +210,8 @@ export function TimeEntriesPanel({ firmId, matterId }: { firmId: string; matterI
                     <option value="">Select matter…</option>
                     {(mattersQuery.data ?? []).map((m) => (
                       <option key={m.id} value={m.id}>
-                        {m.reference_number} — {m.title}
+                        {m.client_name ? `${m.client_name} — ` : ''}
+                        {m.reference_number} · {m.title}
                       </option>
                     ))}
                   </Select>
@@ -261,7 +253,10 @@ export function TimeEntriesPanel({ firmId, matterId }: { firmId: string; matterI
                 </Button>
               </div>
             </div>
-            <p className="mt-3 text-xs text-muted">Currency and rates are applied when you create an invoice in Billing.</p>
+            <p className="mt-3 text-xs text-muted">
+              No currency or rate here — you set the rate per hour, currency and VAT when you create the invoice in
+              Billing.
+            </p>
           </CardContent>
         </Card>
       ) : null}
@@ -269,7 +264,7 @@ export function TimeEntriesPanel({ firmId, matterId }: { firmId: string; matterI
       <Card className="overflow-hidden">
         <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 border-b border-border/60 py-4">
           <CardTitle className="text-base">Time ledger</CardTitle>
-          <span className="text-xs text-muted">Rates snapshotted at entry creation</span>
+          <span className="text-xs text-muted">Hours only — priced at billing time</span>
         </CardHeader>
         <CardContent className="p-0">
           {entriesQuery.isLoading ? (
@@ -287,8 +282,6 @@ export function TimeEntriesPanel({ firmId, matterId }: { firmId: string; matterI
                     {!matterId ? <th>Matter</th> : null}
                     <th>Description</th>
                     <th className="text-right">Hours</th>
-                    <th className="text-right">Rate</th>
-                    <th className="text-right">Amount</th>
                     <th>Status</th>
                   </tr>
                 </thead>
@@ -306,12 +299,6 @@ export function TimeEntriesPanel({ firmId, matterId }: { firmId: string; matterI
                       ) : null}
                       <td className="max-w-md text-midnight-navy">{r.description || 'Professional time'}</td>
                       <td className="text-right tabular-nums">{(r.duration_minutes / 60).toFixed(2)}</td>
-                      <td className="text-right tabular-nums text-muted">
-                        {formatMoney(Number(r.rate_per_hour), r.currency)}/h
-                      </td>
-                      <td className="text-right text-base font-semibold tabular-nums text-midnight-navy">
-                        {formatMoney(Number(r.amount), r.currency)}
-                      </td>
                       <td>
                         {r.invoice_line_id ? (
                           <Badge className="border-slate-teal/30 bg-slate-teal/10 text-slate-teal">Billed</Badge>
@@ -330,9 +317,6 @@ export function TimeEntriesPanel({ firmId, matterId }: { firmId: string; matterI
         </CardContent>
       </Card>
 
-      <p className="text-xs text-muted">
-        Default rate PHP 2,000/hr when no <code className="text-slate-teal">billing_rates</code> row exists — rate admin UI coming later.
-      </p>
     </div>
   )
 }

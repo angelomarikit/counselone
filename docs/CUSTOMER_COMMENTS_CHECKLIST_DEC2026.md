@@ -7,7 +7,7 @@
 | Slide | Ask | Status |
 |-------|-----|--------|
 | 1 | Solo/small firms + tagline | **Done** — hero, login sidebar, `MARKETING_TAGLINE` |
-| 2 | Package pricing | **Done** — Starter / Practice / Enterprise catalog |
+| 2 | Package pricing | **Done** — two plans: Practice (first) / Enterprise; Starter retired (4 Dec) |
 | 4 | Pilot ₱999 / ₱1,490 until Jan | **Done** — marketing + checkout use `calculateMarketingPrice` |
 | 6 | Multi-recipient invoice email | **Done** — `list_invoice_email_recipients` + issue/resend checkboxes |
 | 7 | Edit/delete clients | **Done** — edit + archive (“Remove”) |
@@ -15,10 +15,10 @@
 | 9 | Retainer + rollover months + monthly tracking | **Done** — rollover months on create; monthly panel + `get_retainer_period_summary`; daily `advance_retainer_periods` in billing cron |
 | 10 | Timer, VAT, currency on billing | **Done** — timer; VAT toggles; currency on manual/issue |
 | 13 | “Everything… in one place.” | **Done** — hero + login |
-| 14 | Calendar in Starter; add-on prices | **Partial** — calendar included in Starter; add-ons in catalog (confirm $ with customer deck image) |
+| 14 | Calendar included; add-on prices | **Done (calendar)** — Google/Outlook integration listed in Practice features; Calendar add-on removed. Other add-on $ still catalog defaults |
 | 17 | “Seamlessly integrated…” | **Done** — hero subcopy + login |
 | 18 | One Partner tagline | **Done** — wordmark |
-| 19 | Matter save permission | **Done** — RLS fix for `matter_parties` / `matter_members` on create |
+| 19 | Matter save permission | **Fixed** — RLS on `INSERT … RETURNING` (not role permissions); migration `20261205000000` + app insert flow |
 | 20–21 | Manual billing + time blocked | **Ready** — migration on linked DB; **redeploy Vercel** for prod UI |
 | 22 | USD/PHP per client; demo data | **Done (billing)** — contact + matter `billing_currency`; marketing GIF still labeled demo |
 

@@ -30,6 +30,10 @@ Through **`20261129170000_firm_billing_bir_live.sql`** (includes SaaS payment fi
 - `20261201140000_notification_deliveries_service_role_grants.sql` — Edge worker can flush email outbox
 - `20261202130000_service_role_public_grants.sql` — service_role grants on tables created after phase1
 - `20261203120000_customer_comments_dec2026.sql` — matter RLS, multi-recipient invoice email, billing currency, retainer periods
+- `20261203180000_firm_member_matters_contacts_access.sql` — any active member can create matters/contacts
+- `20261205000000_matters_select_insert_returning_fix.sql` — fix matter create “permission” error on INSERT RETURNING
+- `20261205120000_document_client_contact_matter_link.sql` — `documents.client_contact_id`, upload + `link_document_to_matter`
+- `20261205140000_calendar_client_team.sql` — calendar `client_contact_id`, assignees, `list_client_calendar_events`
 
 ## Verify (email)
 

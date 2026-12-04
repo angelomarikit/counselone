@@ -455,6 +455,38 @@ export interface Database {
         Update: { alias?: string }
         Relationships: []
       }
+      contact_persons: {
+        Row: {
+          id: string
+          firm_id: string
+          contact_id: string
+          full_name: string
+          email: string | null
+          phone: string | null
+          job_title: string | null
+          receives_invoices: boolean
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          firm_id: string
+          contact_id: string
+          full_name: string
+          email?: string | null
+          phone?: string | null
+          job_title?: string | null
+          receives_invoices?: boolean
+        }
+        Update: {
+          full_name?: string
+          email?: string | null
+          phone?: string | null
+          job_title?: string | null
+          receives_invoices?: boolean
+        }
+        Relationships: []
+      }
       matters: {
         Row: {
           id: string
@@ -789,6 +821,7 @@ export interface Database {
           firm_id: string
           folder_id: string | null
           matter_id: string | null
+          client_contact_id: string | null
           title: string
           file_extension: string | null
           description: string | null
@@ -804,6 +837,7 @@ export interface Database {
           firm_id: string
           folder_id?: string | null
           matter_id?: string | null
+          client_contact_id?: string | null
           title: string
           file_extension?: string | null
           description?: string | null
@@ -814,6 +848,8 @@ export interface Database {
           title?: string
           description?: string | null
           folder_id?: string | null
+          matter_id?: string | null
+          client_contact_id?: string | null
           current_version_id?: string | null
           archived_at?: string | null
           updated_at?: string
@@ -931,11 +967,30 @@ export interface Database {
         Update: Record<string, never>
         Relationships: []
       }
+      calendar_event_assignees: {
+        Row: {
+          id: string
+          firm_id: string
+          calendar_event_id: string
+          user_id: string
+          assigned_at: string
+        }
+        Insert: {
+          id?: string
+          firm_id: string
+          calendar_event_id: string
+          user_id: string
+          assigned_at?: string
+        }
+        Update: Record<string, never>
+        Relationships: []
+      }
       calendar_events: {
         Row: {
           id: string
           firm_id: string
           matter_id: string | null
+          client_contact_id: string | null
           title: string
           description: string | null
           kind: CalendarEventKind
@@ -950,6 +1005,7 @@ export interface Database {
           id?: string
           firm_id: string
           matter_id?: string | null
+          client_contact_id?: string | null
           title: string
           description?: string | null
           kind?: CalendarEventKind
@@ -964,6 +1020,8 @@ export interface Database {
           kind?: CalendarEventKind
           starts_at?: string
           ends_at?: string | null
+          client_contact_id?: string | null
+          matter_id?: string | null
         }
         Relationships: []
       }
@@ -1203,6 +1261,8 @@ export interface Database {
           included_hours: number
           hours_used: number
           rollover_hours: number
+          opening_rollover_hours: number
+          rollover_months: number
           start_date: string
           end_date: string | null
           status: RetainerStatus
@@ -1829,11 +1889,16 @@ export interface Database {
           p_byte_size?: number | null
           p_folder_id?: string | null
           p_matter_id?: string | null
+          p_client_contact_id?: string | null
           p_description?: string | null
           p_version_notes?: string | null
           p_existing_document_id?: string | null
         }
         Returns: Json
+      }
+      link_document_to_matter: {
+        Args: { p_firm_id: string; p_document_id: string; p_matter_id?: string | null }
+        Returns: undefined
       }
       complete_document_version_upload: {
         Args: { p_firm_id: string; p_version_id: string; p_success: boolean }
@@ -1874,8 +1939,20 @@ export interface Database {
           p_kind?: CalendarEventKind
           p_ends_at?: string | null
           p_all_day?: boolean
+          p_client_contact_id?: string | null
+          p_assignee_user_ids?: string[]
         }
         Returns: string
+      }
+      list_client_calendar_events: {
+        Args: { p_firm_id: string; p_contact_id: string; p_limit?: number }
+        Returns: {
+          id: string
+          title: string
+          kind: CalendarEventKind
+          starts_at: string
+          matter_id: string | null
+        }[]
       }
       firm_member_user_ids: {
         Args: { p_firm_id: string }
@@ -1911,16 +1988,64 @@ export interface Database {
       list_invoice_email_recipients: {
         Args: { p_firm_id: string; p_invoice_id: string }
         Returns: {
+          recipient_id: string
+          recipient_type: 'contact' | 'contact_person'
           contact_id: string
           display_name: string
           email: string
+          parent_contact_name: string | null
+          job_title: string | null
           is_primary: boolean
           party_role: string | null
+          default_selected: boolean
         }[]
       }
       get_retainer_period_summary: {
         Args: { p_firm_id: string; p_retainer_id: string }
         Returns: Json
+      }
+      get_retainer_ledger: {
+        Args: { p_firm_id: string; p_retainer_id: string; p_through?: string | null }
+        Returns: {
+          period_month: string
+          included_hours: number
+          rollover_in_hours: number
+          hours_used: number
+          used_from_rollover: number
+          used_from_current: number
+          overage_hours: number
+          remaining_hours: number
+          rollover_out_hours: number
+          expiring_hours: number
+          expiring_next_month_hours: number
+        }[]
+      }
+      get_retainer_current_balances: {
+        Args: { p_firm_id: string }
+        Returns: {
+          retainer_id: string
+          period_month: string
+          included_hours: number
+          rollover_in_hours: number
+          hours_used: number
+          remaining_hours: number
+          overage_hours: number
+          rollover_out_hours: number
+          expiring_hours: number
+          expiring_next_month_hours: number
+        }[]
+      }
+      update_retainer_agreement: {
+        Args: {
+          p_firm_id: string
+          p_retainer_id: string
+          p_title: string
+          p_included_hours: number
+          p_fee_amount: number | null
+          p_rollover_months: number
+          p_end_date?: string | null
+        }
+        Returns: undefined
       }
       get_firm_invoice_document: {
         Args: { p_firm_id: string; p_invoice_id: string }
@@ -1986,6 +2111,17 @@ export interface Database {
         Args: { p_firm_id: string; p_matter_id: string }
         Returns: string
       }
+      create_draft_invoice_priced_time: {
+        Args: {
+          p_firm_id: string
+          p_matter_id: string
+          p_currency: string
+          p_rate_per_hour: number
+          p_vat_included?: boolean
+          p_due_date?: string | null
+        }
+        Returns: string
+      }
       create_draft_invoice_manual: {
         Args: {
           p_firm_id: string
@@ -1993,6 +2129,8 @@ export interface Database {
           p_currency: string
           p_lines: Json
           p_vat_included?: boolean
+          p_due_date?: string | null
+          p_notes?: string | null
         }
         Returns: string
       }

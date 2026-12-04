@@ -3,12 +3,16 @@ import { ArrowRight, Check, Minus, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { RegistrationStepIndicator } from '@/features/registration/components/registration-step-indicator'
 import {
+  MARKETING_PILOT_LAUNCH,
   MARKETING_PRICING_CATALOG,
   type MarketingAddonId,
   type MarketingPackageId,
   type PricingSelection,
   calculateMarketingPrice,
+  formatAddonPrice,
   formatMarketingMoney,
+  getMarketingPackage,
+  getPackagePilotFirstMonthMinor,
 } from '@/lib/marketing-pricing'
 import { cn } from '@/lib/utils'
 
@@ -23,7 +27,7 @@ type Props = {
 export function RegistrationStepTwo({ selection, onChange, onBack, onStartTrial, isSubmitting }: Props) {
   const breakdown = useMemo(() => calculateMarketingPrice(selection), [selection])
   const { packages, addons, annualDiscountPercent } = MARKETING_PRICING_CATALOG
-  const pkg = packages.find((p) => p.id === selection.packageId)!
+  const pkg = getMarketingPackage(selection.packageId)
 
   const setSeats = (delta: number) => {
     const next = Math.min(
@@ -65,10 +69,12 @@ export function RegistrationStepTwo({ selection, onChange, onBack, onStartTrial,
           </p>
         </div>
 
-        <div className="mt-6 grid gap-3 lg:grid-cols-3">
+        <div className="mt-6 grid gap-3 sm:grid-cols-2">
           {packages.map((p) => {
             const selected = selection.packageId === p.id
-            const price = p.monthlyPrice[selection.currency]
+            const price = p.firstSeatPrice[selection.currency]
+            const extraPrice = p.additionalSeatPrice[selection.currency]
+            const promoMinor = getPackagePilotFirstMonthMinor(p.id, selection.currency)
             return (
               <button
                 key={p.id}
@@ -89,17 +95,42 @@ export function RegistrationStepTwo({ selection, onChange, onBack, onStartTrial,
                     aria-hidden
                   />
                 </div>
-                {'popular' in p && p.popular ? (
-                  <span className="mt-1 inline-block text-[10px] font-semibold uppercase tracking-wide text-muted-gold">
-                    Most popular
-                  </span>
-                ) : null}
+                <div className="mt-1 flex flex-wrap gap-1.5">
+                  {promoMinor != null ? (
+                    <span className="inline-block rounded-full bg-muted-gold px-2 py-0.5 text-[10px] font-bold tracking-wide text-white uppercase">
+                      {MARKETING_PILOT_LAUNCH.badge}
+                    </span>
+                  ) : null}
+                  {'popular' in p && p.popular ? (
+                    <span className="inline-block text-[10px] font-semibold uppercase tracking-wide text-muted-gold">
+                      Most popular
+                    </span>
+                  ) : null}
+                </div>
                 <p className="mt-2 text-xs leading-relaxed text-muted">{p.description}</p>
                 <p className="mt-3 text-sm font-semibold text-slate-teal">
-                  {formatMarketingMoney(price, selection.currency)}
-                  <span className="text-xs font-normal text-muted"> / seat / mo</span>
+                  {promoMinor != null ? (
+                    <>
+                      {formatMarketingMoney(promoMinor, selection.currency)}
+                      <span className="text-xs font-normal text-muted"> first month · first seat</span>
+                    </>
+                  ) : (
+                    <>
+                      {formatMarketingMoney(price, selection.currency)}
+                      <span className="text-xs font-normal text-muted"> / month · first seat</span>
+                    </>
+                  )}
                 </p>
-                <ul className="mt-3 space-y-1 text-xs text-midnight-navy/85">
+                {promoMinor != null ? (
+                  <p className="mt-0.5 text-[11px] text-muted">
+                    Promotional launch price, then {formatMarketingMoney(price, selection.currency)} / month
+                  </p>
+                ) : null}
+                <p className="mt-0.5 text-[11px] font-medium text-slate-teal">
+                  Each additional seat: {formatMarketingMoney(extraPrice, selection.currency)} / month
+                </p>
+                <p className="mt-3 text-[11px] font-semibold text-midnight-navy">{p.featuresHeading}</p>
+                <ul className="mt-1.5 space-y-1 text-xs text-midnight-navy/85">
                   {p.highlights.map((h) => (
                     <li key={h} className="flex gap-1.5">
                       <Check className="mt-0.5 h-3 w-3 shrink-0 text-muted-gold" />
@@ -124,18 +155,7 @@ export function RegistrationStepTwo({ selection, onChange, onBack, onStartTrial,
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
             {addons.map((addon) => {
               const checked = selection.addonIds.includes(addon.id)
-              const price =
-                addon.billing === 'one_time' && 'oneTimePrice' in addon
-                  ? addon.oneTimePrice[selection.currency]
-                  : 'monthlyPrice' in addon
-                    ? addon.monthlyPrice[selection.currency]
-                    : 0
-              const priceLabel =
-                addon.billing === 'one_time'
-                  ? `${formatMarketingMoney(price, selection.currency)} one-time`
-                  : addon.billing === 'per_seat'
-                    ? `${formatMarketingMoney(price, selection.currency)} / seat / mo`
-                    : `${formatMarketingMoney(price, selection.currency)} / firm / mo`
+              const priceLabel = formatAddonPrice(addon, selection.currency)
 
               return (
                 <label
@@ -155,7 +175,7 @@ export function RegistrationStepTwo({ selection, onChange, onBack, onStartTrial,
                     <span className="block text-sm font-medium text-midnight-navy">{addon.name}</span>
                     <span className="mt-1 block text-xs text-muted">{addon.description}</span>
                     <span className="mt-2 block text-xs font-medium text-slate-teal">{priceLabel}</span>
-                    {addon.billing === 'one_time' ? (
+                    {addon.pricing.kind !== 'firm_monthly_range' ? (
                       <span className="mt-1 block text-[10px] text-muted">Billed separately — not charged during trial</span>
                     ) : null}
                   </span>
@@ -307,7 +327,9 @@ function TrialSummaryAside({
   isSubmitting?: boolean
 }) {
   const zero = formatMarketingMoney(0, selection.currency)
-  const selectedAddons = breakdown.lines.filter((l) => l.label.includes('one-time') || l.label.includes('×') || (l.label !== `${pkgName} (${selection.seats} seat${selection.seats === 1 ? '' : 's'})` && !l.label.startsWith(pkgName)))
+  const selectedAddons = breakdown.lines.filter(
+    (l) => !l.label.startsWith(pkgName) && !l.label.startsWith('Additional seats'),
+  )
 
   return (
     <aside className="mt-8 flex flex-col rounded-2xl bg-midnight-navy px-6 py-8 text-warm-ivory sm:px-7 lg:mt-0 lg:py-10">
@@ -324,7 +346,7 @@ function TrialSummaryAside({
           {selectedAddons.map((line) => (
             <li key={line.label} className="flex justify-between gap-2">
               <span>{line.label}</span>
-              <span>{formatMarketingMoney(line.amountMinor, selection.currency)}</span>
+              <span>{line.display ?? formatMarketingMoney(line.amountMinor, selection.currency)}</span>
             </li>
           ))}
         </ul>
