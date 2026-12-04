@@ -12,7 +12,7 @@ import { fetchFirmReceivablesSummary } from '@/features/finance/firm-finance-api
 import { fetchFirmStatementOfAccount } from '@/features/finance/firm-finance-reports-api'
 import { downloadFinancePdf } from '@/lib/finance-report-export'
 import { useFirmBillingOverview } from '@/features/finance/use-firm-billing-overview'
-import { useFirm } from '@/features/firms/firm-provider'
+import { useOptionalFirm } from '@/features/firms/firm-provider'
 import { formatUserError } from '@/lib/user-messages'
 import { Button } from '@/components/ui/button'
 import type { FinanceExportSection } from '@/lib/finance-report-export'
@@ -28,8 +28,9 @@ export function FinanceReceivablesPanel({
   scope?: 'firm' | 'platform'
 }) {
   const { firmId } = useParams<{ firmId: string }>()
-  const { firm } = useFirm()
-  const isPlatform = scope === 'platform' || suppressBanner
+  const firmCtx = useOptionalFirm()
+  const firm = firmCtx?.firm
+  const isPlatform = scope === 'platform'
 
   const firmArQuery = useQuery({
     queryKey: ['firm-receivables-summary', firmId, firm?.default_currency],
@@ -130,6 +131,16 @@ export function FinanceReceivablesPanel({
     },
   ]
 
+  if (isPlatform && metricsQuery.isLoading) {
+    return <AppLoader variant="content" label="Loading subscription receivables…" />
+  }
+
+  if (isPlatform && metricsQuery.error) {
+    return (
+      <Alert variant="error">{formatUserError(metricsQuery.error, 'Could not load platform receivables.')}</Alert>
+    )
+  }
+
   if (!isPlatform && firmArQuery.isLoading) {
     return <AppLoader variant="content" label="Loading receivables…" />
   }
@@ -150,7 +161,7 @@ export function FinanceReceivablesPanel({
         fileBaseName={isPlatform ? 'counselone-platform-receivables' : 'counselone-firm-receivables'}
         sections={exportSections}
       />
-      {suppressBanner ? null : <FinanceSampleBanner />}
+      {suppressBanner || isPlatform ? null : <FinanceSampleBanner />}
       <FinanceFiltersBar />
       <FinanceKpiGrid items={kpiItems} currency={isPlatform ? 'PHP' : firmCurrency} />
 

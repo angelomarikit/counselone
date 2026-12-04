@@ -10,7 +10,7 @@ export function PlatformFinanceReceivablesPage() {
         description="Outstanding subscription invoices and overdue firm accounts for the SaaS operator — not client receivables inside law firms."
       />
       <PlatformFinanceNotice />
-      <FinanceReceivablesPanel suppressBanner scope="platform" />
+      <FinanceReceivablesPanel scope="platform" suppressBanner />
     </div>
   )
 }

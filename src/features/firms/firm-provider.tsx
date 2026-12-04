@@ -39,3 +39,8 @@ export function useFirm() {
   if (!ctx) throw new Error('useFirm must be used within FirmProvider')
   return ctx
 }
+
+/** Safe on platform routes that reuse firm finance panels without a firm workspace context. */
+export function useOptionalFirm() {
+  return useContext(FirmContext)
+}
