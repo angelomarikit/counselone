@@ -37,6 +37,37 @@ export async function fetchFirmClientEmailTemplates(firmId: string) {
   return (data ?? []) as EmailTemplateRow[]
 }
 
+export type SendPlatformEmailTemplateTestResult = {
+  ok?: boolean
+  to?: string
+  template_key?: string
+  resend_id?: string | null
+  error?: string
+  detail?: string
+}
+
+export async function sendPlatformEmailTemplateTest(
+  to: string,
+  templateKey: string,
+  vars: Record<string, string>,
+  firmId?: string | null,
+) {
+  const { data, error } = await supabase.functions.invoke('send-email-template-test', {
+    body: {
+      to: to.trim(),
+      template_key: templateKey,
+      firm_id: firmId ?? null,
+      vars,
+    },
+  })
+  if (error) throw error
+  const result = data as SendPlatformEmailTemplateTestResult
+  if (result?.error) {
+    throw new Error(result.detail ? `${result.error}: ${result.detail}` : result.error)
+  }
+  return result
+}
+
 export async function saveFirmClientEmailTemplate(
   firmId: string,
   templateKey: string,
