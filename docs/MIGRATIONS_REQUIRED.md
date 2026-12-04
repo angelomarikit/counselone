@@ -35,6 +35,7 @@ Through **`20261129170000_firm_billing_bir_live.sql`** (includes SaaS payment fi
 - `20261205120000_document_client_contact_matter_link.sql` — `documents.client_contact_id`, upload + `link_document_to_matter`
 - `20261205140000_calendar_client_team.sql` — calendar `client_contact_id`, assignees, `list_client_calendar_events`
 - `20261205180000_platform_email_template_test_send.sql` — `platform_preview_email_template` (admin test sends)
+- `20261205190000_firm_plan_entitlements.sql` — `get_firm_plan_entitlements` (package / add-on gates)
 
 ## Verify (email)
 

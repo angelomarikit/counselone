@@ -8,6 +8,7 @@ import { Sidebar } from '@/components/layout/sidebar'
 import { TopBar } from '@/components/layout/top-bar'
 import { FirmBrandEffect } from '@/features/firms/firm-brand-effect'
 import { useFirm } from '@/features/firms/firm-provider'
+import { FirmPlanRouteGuard } from '@/features/subscription/firm-plan-route-guard'
 import type { BreadcrumbItem } from '@/components/layout/breadcrumbs'
 
 export function AppShell() {
@@ -68,7 +69,9 @@ export function AppShell() {
           ) : firmId && !firm ? (
             <Navigate to="/app" replace />
           ) : (
-            <Outlet />
+            <FirmPlanRouteGuard>
+              <Outlet />
+            </FirmPlanRouteGuard>
           )}
         </main>
       </div>

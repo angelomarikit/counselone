@@ -13,7 +13,8 @@ import { formatPhp } from '@/features/platform/platform-billing-types'
 import { MANUAL_PAYMENT_PHASE1_NOTICE } from '@/features/manual-payments/payment-method-session'
 import { LAUNCH_CONFIG } from '@/config/launch'
 import { SubscriptionBillingPreview } from '@/features/subscription/subscription-billing-preview'
-import { getMarketingPackage } from '@/lib/marketing-pricing'
+import { getMarketingPackage, MARKETING_PRICING_CATALOG } from '@/lib/marketing-pricing'
+import { parseSelectedAddons } from '@/lib/plan-entitlements'
 import { usePlatformCheckoutOptions } from '@/features/subscription/use-platform-checkout-options'
 
 function formatPhpMonthly(amount: number) {
@@ -31,6 +32,7 @@ type SubscriptionPayload = {
   trial_expired?: boolean
   trial_ends_at?: string | null
   subscription_plan?: string | null
+  selected_addons?: unknown
   billing_interval?: string | null
   pending_payment_reference?: string | null
   subscription_period_ends_at?: string | null
@@ -69,6 +71,11 @@ export function SubscriptionPanel({ firmId }: { firmId: string }) {
   const planName =
     sub?.subscription_plan &&
     getMarketingPackage(sub.subscription_plan).name
+  const addonLabels = sub
+    ? parseSelectedAddons(sub.selected_addons)
+        .map((id) => MARKETING_PRICING_CATALOG.addons.find((a) => a.id === id)?.name ?? id)
+        .join(', ')
+    : ''
   const activeUsers = sub?.active_member_count ?? 0
   const seatLimit = sub?.seat_limit ?? 10
   const seatsAvailable = Math.max(0, seatLimit - activeUsers)
@@ -164,6 +171,14 @@ export function SubscriptionPanel({ firmId }: { firmId: string }) {
             <DetailRow
               label="Plan"
               value={subscriptionQuery.isLoading || !sub ? '—' : planName ?? sub.subscription_plan ?? accountLabel}
+            />
+            <DetailRow
+              label="Add-ons"
+              value={
+                subscriptionQuery.isLoading || !sub
+                  ? '—'
+                  : addonLabels || 'None — add calendar integrations or extra storage at checkout'
+              }
             />
             <DetailRow
               label="Pending payment"

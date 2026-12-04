@@ -2,6 +2,8 @@ import { NavLink, useParams } from 'react-router-dom'
 import { ChevronLeft, ChevronRight, Lock } from 'lucide-react'
 import { NAV_GROUPS, isNavItemAvailable } from '@/config/navigation'
 import { useFirm } from '@/features/firms/firm-provider'
+import { NAV_ITEM_PLAN_FEATURE } from '@/lib/plan-entitlements'
+import { useFirmPlanEntitlements } from '@/features/subscription/use-firm-plan-entitlements'
 import { cn } from '@/lib/utils'
 
 export function Sidebar({
@@ -17,6 +19,7 @@ export function Sidebar({
 }) {
   const { firmId } = useParams<{ firmId: string }>()
   const { firm, hasPermission } = useFirm()
+  const { canAccessFeature, query: planQuery } = useFirmPlanEntitlements(firmId)
   const logoSrc = firm?.logo_url
     ? `${firm.logo_url}${firm.logo_url.includes('?') ? '&' : '?'}v=${encodeURIComponent(firm.updated_at)}`
     : ''
@@ -76,8 +79,35 @@ export function Sidebar({
                   const permitted = item.permissionsAny?.length
                     ? item.permissionsAny.some((code) => hasPermission(code))
                     : !item.permission || hasPermission(item.permission)
-                  const enabled = available && permitted
+                  const planFeature = NAV_ITEM_PLAN_FEATURE[item.id]
+                  const planAllowed =
+                    !planFeature || planQuery.isLoading || canAccessFeature(planFeature)
+                  const enabled = available && permitted && planAllowed
                   const Icon = item.icon
+
+                  if (available && permitted && !planAllowed && planFeature) {
+                    return (
+                      <li key={item.id}>
+                        <NavLink
+                          to={`${base}/${item.path}`}
+                          onClick={onMobileClose}
+                          className={cn(
+                            'flex items-center gap-3 rounded-lg px-2.5 py-2.5 text-sm font-medium text-white/55 hover:bg-white/5 hover:text-white/80',
+                            collapsed && 'justify-center',
+                          )}
+                          title="Upgrade subscription to unlock"
+                        >
+                          <Icon className="h-4 w-4 shrink-0" />
+                          {!collapsed ? (
+                            <>
+                              <span className="flex-1 truncate">{item.label}</span>
+                              <Lock className="h-3 w-3 text-muted-gold" />
+                            </>
+                          ) : null}
+                        </NavLink>
+                      </li>
+                    )
+                  }
 
                   if (!enabled) {
                     return (

@@ -1631,6 +1631,10 @@ export interface Database {
         Args: { p_firm_id: string }
         Returns: Json
       }
+      get_firm_plan_entitlements: {
+        Args: { p_firm_id: string }
+        Returns: Json
+      }
       get_firm_billing_notification_settings: {
         Args: { p_firm_id: string }
         Returns: Json

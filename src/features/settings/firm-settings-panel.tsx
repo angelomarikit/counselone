@@ -27,6 +27,7 @@ import { supabase } from '@/lib/supabase'
 import { cn, formatDateTime } from '@/lib/utils'
 
 import { CalendarIntegrationsSection } from '@/features/settings/calendar-integrations-section'
+import { PlanFeatureGate } from '@/features/subscription/plan-feature-gate'
 import { FirmBrandPalettePicker } from '@/features/settings/firm-brand-palette-picker'
 import { FirmLogoUploadField } from '@/features/settings/firm-logo-upload-field'
 import { CurrencySelect } from '@/components/ui/currency-select'
@@ -316,7 +317,9 @@ export function FirmSettingsPanel({ firmId }: { firmId: string }) {
         </aside>
       </div>
 
-      <CalendarIntegrationsSection firmId={firmId} />
+      <PlanFeatureGate feature="calendar_external_sync">
+        <CalendarIntegrationsSection firmId={firmId} />
+      </PlanFeatureGate>
     </div>
   )
 }
