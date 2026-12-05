@@ -12,6 +12,7 @@ import { PasswordInput } from '@/components/ui/password-input'
 import { getPostLoginPath } from '@/config/auth-pilot'
 import { useAuth } from '@/features/auth/auth-context'
 import { supabase } from '@/lib/supabase'
+import { formatUserError } from '@/lib/user-messages'
 
 const schema = z.object({
   email: z.string().email('Enter a valid email address'),
@@ -21,7 +22,7 @@ const schema = z.object({
 type FormValues = z.infer<typeof schema>
 
 export function LoginPage() {
-  const { session, isPlatformAdmin, isLoading } = useAuth()
+  const { session, isPlatformAdmin, isLoading, isConfigured } = useAuth()
   const navigate = useNavigate()
   const [error, setError] = useState<string | null>(null)
 
@@ -41,12 +42,12 @@ export function LoginPage() {
       password: values.password,
     })
     if (signInError) {
-      setError(signInError.message)
+      setError(formatUserError(signInError, 'Sign in failed. Check your email and password.'))
       return
     }
     const { data: isAdmin, error: rpcError } = await supabase.rpc('is_platform_admin')
     if (rpcError) {
-      setError(rpcError.message)
+      setError(formatUserError(rpcError, 'Signed in but could not load your account. Try refreshing.'))
       return
     }
     navigate(getPostLoginPath(Boolean(isAdmin)), { replace: true })
@@ -71,6 +72,12 @@ export function LoginPage() {
       }
     >
       <form className="space-y-5" onSubmit={onSubmit}>
+        {!isConfigured ? (
+          <Alert variant="error">
+            This build is missing Supabase configuration. Set <code>VITE_SUPABASE_URL</code> and{' '}
+            <code>VITE_SUPABASE_ANON_KEY</code> on Vercel (Production), then redeploy.
+          </Alert>
+        ) : null}
         {error ? <Alert variant="error">{error}</Alert> : null}
         <div className="space-y-1.5">
           <Label htmlFor="email">Email</Label>

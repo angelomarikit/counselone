@@ -55,6 +55,20 @@ export async function resendClientInvoiceNotification(
   return data as { queued?: boolean }
 }
 
+export async function resendClientBillingStatementNotification(
+  firmId: string,
+  invoiceId: string,
+  recipientContactIds?: string[],
+) {
+  const { data, error } = await supabase.rpc('firm_resend_client_billing_statement_notification', {
+    p_firm_id: firmId,
+    p_invoice_id: invoiceId,
+    p_recipient_contact_ids: recipientContactIds?.length ? recipientContactIds : undefined,
+  })
+  if (error) throw error
+  return data as { queued_email_count?: number; skipped_email?: boolean }
+}
+
 export async function listNotificationDeliveries(firmId: string) {
   const { data, error } = await supabase.rpc('list_firm_notification_deliveries', {
     p_firm_id: firmId,

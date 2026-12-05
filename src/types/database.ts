@@ -1992,7 +1992,17 @@ export interface Database {
         Returns: string
       }
       issue_billing_statement: {
-        Args: { p_firm_id: string; p_invoice_id: string; p_due_date?: string | null }
+        Args: {
+          p_firm_id: string
+          p_invoice_id: string
+          p_due_date?: string | null
+          p_notify_client?: boolean
+          p_recipient_contact_ids?: string[] | null
+        }
+        Returns: Json
+      }
+      firm_resend_client_billing_statement_notification: {
+        Args: { p_firm_id: string; p_invoice_id: string; p_recipient_contact_ids?: string[] | null }
         Returns: Json
       }
       mark_billing_statement_paid: {

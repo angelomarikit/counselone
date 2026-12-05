@@ -14,7 +14,10 @@ import { CurrencyFilter } from '@/components/ui/currency-filter'
 import { normalizeCurrencyCode } from '@/lib/currencies'
 import { sumInCurrency, uniqueCurrencyCodes } from '@/lib/currency-aggregate'
 import { formatMoney } from '@/lib/money'
-import { resendClientInvoiceNotification } from '@/features/finance/billing-notifications-api'
+import {
+  resendClientBillingStatementNotification,
+  resendClientInvoiceNotification,
+} from '@/features/finance/billing-notifications-api'
 import { flushFirmPendingEmails } from '@/lib/flush-firm-emails'
 import {
   downloadBillingStatementPdf,
@@ -72,7 +75,9 @@ export function BillingPanel({
   const [paymentInvoiceId, setPaymentInvoiceId] = useState('')
   const [paymentAmount, setPaymentAmount] = useState('')
   const [recipientInvoiceId, setRecipientInvoiceId] = useState<string | null>(null)
-  const [recipientMode, setRecipientMode] = useState<'issue' | 'resend'>('issue')
+  const [recipientMode, setRecipientMode] = useState<'issue' | 'resend' | 'issue_statement' | 'resend_statement'>(
+    'issue',
+  )
 
   const mattersQuery = useQuery({
     queryKey: ['billing-matter-options', firmId],
@@ -271,15 +276,52 @@ export function BillingPanel({
     }
   }
 
-  const issueStatement = async (invoiceId: string) => {
+  const issueStatementWithRecipients = async (invoiceId: string, contactIds: string[]) => {
     setError(null)
     try {
-      await issueBillingStatement(firmId, invoiceId)
+      const result = await issueBillingStatement(firmId, invoiceId, null, { recipientContactIds: contactIds })
+      if (result.notification?.skipped_email) {
+        setError('Billing statement issued. No recipients selected or no email on file for the client.')
+      } else {
+        try {
+          await flushFirmPendingEmails(firmId)
+        } catch {
+          /* cron or manual flush */
+        }
+      }
       await queryClient.invalidateQueries({ queryKey: ['invoices', firmId] })
       await queryClient.invalidateQueries({ queryKey: ['firm-finance-invoices', firmId] })
     } catch (e) {
       setError(formatUserError(e, 'Could not issue billing statement.'))
     }
+  }
+
+  const openIssueStatementRecipients = (invoiceId: string) => {
+    setRecipientMode('issue_statement')
+    setRecipientInvoiceId(invoiceId)
+  }
+
+  const resendStatementWithRecipients = async (invoiceId: string, contactIds: string[]) => {
+    setError(null)
+    try {
+      const result = await resendClientBillingStatementNotification(firmId, invoiceId, contactIds)
+      if (result.skipped_email) {
+        setError('No recipients selected or no email on file.')
+      } else {
+        try {
+          await flushFirmPendingEmails(firmId)
+        } catch {
+          /* delivery worker */
+        }
+      }
+    } catch (e) {
+      setError(formatUserError(e, 'Could not resend billing statement email.'))
+    }
+  }
+
+  const openResendStatementRecipients = (invoiceId: string) => {
+    setRecipientMode('resend_statement')
+    setRecipientInvoiceId(invoiceId)
   }
 
   const markPaid = async (invoiceId: string) => {
@@ -600,7 +642,7 @@ export function BillingPanel({
                               </label>
                             ) : null}
                             {inv.status === 'draft' && hasPermission('billing.issue') ? (
-                              <Button type="button" size="sm" variant="secondary" onClick={() => void issueStatement(inv.id)}>
+                              <Button type="button" size="sm" variant="secondary" onClick={() => openIssueStatementRecipients(inv.id)}>
                                 Issue billing statement
                               </Button>
                             ) : null}
@@ -609,6 +651,11 @@ export function BillingPanel({
                                 <Button type="button" size="sm" variant="ghost" onClick={() => void downloadStatementPdf(inv.id)}>
                                   Statement PDF
                                 </Button>
+                                {hasPermission('billing.issue') ? (
+                                  <Button type="button" size="sm" variant="ghost" onClick={() => openResendStatementRecipients(inv.id)}>
+                                    Resend statement email
+                                  </Button>
+                                ) : null}
                                 {(hasPermission('billing.record_payment') || hasPermission('billing.issue')) ? (
                                   <Button type="button" size="sm" variant="secondary" onClick={() => void markPaid(inv.id)}>
                                     Mark as paid
@@ -649,7 +696,8 @@ export function BillingPanel({
       </Card>
 
       <p className="text-xs text-muted">
-        Issuing queues client email; Resend sends immediately when Edge secrets are set. PDF uses live invoice lines.
+        Issue billing statement and Issue invoice each queue client email to selected contacts; Resend repeats delivery.
+        Emails send when Resend Edge secrets are set (otherwise they stay in the outbox). PDFs use live line items.
       </p>
 
       {recipientInvoiceId ? (
@@ -657,11 +705,25 @@ export function BillingPanel({
           open
           firmId={firmId}
           invoiceId={recipientInvoiceId}
-          title={recipientMode === 'issue' ? 'Issue invoice' : 'Resend invoice email'}
-          confirmLabel={recipientMode === 'issue' ? 'Issue & send' : 'Send'}
+          title={
+            recipientMode === 'issue_statement'
+              ? 'Issue billing statement'
+              : recipientMode === 'resend_statement'
+                ? 'Resend billing statement email'
+                : recipientMode === 'issue'
+                  ? 'Issue invoice'
+                  : 'Resend invoice email'
+          }
+          confirmLabel={
+            recipientMode === 'issue_statement' || recipientMode === 'issue' ? 'Issue & send' : 'Send'
+          }
           onCancel={() => setRecipientInvoiceId(null)}
           onConfirm={async (ids) => {
-            if (recipientMode === 'issue') {
+            if (recipientMode === 'issue_statement') {
+              await issueStatementWithRecipients(recipientInvoiceId, ids)
+            } else if (recipientMode === 'resend_statement') {
+              await resendStatementWithRecipients(recipientInvoiceId, ids)
+            } else if (recipientMode === 'issue') {
               await issueWithRecipients(recipientInvoiceId, ids)
             } else {
               await resendWithRecipients(recipientInvoiceId, ids)

@@ -41,6 +41,7 @@ Through **`20261129170000_firm_billing_bir_live.sql`** (includes SaaS payment fi
 - `20261205210100_billing_statement_pending_issue.sql` — (superseded by 052201 dual-doc flow if both applied)
 - `20261205220000_invoice_status_statement_flow_enum.sql` — `pending_payment`, `statement_paid`
 - `20261205220100_billing_statement_invoice_dual.sql` — BS/INV numbers, issue BS → mark paid → issue invoice
+- `20261205230000_billing_statement_client_email.sql` — email clients on billing statement issue + resend
 
 ## Verify (email)
 
