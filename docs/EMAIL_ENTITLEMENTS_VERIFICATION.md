@@ -50,6 +50,12 @@ Idempotency: each scheduled kind uses a unique `idempotency_key` per day — re-
 
 ---
 
+## Billing statement email (`client_billing_statement_issued`)
+
+1. Apply migrations `20261205230000` + **`20261205230100`** (adds `notification_kind` enum value — required or queue fails).
+2. Issue BS from **Billing** (recipient dialog) → `npm run ops:check-email` should show `kind: client_billing_statement_issued` with `status: sent`.
+3. Client contact must have email; primary client or `receives_invoices` contact person is auto-selected.
+
 ## Suggested owner walkthrough
 
 1. Platform admin: send test email for each template from **Email templates**.

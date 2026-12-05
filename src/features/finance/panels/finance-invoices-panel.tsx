@@ -18,6 +18,9 @@ import { downloadInvoicePdf, fetchFirmInvoiceDocument } from '@/features/finance
 import { formatMoney } from '@/lib/money'
 import { formatUserError } from '@/lib/user-messages'
 import { issueBillingStatement, markBillingStatementPaid } from '@/features/billing/billing-transaction-api'
+import { InvoiceRecipientDialog } from '@/features/billing/invoice-recipient-dialog'
+import { resendClientBillingStatementNotification } from '@/features/finance/billing-notifications-api'
+import { flushFirmPendingEmails } from '@/lib/flush-firm-emails'
 import { useQueryClient } from '@tanstack/react-query'
 import {
   isPendingPaymentStatus,
@@ -63,6 +66,8 @@ export function FinanceInvoicesPanel() {
   const [actionError, setActionError] = useState<string | null>(null)
   const [filters, setFilters] = useState<FinanceFiltersValue>(EMPTY_FINANCE_FILTERS)
   const [previewId, setPreviewId] = useState<string | null>(null)
+  const [recipientInvoiceId, setRecipientInvoiceId] = useState<string | null>(null)
+  const [recipientMode, setRecipientMode] = useState<'issue_statement' | 'resend_statement'>('issue_statement')
 
   const invoicesQuery = useQuery({
     queryKey: ['firm-finance-invoices', firmId],
@@ -105,6 +110,43 @@ export function FinanceInvoicesPanel() {
   }
 
   const empty = (invoicesQuery.data ?? []).length === 0
+
+  const issueStatementWithRecipients = async (invoiceId: string, contactIds: string[]) => {
+    setActionError(null)
+    try {
+      const result = await issueBillingStatement(firmId!, invoiceId, null, { recipientContactIds: contactIds })
+      if (result.notification?.skipped_email) {
+        setActionError('Billing statement issued. No recipients selected or no email on file.')
+      } else {
+        try {
+          await flushFirmPendingEmails(firmId!)
+        } catch {
+          /* cron worker */
+        }
+      }
+      await queryClient.invalidateQueries({ queryKey: ['firm-finance-invoices', firmId] })
+    } catch (err) {
+      setActionError(formatUserError(err, 'Could not issue billing statement.'))
+    }
+  }
+
+  const resendStatementWithRecipients = async (invoiceId: string, contactIds: string[]) => {
+    setActionError(null)
+    try {
+      const result = await resendClientBillingStatementNotification(firmId!, invoiceId, contactIds)
+      if (result.skipped_email) {
+        setActionError('No recipients selected or no email on file.')
+      } else {
+        try {
+          await flushFirmPendingEmails(firmId!)
+        } catch {
+          /* cron worker */
+        }
+      }
+    } catch (err) {
+      setActionError(formatUserError(err, 'Could not resend billing statement email.'))
+    }
+  }
 
   return (
     <>
@@ -182,13 +224,25 @@ export function FinanceInvoicesPanel() {
                     variant="ghost"
                     onClick={(e) => {
                       e.stopPropagation()
-                      setActionError(null)
-                      void issueBillingStatement(firmId!, r.id)
-                        .then(() => queryClient.invalidateQueries({ queryKey: ['firm-finance-invoices', firmId] }))
-                        .catch((err) => setActionError(formatUserError(err, 'Could not issue statement.')))
+                      setRecipientMode('issue_statement')
+                      setRecipientInvoiceId(r.id)
                     }}
                   >
                     Issue BS
+                  </Button>
+                ) : null}
+                {isPendingPaymentStatus(r.status) && r.billing_statement_number ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      setRecipientMode('resend_statement')
+                      setRecipientInvoiceId(r.id)
+                    }}
+                  >
+                    Resend BS email
                   </Button>
                 ) : null}
                 {isPendingPaymentStatus(r.status) ? (
@@ -231,6 +285,25 @@ export function FinanceInvoicesPanel() {
           document={previewQuery.data ?? null}
         />
       </div>
+
+      {recipientInvoiceId && firmId ? (
+        <InvoiceRecipientDialog
+          open
+          firmId={firmId}
+          invoiceId={recipientInvoiceId}
+          title={recipientMode === 'issue_statement' ? 'Issue billing statement' : 'Resend billing statement email'}
+          confirmLabel={recipientMode === 'issue_statement' ? 'Issue & send' : 'Send'}
+          onCancel={() => setRecipientInvoiceId(null)}
+          onConfirm={async (ids) => {
+            if (recipientMode === 'issue_statement') {
+              await issueStatementWithRecipients(recipientInvoiceId, ids)
+            } else {
+              await resendStatementWithRecipients(recipientInvoiceId, ids)
+            }
+            setRecipientInvoiceId(null)
+          }}
+        />
+      ) : null}
     </>
   )
 }
