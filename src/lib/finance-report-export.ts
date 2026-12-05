@@ -76,7 +76,9 @@ export function downloadFinancePdf(title: string, subtitle: string, sections: Fi
 </body></html>`
 
   const win = window.open('', '_blank', 'noopener,noreferrer')
-  if (!win) return
+  if (!win) {
+    throw new Error('popup_blocked')
+  }
   win.document.write(html)
   win.document.close()
   win.focus()

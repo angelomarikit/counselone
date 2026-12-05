@@ -3,16 +3,19 @@ import { supabase } from '@/lib/supabase'
 import { downloadFinancePdf } from '@/lib/finance-report-export'
 import { formatMoney } from '@/lib/money'
 
+const money = z.coerce.number()
+const optionalText = z.union([z.string(), z.null(), z.undefined()]).transform((v) => v ?? '')
+
 const docSchema = z.object({
   invoice: z.object({
     id: z.string(),
     status: z.string(),
     invoice_number: z.string().nullable(),
     currency: z.string(),
-    subtotal: z.number(),
-    tax_amount: z.number(),
-    total: z.number(),
-    amount_paid: z.number(),
+    subtotal: money,
+    tax_amount: money,
+    total: money,
+    amount_paid: money,
     issue_date: z.string().nullable(),
     due_date: z.string().nullable(),
     notes: z.string().nullable(),
@@ -21,9 +24,9 @@ const docSchema = z.object({
     z.object({
       id: z.string(),
       description: z.string(),
-      quantity_hours: z.number(),
-      unit_price: z.number(),
-      line_total: z.number(),
+      quantity_hours: money,
+      unit_price: money,
+      line_total: money,
     }),
   ),
   client: z
@@ -31,7 +34,7 @@ const docSchema = z.object({
       id: z.string(),
       display_name: z.string(),
       email: z.string().nullable().optional(),
-      address: z.string(),
+      address: optionalText,
     })
     .nullable()
     .optional(),
@@ -52,10 +55,10 @@ const docSchema = z.object({
     default_currency: z.string(),
   }),
   bir: z.object({
-    tin: z.string(),
-    registered_name: z.string(),
-    registered_address: z.string(),
-    vat_status: z.string(),
+    tin: optionalText,
+    registered_name: optionalText,
+    registered_address: optionalText,
+    vat_status: z.union([z.string(), z.null(), z.undefined()]).transform((v) => v || 'non_vat'),
   }),
 })
 
@@ -67,7 +70,13 @@ export async function fetchFirmInvoiceDocument(firmId: string, invoiceId: string
     p_invoice_id: invoiceId,
   })
   if (error) throw error
-  return docSchema.parse(data)
+  const parsed = docSchema.safeParse(data)
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0]
+    const path = issue?.path?.length ? issue.path.join('.') : 'document'
+    throw new Error(`invoice_document_invalid:${path}`)
+  }
+  return parsed.data
 }
 
 export function downloadInvoicePdf(doc: FirmInvoiceDocument) {

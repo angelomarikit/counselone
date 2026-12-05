@@ -544,11 +544,11 @@ export function BillingPanel({
                         </td>
                         <td className="text-right">
                           <div className="flex justify-end gap-2">
+                            <Button type="button" size="sm" variant="ghost" onClick={() => void downloadPdf(inv.id)}>
+                              PDF
+                            </Button>
                             {inv.status !== 'draft' ? (
                               <>
-                                <Button type="button" size="sm" variant="ghost" onClick={() => void downloadPdf(inv.id)}>
-                                  PDF
-                                </Button>
                                 {hasPermission('billing.issue') ? (
                                   <Button type="button" size="sm" variant="ghost" onClick={() => openResendRecipients(inv.id)}>
                                     Resend email

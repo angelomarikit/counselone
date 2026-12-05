@@ -19,6 +19,9 @@ const RPC_MESSAGES: Record<string, string> = {
   conflict_not_cleared: 'Run a conflict check and record a decision before converting this inquiry.',
   duplicate_slug: 'That workspace name is already in use.',
   invoice_not_found: 'That invoice could not be found.',
+  invoice_access_denied: 'You do not have permission to view this invoice.',
+  invoice_document_invalid: 'Invoice data from the server was incomplete. Apply the latest database migrations or contact support.',
+  popup_blocked: 'Your browser blocked the print window. Allow pop-ups for this site and try PDF again.',
   mixed_currency_not_allowed:
     'Unbilled time and expenses must share one currency before creating a draft invoice. Filter by currency or record items separately.',
   invalid_currency_code: 'Choose a valid 3-letter ISO currency code.',
