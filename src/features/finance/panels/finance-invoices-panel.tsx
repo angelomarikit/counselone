@@ -17,10 +17,20 @@ import { fetchFirmInvoices } from '@/features/finance/firm-finance-api'
 import { downloadInvoicePdf, fetchFirmInvoiceDocument } from '@/features/finance/invoice-document'
 import { formatMoney } from '@/lib/money'
 import { formatUserError } from '@/lib/user-messages'
+import { issueBillingStatement, markBillingStatementPaid } from '@/features/billing/billing-transaction-api'
+import { useQueryClient } from '@tanstack/react-query'
+import {
+  isPendingPaymentStatus,
+  isStatementPaidReadyForInvoice,
+  referenceDisplay,
+  statusDisplayLabel,
+} from '@/lib/invoice-workflow'
 
 const TABS = [
   { id: 'register', label: 'Invoice Register' },
-  { id: 'drafts', label: 'Draft' },
+  { id: 'pending_payment', label: 'Pending payment' },
+  { id: 'statement_paid', label: 'Paid (ready to invoice)' },
+  { id: 'drafts', label: 'Draft (legacy)' },
   { id: 'issued', label: 'Issued' },
   { id: 'partial', label: 'Partially Paid' },
   { id: 'paid', label: 'Paid' },
@@ -30,6 +40,9 @@ const TABS = [
 
 const STATUS_CLASS: Record<string, string> = {
   draft: 'border-warning/40 bg-warning/10',
+  pending: 'border-warning/40 bg-warning/10',
+  pending_payment: 'border-warning/40 bg-warning/10',
+  statement_paid: 'border-success/30 bg-success/10',
   issued: 'border-border',
   partially_paid: 'border-warning/40 bg-warning/10',
   overdue: 'border-error/40 bg-error/10 text-error',
@@ -45,7 +58,9 @@ function isOverdue(row: { status: string; due_date: string | null; total: number
 
 export function FinanceInvoicesPanel() {
   const { firmId } = useParams<{ firmId: string }>()
+  const queryClient = useQueryClient()
   const [tab, setTab] = useState('register')
+  const [actionError, setActionError] = useState<string | null>(null)
   const [filters, setFilters] = useState<FinanceFiltersValue>(EMPTY_FINANCE_FILTERS)
   const [previewId, setPreviewId] = useState<string | null>(null)
 
@@ -69,6 +84,8 @@ export function FinanceInvoicesPanel() {
     if (filters.matterRef) list = list.filter((i) => (i.matter_label ?? '').startsWith(filters.matterRef))
     if (tab === 'register') return list
     if (tab === 'overdue') return list.filter(isOverdue)
+    if (tab === 'pending_payment') return list.filter((i) => isPendingPaymentStatus(i.status))
+    if (tab === 'statement_paid') return list.filter((i) => i.status === 'statement_paid')
     if (tab === 'drafts') return list.filter((i) => i.status === 'draft')
     if (tab === 'issued') return list.filter((i) => i.status === 'issued' && !isOverdue(i))
     if (tab === 'partial') return list.filter((i) => i.status === 'partially_paid')
@@ -93,13 +110,14 @@ export function FinanceInvoicesPanel() {
     <>
       {empty ? (
         <Alert variant="info" className="mb-6">
-          No client invoices yet. Create a draft from unbilled time and expenses on{' '}
+          No client invoices yet. Generate a billing statement on{' '}
           <Link to={`/app/${firmId}/billing`} className="font-medium text-slate-teal underline">
             Billing
           </Link>
-          , then issue it here.
+          — billing statement issued → <strong>Pending payment</strong> → mark paid → issue invoice.
         </Alert>
       ) : null}
+      {actionError ? <Alert variant="error" className="mb-4">{actionError}</Alert> : null}
       <FinanceSectionTabs tabs={TABS} active={tab} onChange={setTab} />
       <FinanceFiltersBar value={filters} onApply={setFilters} />
       <div className="mb-6 flex flex-wrap gap-2">
@@ -123,7 +141,11 @@ export function FinanceInvoicesPanel() {
       <FinanceDataTable
         rows={rows}
         columns={[
-          { key: 'invoice_number', header: 'Invoice #', render: (r) => r.invoice_number ?? r.id.slice(0, 8) },
+          {
+            key: 'invoice_number',
+            header: 'BS / INV',
+            render: (r) => referenceDisplay(r),
+          },
           { key: 'client_name', header: 'Client', render: (r) => r.client_name ?? '—' },
           { key: 'matter_label', header: 'Matter', render: (r) => r.matter_label ?? '—' },
           {
@@ -131,7 +153,7 @@ export function FinanceInvoicesPanel() {
             header: 'Status',
             render: (r) => (
               <Badge className={STATUS_CLASS[isOverdue(r) ? 'overdue' : r.status] ?? ''}>
-                {isOverdue(r) ? 'overdue' : r.status.replace('_', ' ')}
+                {isOverdue(r) ? 'Overdue' : statusDisplayLabel(r.status)}
               </Badge>
             ),
           },
@@ -148,6 +170,55 @@ export function FinanceInvoicesPanel() {
             render: (r) => formatMoney(Math.max(r.total - r.amount_paid, 0), r.currency),
           },
           { key: 'due_date', header: 'Due', render: (r) => r.due_date ?? '—' },
+          {
+            key: 'actions',
+            header: '',
+            render: (r) => (
+              <div className="flex flex-wrap justify-end gap-1">
+                {r.status === 'draft' ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      setActionError(null)
+                      void issueBillingStatement(firmId!, r.id)
+                        .then(() => queryClient.invalidateQueries({ queryKey: ['firm-finance-invoices', firmId] }))
+                        .catch((err) => setActionError(formatUserError(err, 'Could not issue statement.')))
+                    }}
+                  >
+                    Issue BS
+                  </Button>
+                ) : null}
+                {isPendingPaymentStatus(r.status) ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      setActionError(null)
+                      void markBillingStatementPaid(firmId!, r.id)
+                        .then(() => queryClient.invalidateQueries({ queryKey: ['firm-finance-invoices', firmId] }))
+                        .catch((err) => setActionError(formatUserError(err, 'Could not mark paid.')))
+                    }}
+                  >
+                    Mark paid
+                  </Button>
+                ) : null}
+                {isStatementPaidReadyForInvoice(r.status) && !r.invoice_number ? (
+                  <Link
+                    to={`/app/${firmId}/billing`}
+                    className="inline-flex h-8 items-center px-2 text-xs font-medium text-slate-teal underline"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    Issue invoice →
+                  </Link>
+                ) : null}
+              </div>
+            ),
+          },
         ]}
         onRowClick={(r) => setPreviewId(r.id)}
       />

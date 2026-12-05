@@ -16,32 +16,38 @@ import { sumInCurrency, uniqueCurrencyCodes } from '@/lib/currency-aggregate'
 import { formatMoney } from '@/lib/money'
 import { resendClientInvoiceNotification } from '@/features/finance/billing-notifications-api'
 import { flushFirmPendingEmails } from '@/lib/flush-firm-emails'
-import { downloadInvoicePdf, fetchFirmInvoiceDocument } from '@/features/finance/invoice-document'
+import {
+  downloadBillingStatementPdf,
+  downloadInvoicePdf,
+  fetchFirmInvoiceDocument,
+} from '@/features/finance/invoice-document'
+import { issueBillingStatement, markBillingStatementPaid } from '@/features/billing/billing-transaction-api'
 import { InvoiceRecipientDialog } from '@/features/billing/invoice-recipient-dialog'
 import { CurrencySelect } from '@/components/ui/currency-select'
 import { ManualBillingForm } from '@/features/billing/manual-billing-form'
 import { formatUserError } from '@/lib/user-messages'
 import { supabase } from '@/lib/supabase'
 import { cn } from '@/lib/utils'
+import {
+  isFormalInvoiceIssued,
+  isPendingPaymentStatus,
+  isStatementPaidReadyForInvoice,
+  referenceDisplay,
+  statusDisplayLabel,
+} from '@/lib/invoice-workflow'
 
 type InvoiceRow = {
   id: string
   matter_id: string
   status: string
   invoice_number: string | null
+  billing_statement_number: string | null
   currency: string
   tax_amount: number
   total: number
   amount_paid: number
+  due_date?: string | null
   matters?: { reference_number: string; title: string } | null
-}
-
-const STATUS_LABEL: Record<string, string> = {
-  draft: 'Draft',
-  issued: 'Issued',
-  partially_paid: 'Partially paid',
-  paid: 'Paid',
-  void: 'Void',
 }
 
 export function BillingPanel({
@@ -131,7 +137,9 @@ export function BillingPanel({
     queryFn: async () => {
       const { data, error: qErr } = await supabase
         .from('invoices')
-        .select('id, matter_id, status, invoice_number, currency, tax_amount, total, amount_paid')
+        .select(
+          'id, matter_id, status, invoice_number, billing_statement_number, currency, tax_amount, total, amount_paid, due_date',
+        )
         .eq('firm_id', firmId)
         .order('created_at', { ascending: false })
       if (qErr) throw qErr
@@ -243,13 +251,45 @@ export function BillingPanel({
     setRecipientInvoiceId(invoiceId)
   }
 
+  const downloadStatementPdf = async (invoiceId: string) => {
+    setError(null)
+    try {
+      const doc = await fetchFirmInvoiceDocument(firmId, invoiceId)
+      downloadBillingStatementPdf(doc)
+    } catch (e) {
+      setError(formatUserError(e, 'Could not generate billing statement PDF.'))
+    }
+  }
+
   const downloadPdf = async (invoiceId: string) => {
     setError(null)
     try {
       const doc = await fetchFirmInvoiceDocument(firmId, invoiceId)
       downloadInvoicePdf(doc)
     } catch (e) {
-      setError(formatUserError(e, 'Could not generate PDF.'))
+      setError(formatUserError(e, 'Could not generate invoice PDF.'))
+    }
+  }
+
+  const issueStatement = async (invoiceId: string) => {
+    setError(null)
+    try {
+      await issueBillingStatement(firmId, invoiceId)
+      await queryClient.invalidateQueries({ queryKey: ['invoices', firmId] })
+      await queryClient.invalidateQueries({ queryKey: ['firm-finance-invoices', firmId] })
+    } catch (e) {
+      setError(formatUserError(e, 'Could not issue billing statement.'))
+    }
+  }
+
+  const markPaid = async (invoiceId: string) => {
+    setError(null)
+    try {
+      await markBillingStatementPaid(firmId, invoiceId)
+      await queryClient.invalidateQueries({ queryKey: ['invoices', firmId] })
+      await queryClient.invalidateQueries({ queryKey: ['firm-finance-invoices', firmId] })
+    } catch (e) {
+      setError(formatUserError(e, 'Could not mark billing statement as paid.'))
     }
   }
 
@@ -285,13 +325,13 @@ export function BillingPanel({
       (i) => i.currency,
     )
     const collected = sumInCurrency(inCurrency, currency, (i) => Number(i.amount_paid), (i) => i.currency)
-    const drafts = inCurrency.filter((i) => i.status === 'draft').length
-    const issued = inCurrency.filter((i) => i.status !== 'draft' && i.status !== 'void').length
+    const pendingStatements = inCurrency.filter((i) => isPendingPaymentStatus(i.status)).length
+    const issued = inCurrency.filter((i) => isFormalInvoiceIssued(i.status, i.invoice_number)).length
     return {
       currency,
       outstanding,
       collected,
-      drafts,
+      pendingStatements,
       issued,
       currencies: uniqueCurrencyCodes(invoices, (i) => i.currency),
     }
@@ -307,6 +347,10 @@ export function BillingPanel({
 
   return (
     <div className="workspace-full">
+      <Alert variant="info" className="mb-3">
+        <strong>Billing statement</strong> (BS reference) → <strong>Pending payment</strong> → <strong>Mark as paid</strong> →{' '}
+        <strong>Issue invoice</strong> (INV reference). Both documents stay linked to the same transaction.
+      </Alert>
       {error ? <Alert variant="error">{error}</Alert> : null}
 
       <CurrencyFilter
@@ -320,7 +364,7 @@ export function BillingPanel({
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard label="Outstanding" value={formatMoney(stats.outstanding, stats.currency)} accent="gold" />
         <StatCard label="Collected" value={formatMoney(stats.collected, stats.currency)} accent="teal" />
-        <StatCard label="Draft invoices" value={String(stats.drafts)} />
+        <StatCard label="Pending statements" value={String(stats.pendingStatements)} />
         <StatCard label="Issued (active)" value={String(stats.issued)} />
       </div>
 
@@ -501,7 +545,7 @@ export function BillingPanel({
               <EmptyState
                 icon={FileText}
                 title="No invoices"
-                description="Create a draft from unbilled time on a matter, then issue it to clients."
+                description="Generate a billing statement from unbilled work — it appears here as Pending until paid, then you can issue the invoice."
               />
             </div>
           ) : (
@@ -509,7 +553,7 @@ export function BillingPanel({
               <table className="data-table">
                 <thead>
                   <tr>
-                    <th>Invoice</th>
+                    <th>References</th>
                     <th>Matter</th>
                     <th>Status</th>
                     <th className="text-right">Total</th>
@@ -523,7 +567,7 @@ export function BillingPanel({
                     const outstanding = Number(inv.total) - Number(inv.amount_paid)
                     return (
                       <tr key={inv.id}>
-                        <td className="font-medium text-midnight-navy">{inv.invoice_number ?? '—'}</td>
+                        <td className="font-medium text-midnight-navy">{referenceDisplay(inv)}</td>
                         <td>
                           <span className="font-medium text-slate-teal">{inv.matters?.reference_number ?? '—'}</span>
                           {inv.matters?.title ? (
@@ -531,31 +575,19 @@ export function BillingPanel({
                           ) : null}
                         </td>
                         <td>
-                          <Badge className={statusBadgeClass(inv.status)}>{STATUS_LABEL[inv.status] ?? inv.status}</Badge>
+                          <Badge className={statusBadgeClass(inv.status)}>{statusDisplayLabel(inv.status)}</Badge>
                         </td>
                         <td className="text-right font-semibold tabular-nums">{formatMoney(Number(inv.total), inv.currency)}</td>
                         <td className="text-right tabular-nums text-muted">{formatMoney(Number(inv.amount_paid), inv.currency)}</td>
                         <td className="text-right tabular-nums">
-                          {outstanding > 0 && inv.status !== 'draft' ? (
+                          {outstanding > 0 && !isPendingPaymentStatus(inv.status) && inv.status !== 'draft' ? (
                             <span className="font-medium text-warning">{formatMoney(outstanding, inv.currency)}</span>
                           ) : (
                             <span className="text-muted">—</span>
                           )}
                         </td>
                         <td className="text-right">
-                          <div className="flex justify-end gap-2">
-                            <Button type="button" size="sm" variant="ghost" onClick={() => void downloadPdf(inv.id)}>
-                              PDF
-                            </Button>
-                            {inv.status !== 'draft' ? (
-                              <>
-                                {hasPermission('billing.issue') ? (
-                                  <Button type="button" size="sm" variant="ghost" onClick={() => openResendRecipients(inv.id)}>
-                                    Resend email
-                                  </Button>
-                                ) : null}
-                              </>
-                            ) : null}
+                          <div className="flex flex-wrap justify-end gap-2">
                             {inv.status === 'draft' && hasPermission('billing.create') ? (
                               <label className="flex items-center gap-1.5 text-xs text-midnight-navy">
                                 <input
@@ -568,9 +600,41 @@ export function BillingPanel({
                               </label>
                             ) : null}
                             {inv.status === 'draft' && hasPermission('billing.issue') ? (
-                              <Button type="button" size="sm" variant="secondary" onClick={() => openIssueRecipients(inv.id)}>
-                                Issue
+                              <Button type="button" size="sm" variant="secondary" onClick={() => void issueStatement(inv.id)}>
+                                Issue billing statement
                               </Button>
+                            ) : null}
+                            {isPendingPaymentStatus(inv.status) ? (
+                              <>
+                                <Button type="button" size="sm" variant="ghost" onClick={() => void downloadStatementPdf(inv.id)}>
+                                  Statement PDF
+                                </Button>
+                                {(hasPermission('billing.record_payment') || hasPermission('billing.issue')) ? (
+                                  <Button type="button" size="sm" variant="secondary" onClick={() => void markPaid(inv.id)}>
+                                    Mark as paid
+                                  </Button>
+                                ) : null}
+                              </>
+                            ) : null}
+                            {isStatementPaidReadyForInvoice(inv.status) && !inv.invoice_number && hasPermission('billing.issue') ? (
+                              <Button type="button" size="sm" variant="secondary" onClick={() => openIssueRecipients(inv.id)}>
+                                Issue invoice
+                              </Button>
+                            ) : null}
+                            {isFormalInvoiceIssued(inv.status, inv.invoice_number) ? (
+                              <>
+                                <Button type="button" size="sm" variant="ghost" onClick={() => void downloadStatementPdf(inv.id)}>
+                                  Statement PDF
+                                </Button>
+                                <Button type="button" size="sm" variant="ghost" onClick={() => void downloadPdf(inv.id)}>
+                                  Invoice PDF
+                                </Button>
+                                {hasPermission('billing.issue') ? (
+                                  <Button type="button" size="sm" variant="ghost" onClick={() => openResendRecipients(inv.id)}>
+                                    Resend email
+                                  </Button>
+                                ) : null}
+                              </>
                             ) : null}
                           </div>
                         </td>
@@ -612,6 +676,11 @@ export function BillingPanel({
 
 function statusBadgeClass(status: string) {
   switch (status) {
+    case 'pending':
+    case 'pending_payment':
+      return 'border-warning/40 bg-warning/10 text-warning'
+    case 'statement_paid':
+      return 'border-success/30 bg-success/10 text-success'
     case 'paid':
       return 'border-success/40 bg-success/10 text-success'
     case 'partially_paid':

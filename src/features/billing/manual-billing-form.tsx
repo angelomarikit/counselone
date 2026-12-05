@@ -11,6 +11,7 @@ import { Select } from '@/components/ui/select'
 import { normalizeCurrencyCode } from '@/lib/currencies'
 import { formatMoney } from '@/lib/money'
 import { formatUserError } from '@/lib/user-messages'
+import { issueBillingStatement } from '@/features/billing/billing-transaction-api'
 import { supabase } from '@/lib/supabase'
 
 type LineDraft = { key: string; description: string; quantity: string; unitPrice: string }
@@ -106,7 +107,7 @@ export function ManualBillingForm({
       return [...prev, newLine(description)]
     })
 
-  const submit = async (issueNow: boolean) => {
+  const submit = async () => {
     setError(null)
     setDone(null)
     if (!matterId) {
@@ -147,8 +148,19 @@ export function ManualBillingForm({
     setLines([newLine()])
     setNotes('')
     setDueDate('')
-    setDone(issueNow ? '' : 'Draft invoice created. Find it in the list below and click Issue when ready.')
-    await onCreated(String(data), issueNow)
+    const invoiceId = String(data)
+    try {
+      const issued = await issueBillingStatement(firmId, invoiceId, dueDate || null)
+      const bs = (issued as { billing_statement_number?: string }).billing_statement_number
+      setDone(
+        bs
+          ? `Billing statement ${bs} issued — status Pending payment. Mark as paid when received, then Issue invoice.`
+          : 'Billing statement issued — Pending payment.',
+      )
+    } catch (e) {
+      setError(formatUserError(e, 'Statement saved as draft but could not be issued. Use Issue billing statement on the list.'))
+    }
+    await onCreated(invoiceId, false)
   }
 
   return (
@@ -282,13 +294,14 @@ export function ManualBillingForm({
         </div>
 
         <div className="flex flex-wrap gap-2">
-          <Button type="button" variant="ghost" loading={busy} onClick={() => void submit(false)}>
-            Save as draft
-          </Button>
-          <Button type="button" loading={busy} onClick={() => void submit(true)}>
-            Create &amp; choose recipients
+          <Button type="button" loading={busy} onClick={() => void submit()}>
+            Generate billing statement
           </Button>
         </div>
+        <p className="text-xs text-muted">
+          Appears in Invoices as <strong>Pending</strong>. Record full payment on the invoice list, then use{' '}
+          <strong>Issue invoice</strong> to send the formal invoice to the client.
+        </p>
       </CardContent>
     </Card>
   )

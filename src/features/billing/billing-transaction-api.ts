@@ -1,0 +1,19 @@
+import { supabase } from '@/lib/supabase'
+
+export async function issueBillingStatement(firmId: string, invoiceId: string, dueDate?: string | null) {
+  const { data, error } = await supabase.rpc('issue_billing_statement', {
+    p_firm_id: firmId,
+    p_invoice_id: invoiceId,
+    p_due_date: dueDate ?? null,
+  })
+  if (error) throw error
+  return data as { billing_statement_number?: string; status?: string }
+}
+
+export async function markBillingStatementPaid(firmId: string, invoiceId: string) {
+  const { error } = await supabase.rpc('mark_billing_statement_paid', {
+    p_firm_id: firmId,
+    p_invoice_id: invoiceId,
+  })
+  if (error) throw error
+}

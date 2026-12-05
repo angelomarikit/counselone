@@ -11,7 +11,7 @@ const BILLING_TABS = [
   { id: 'history', label: 'Billing History' },
   { id: 'recurring', label: 'Recurring Billing' },
   { id: 'unbilled', label: 'Unbilled Time Entries' },
-  { id: 'drafts', label: 'Draft Billing' },
+  { id: 'drafts', label: 'Pending Billing' },
   { id: 'approval', label: 'Billing Approval' },
 ] as const
 
@@ -31,8 +31,8 @@ export function FinanceBillingWorkspace({ firmId }: { firmId: string }) {
         <>
           <BillingPanel firmId={firmId} />
           <div className="mt-8">
-            <h2 className="mb-3 font-display text-lg font-semibold text-midnight-navy">Draft register</h2>
-            <FirmBillingInvoiceList firmId={firmId} statusFilter="draft" />
+            <h2 className="mb-3 font-display text-lg font-semibold text-midnight-navy">Pending statements</h2>
+            <FirmBillingInvoiceList firmId={firmId} statusFilter="pending_payment" />
           </div>
         </>
       ) : null}
@@ -43,9 +43,9 @@ export function FinanceBillingWorkspace({ firmId }: { firmId: string }) {
       {tab === 'approval' ? (
         <>
           <Alert variant="info" className="mb-4">
-            Draft invoices pending partner review. Open a draft in Billing → Create to issue when approved.
+            Pending billing statements awaiting payment. Record full payment on Billing, then issue the invoice.
           </Alert>
-          <FirmBillingInvoiceList firmId={firmId} statusFilter="draft" />
+          <FirmBillingInvoiceList firmId={firmId} statusFilter="pending_payment" />
         </>
       ) : null}
     </>

@@ -3,13 +3,14 @@ import { useQuery } from '@tanstack/react-query'
 import { Badge } from '@/components/ui/badge'
 import { fetchFirmInvoices } from '@/features/finance/firm-finance-api'
 import { formatMoney } from '@/lib/money'
+import { isPendingPaymentStatus, referenceDisplay, statusDisplayLabel } from '@/lib/invoice-workflow'
 
 export function FirmBillingInvoiceList({
   firmId,
   statusFilter,
 }: {
   firmId: string
-  statusFilter?: 'draft' | 'issued'
+  statusFilter?: 'pending_payment' | 'pending' | 'draft' | 'issued' | 'statement_paid'
 }) {
   const query = useQuery({
     queryKey: ['firm-finance-invoices', firmId],
@@ -17,8 +18,11 @@ export function FirmBillingInvoiceList({
   })
 
   const rows = (query.data ?? []).filter((i) => {
+    if (statusFilter === 'pending_payment' || statusFilter === 'pending')
+      return isPendingPaymentStatus(i.status)
+    if (statusFilter === 'statement_paid') return i.status === 'statement_paid'
     if (statusFilter === 'draft') return i.status === 'draft'
-    if (statusFilter === 'issued') return i.status !== 'draft' && i.status !== 'void'
+    if (statusFilter === 'issued') return !['draft', 'pending', 'pending_payment', 'void'].includes(i.status)
     return true
   })
 
@@ -49,10 +53,10 @@ export function FirmBillingInvoiceList({
         <tbody>
           {rows.slice(0, 25).map((i) => (
             <tr key={i.id} className="border-t border-border/60">
-              <td className="px-4 py-3 font-medium">{i.invoice_number ?? 'Draft'}</td>
+              <td className="px-4 py-3 font-medium">{referenceDisplay(i)}</td>
               <td className="px-4 py-3">{i.client_name ?? '—'}</td>
               <td className="px-4 py-3">
-                <Badge>{i.status.replace('_', ' ')}</Badge>
+                <Badge>{statusDisplayLabel(i.status)}</Badge>
               </td>
               <td className="px-4 py-3 text-right tabular-nums">{formatMoney(i.total, i.currency)}</td>
             </tr>

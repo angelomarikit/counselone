@@ -6,6 +6,7 @@ export type FirmInvoiceRow = {
   matter_id: string
   status: string
   invoice_number: string | null
+  billing_statement_number: string | null
   currency: string
   total: number
   amount_paid: number
@@ -70,7 +71,9 @@ export type FirmReceivablesSummary = z.infer<typeof receivablesSchema>
 export async function fetchFirmInvoices(firmId: string): Promise<FirmInvoiceRow[]> {
   const { data, error } = await supabase
     .from('invoices')
-    .select('id, matter_id, status, invoice_number, currency, total, amount_paid, due_date, issue_date, client_contact_id')
+    .select(
+      'id, matter_id, status, invoice_number, billing_statement_number, currency, total, amount_paid, due_date, issue_date, client_contact_id',
+    )
     .eq('firm_id', firmId)
     .order('created_at', { ascending: false })
     .limit(200)
@@ -96,6 +99,7 @@ export async function fetchFirmInvoices(firmId: string): Promise<FirmInvoiceRow[
     matter_id: r.matter_id,
     status: r.status,
     invoice_number: r.invoice_number,
+    billing_statement_number: r.billing_statement_number,
     currency: r.currency,
     total: Number(r.total),
     amount_paid: Number(r.amount_paid),

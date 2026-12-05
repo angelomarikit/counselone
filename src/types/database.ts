@@ -28,7 +28,15 @@ export type TaskPriority = 'low' | 'normal' | 'high' | 'urgent'
 export type CalendarEventKind = 'deadline' | 'hearing' | 'meeting' | 'reminder' | 'other'
 export type CalendarProvider = 'google' | 'microsoft'
 export type CalendarIntegrationStatus = 'pending' | 'connected' | 'error' | 'disconnected' | 'revoked'
-export type InvoiceStatus = 'draft' | 'issued' | 'partially_paid' | 'paid' | 'void'
+export type InvoiceStatus =
+  | 'draft'
+  | 'pending'
+  | 'pending_payment'
+  | 'statement_paid'
+  | 'issued'
+  | 'partially_paid'
+  | 'paid'
+  | 'void'
 export type ExpenseStatus = 'draft' | 'submitted' | 'approved' | 'rejected'
 export type CashbookEntryKind = 'receipt' | 'disbursement' | 'adjustment'
 export type FundLedgerEntryType = 'deposit' | 'refund' | 'disbursement' | 'invoice_application'
@@ -1072,6 +1080,10 @@ export interface Database {
           client_contact_id: string | null
           status: InvoiceStatus
           invoice_number: string | null
+          billing_statement_number: string | null
+          billing_statement_issued_at: string | null
+          statement_paid_at: string | null
+          statement_paid_by: string | null
           currency: string
           subtotal: number
           tax_amount: number
@@ -1978,6 +1990,14 @@ export interface Database {
       create_draft_invoice_from_time: {
         Args: { p_firm_id: string; p_matter_id: string; p_time_entry_ids: string[] }
         Returns: string
+      }
+      issue_billing_statement: {
+        Args: { p_firm_id: string; p_invoice_id: string; p_due_date?: string | null }
+        Returns: Json
+      }
+      mark_billing_statement_paid: {
+        Args: { p_firm_id: string; p_invoice_id: string }
+        Returns: undefined
       }
       issue_invoice: {
         Args: {

@@ -21,6 +21,16 @@ const RPC_MESSAGES: Record<string, string> = {
   invoice_not_found: 'That invoice could not be found.',
   invoice_access_denied: 'You do not have permission to view this invoice.',
   invoice_document_invalid: 'Invoice data from the server was incomplete. Apply the latest database migrations or contact support.',
+  billing_statement_unpaid:
+    'Record payment for the full billing statement before issuing the invoice to the client.',
+  billing_statement_not_paid: 'Mark the billing statement as paid before issuing the formal invoice.',
+  billing_statement_not_pending_payment: 'Only statements with pending payment can be marked paid.',
+  billing_statement_already_issued: 'This billing statement was already issued.',
+  invoice_already_issued: 'An invoice was already issued for this transaction.',
+  billing_statement_not_issued: 'Issue the billing statement to the client first.',
+  use_mark_billing_statement_paid: 'Use Mark as paid for billing statements in pending payment.',
+  invoice_not_pending: 'This item is not a pending billing statement.',
+  invoice_not_editable: 'Only draft billing statements can be edited.',
   popup_blocked: 'Your browser blocked the print window. Allow pop-ups for this site and try PDF again.',
   mixed_currency_not_allowed:
     'Unbilled time and expenses must share one currency before creating a draft invoice. Filter by currency or record items separately.',
