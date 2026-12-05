@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { Armchair, CreditCard, Sparkles } from 'lucide-react'
@@ -13,13 +13,15 @@ import { formatPhp } from '@/features/platform/platform-billing-types'
 import { MANUAL_PAYMENT_PHASE1_NOTICE } from '@/features/manual-payments/payment-method-session'
 import { LAUNCH_CONFIG } from '@/config/launch'
 import { SubscriptionBillingPreview } from '@/features/subscription/subscription-billing-preview'
-import { getMarketingPackage, MARKETING_PRICING_CATALOG } from '@/lib/marketing-pricing'
-import { parseSelectedAddons } from '@/lib/plan-entitlements'
+import {
+  getMarketingPackage,
+  isMarketingPilotActive,
+  MARKETING_PILOT_LAUNCH,
+  MARKETING_PRICING_CATALOG,
+} from '@/lib/marketing-pricing'
+import { normalizeSubscriptionPlan, parseSelectedAddons } from '@/lib/plan-entitlements'
+import { summarizeFirmSubscriptionPricing } from '@/lib/subscription-pricing-display'
 import { usePlatformCheckoutOptions } from '@/features/subscription/use-platform-checkout-options'
-
-function formatPhpMonthly(amount: number) {
-  return `₱${new Intl.NumberFormat('en-PH', { maximumFractionDigits: 0 }).format(amount)}/mo`
-}
 
 type SubscriptionPayload = {
   account_type: FirmAccountType
@@ -77,9 +79,15 @@ export function SubscriptionPanel({ firmId }: { firmId: string }) {
         .join(', ')
     : ''
   const activeUsers = sub?.active_member_count ?? 0
-  const seatLimit = sub?.seat_limit ?? 10
+  const seatLimit = sub?.seat_limit ?? 1
   const seatsAvailable = Math.max(0, seatLimit - activeUsers)
   const isPartner = sub?.account_type === 'partner'
+  const pricingSummary = useMemo(
+    () => (sub && !isPartner ? summarizeFirmSubscriptionPricing(sub) : null),
+    [isPartner, sub],
+  )
+  const planPackage = sub ? getMarketingPackage(sub.subscription_plan) : null
+  const checkoutPlan = normalizeSubscriptionPlan(sub?.subscription_plan)
 
   if (!hasPermission('settings.read')) {
     return <Alert variant="warning">You do not have permission to view subscription settings.</Alert>
@@ -170,14 +178,28 @@ export function SubscriptionPanel({ firmId }: { firmId: string }) {
             />
             <DetailRow
               label="Plan"
-              value={subscriptionQuery.isLoading || !sub ? '—' : planName ?? sub.subscription_plan ?? accountLabel}
+              value={
+                subscriptionQuery.isLoading || !sub
+                  ? '—'
+                  : isPartner
+                    ? 'Partner (all modules)'
+                    : [
+                        planName ?? sub.subscription_plan ?? accountLabel,
+                        sub.billing_interval === 'annual' ? 'Annual billing' : 'Monthly billing',
+                        isMarketingPilotActive() && sub.billing_interval !== 'annual'
+                          ? MARKETING_PILOT_LAUNCH.badge
+                          : null,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')
+              }
             />
             <DetailRow
               label="Add-ons"
               value={
                 subscriptionQuery.isLoading || !sub
                   ? '—'
-                  : addonLabels || 'None — add calendar integrations or extra storage at checkout'
+                  : addonLabels || 'None — optional storage, migration, or custom integrations at checkout'
               }
             />
             <DetailRow
@@ -217,10 +239,10 @@ export function SubscriptionPanel({ firmId }: { firmId: string }) {
               Make a payment using transfer
             </Link>
             <Link
-              to={`/app/${firmId}/settings/subscription/checkout?plan=professional`}
+              to={`/app/${firmId}/settings/subscription/checkout?plan=${checkoutPlan}`}
               className="inline-flex h-10 items-center rounded-lg border border-border px-4 text-sm font-medium text-midnight-navy hover:bg-warm-ivory"
             >
-              View plans
+              View plans & pricing
             </Link>
             <Button type="button" variant="ghost" disabled title="Payment history — Phase 2 backend">
               Payment history
@@ -293,6 +315,36 @@ export function SubscriptionPanel({ firmId }: { firmId: string }) {
         </Alert>
       )}
 
+      {!isPartner && planPackage ? (
+        <Card className="border-border/80 shadow-sm">
+          <CardContent className="space-y-3 px-5 py-5">
+            <h2 className="text-base font-semibold text-midnight-navy">What&apos;s included on {planPackage.name}</h2>
+            <p className="text-sm text-muted">{planPackage.description}</p>
+            <ul className="grid gap-1.5 text-sm text-midnight-navy sm:grid-cols-2">
+              {planPackage.highlights.map((line) => (
+                <li key={line} className="flex gap-2">
+                  <span className="text-muted-gold" aria-hidden>
+                    •
+                  </span>
+                  <span>{line}</span>
+                </li>
+              ))}
+            </ul>
+            {checkoutPlan === 'professional' ? (
+              <p className="text-xs text-muted">
+                Need practice groups, governance, or advanced financial reports?{' '}
+                <Link
+                  to={`/app/${firmId}/settings/subscription/checkout?plan=enterprise`}
+                  className="font-medium text-slate-teal underline"
+                >
+                  Compare Enterprise
+                </Link>
+              </p>
+            ) : null}
+          </CardContent>
+        </Card>
+      ) : null}
+
       <Card className="border-border/80 shadow-sm">
         <CardContent className="space-y-4 px-5 py-5">
           <div className="flex flex-wrap items-start justify-between gap-3">
@@ -301,7 +353,7 @@ export function SubscriptionPanel({ firmId }: { firmId: string }) {
                 <Armchair className="h-5 w-5" aria-hidden />
               </span>
               <div>
-                <h2 className="text-base font-semibold text-midnight-navy">Seat Allocation</h2>
+                <h2 className="text-base font-semibold text-midnight-navy">Seats & subscription total</h2>
                 <p className="mt-0.5 text-sm text-muted">
                   {subscriptionQuery.isLoading
                     ? 'Loading team…'
@@ -314,7 +366,7 @@ export function SubscriptionPanel({ firmId }: { firmId: string }) {
               variant="ghost"
               size="sm"
               className="text-slate-teal"
-              disabled={!canManage}
+              disabled={!canManage || isPartner}
               onClick={() =>
                 setInfo('Seat changes are managed by CounselOne support until self-service billing is enabled.')
               }
@@ -323,19 +375,46 @@ export function SubscriptionPanel({ firmId }: { firmId: string }) {
             </Button>
           </div>
           <hr className="border-0 border-t border-border/80" />
-          <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-            <span className="text-muted">
-              {subscriptionQuery.isLoading ? '—' : `${seatLimit} seats × tiered pricing`}
-            </span>
-            <span className="text-lg font-semibold tabular-nums text-midnight-navy">
-              {subscriptionQuery.isLoading || !sub ? '—' : formatPhpMonthly(Number(sub.monthly_amount_php))}
-            </span>
-          </div>
+          {isPartner ? (
+            <p className="text-sm text-muted">Partner firms are not billed per seat.</p>
+          ) : (
+            <>
+              <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                <span className="text-muted">
+                  {subscriptionQuery.isLoading || !pricingSummary ? '—' : pricingSummary.seatSummary}
+                </span>
+                <span className="text-lg font-semibold tabular-nums text-midnight-navy">
+                  {subscriptionQuery.isLoading || !pricingSummary ? '—' : pricingSummary.recurringLabel}
+                </span>
+              </div>
+              {pricingSummary?.pilotNote ? (
+                <p className="text-xs leading-relaxed text-muted">{pricingSummary.pilotNote}</p>
+              ) : null}
+              {pricingSummary && pricingSummary.breakdown.lines.length > 1 ? (
+                <ul className="space-y-1 border-t border-border/60 pt-3 text-xs text-muted">
+                  {pricingSummary.breakdown.lines.map((line) => (
+                    <li key={line.label} className="flex justify-between gap-3">
+                      <span>{line.label}</span>
+                      <span className="shrink-0 tabular-nums text-midnight-navy">
+                        {line.display ?? formatPhpLine(line.amountMinor)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </>
+          )}
         </CardContent>
       </Card>
 
       {LAUNCH_CONFIG.hideDevSubscriptionPreview ? null : <SubscriptionBillingPreview />}
     </div>
+  )
+}
+
+function formatPhpLine(minor: number) {
+  return new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP', maximumFractionDigits: 0 }).format(
+    minor / 100,
   )
 }
 

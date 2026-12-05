@@ -27,7 +27,7 @@ export const PLATFORM_RECENT_PAYMENTS = [
 
 export const PLATFORM_RENEWALS = [
   { id: '1', firm: 'Meridian Law Group', plan: 'Professional', renews: '2026-12-02', amount: 14900 },
-  { id: '2', firm: 'Tan Litigation Desk', plan: 'Starter', renews: '2026-12-05', amount: 8900 },
+  { id: '2', firm: 'Tan Litigation Desk', plan: 'Practice', renews: '2026-12-05', amount: 1490 },
 ] as const
 
 export const COUNSELONE_OPERATOR_BIR_PROFILE = {

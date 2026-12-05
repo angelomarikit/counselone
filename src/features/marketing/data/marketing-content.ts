@@ -135,7 +135,7 @@ export const ENTERPRISE_CARDS = [
   },
   {
     title: 'Integration options',
-    description: 'Connect approved calendar and business integrations.',
+    description: 'Advanced business integrations beyond standard Google and Outlook calendar sync.',
     icon: Plug,
   },
   {
@@ -263,7 +263,7 @@ export const FAQ_ITEMS = [
   },
   {
     q: 'How does subscription pricing work?',
-    a: 'Pricing is based on licensed seats and selected capabilities. Request a quotation for published commercial rates.',
+    a: 'CounselOne offers Practice and Enterprise plans with per-seat pricing. The first licensed seat and each additional seat are priced separately; optional add-ons cover storage, migration, and custom integrations. Monthly pilot launch pricing (through January 2027) is shown on the pricing section of this page.',
   },
   {
     q: 'Can we connect our existing calendar?',

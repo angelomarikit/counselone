@@ -37,10 +37,10 @@ Idempotency: each scheduled kind uses a unique `idempotency_key` per day — re-
 | Practice groups | Locked | Yes | — |
 | Firm governance | Locked | Yes | — |
 | Financial reports hub (advanced) | Locked | Yes | — |
-| Google / Outlook calendar sync | Locked | Yes* | **Custom integrations** add-on |
+| Google / Outlook calendar sync | Yes | Yes | — |
 | Extra document storage (future quota) | Base included | Base included | **Additional document storage** |
 
-\* Enterprise still requires **Custom integrations** add-on for OAuth calendar sync (service add-on billed separately).
+**Custom integrations** add-on is for bespoke business integrations beyond standard calendar sync.
 
 **Billing lock:** When trial expired or `account_type = suspended_billing` and `billing_status ≠ active`, the workspace redirects to **Subscription & Plan** (except subscription/settings profile).
 

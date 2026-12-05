@@ -31,7 +31,7 @@ const ENTERPRISE_FEATURES: PlanFeatureId[] = [
 const ADDON_FEATURES: Record<MarketingAddonId, PlanFeatureId[]> = {
   extra_storage: ['expanded_document_storage'],
   migration_onboarding: [],
-  custom_integrations: ['calendar_external_sync'],
+  custom_integrations: [],
   specialized_implementation: [],
 }
 
@@ -62,7 +62,11 @@ export function hasPlanFeature(ctx: FirmPlanContext, feature: PlanFeatureId): bo
   if (ctx.subscriptionPlan === 'enterprise') return true
   if (ENTERPRISE_FEATURES.includes(feature)) return false
 
-  if (feature === 'expanded_document_storage' || feature === 'calendar_external_sync') {
+  if (feature === 'calendar_external_sync') {
+    return ctx.subscriptionPlan === 'professional' || ctx.subscriptionPlan === 'enterprise'
+  }
+
+  if (feature === 'expanded_document_storage') {
     return false
   }
 
@@ -85,16 +89,6 @@ export function planFeatureLockMessage(feature: PlanFeatureId, ctx: FirmPlanCont
       description: `${addon.name} is not on your subscription. Add it under Subscription & Plan to upload more firm documents.`,
       cta: 'Review subscription & add-ons',
       needsAddon: 'extra_storage',
-    }
-  }
-
-  if (feature === 'calendar_external_sync') {
-    const addon = ADDON_BY_ID.custom_integrations
-    return {
-      title: 'Calendar integrations',
-      description: `${addon.name} is required for Google Calendar and Outlook sync. Your ${pkg.name} plan can still use the built-in legal calendar.`,
-      cta: 'Add calendar integrations',
-      needsAddon: 'custom_integrations',
     }
   }
 
