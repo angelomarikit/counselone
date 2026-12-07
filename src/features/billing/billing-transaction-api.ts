@@ -23,10 +23,32 @@ export async function issueBillingStatement(
   return data as BillingStatementIssueResult
 }
 
-export async function markBillingStatementPaid(firmId: string, invoiceId: string) {
-  const { error } = await supabase.rpc('mark_billing_statement_paid', {
+export type MarkBillingStatementPaidResult = {
+  status?: string
+  billing_statement_number?: string
+  invoice?: {
+    invoice_number?: string
+    notification?: { skipped_email?: boolean; queued_email_count?: number }
+    already_issued?: boolean
+  }
+}
+
+export async function markBillingStatementPaid(
+  firmId: string,
+  invoiceId: string,
+  options?: {
+    autoIssueInvoice?: boolean
+    notifyClient?: boolean
+    recipientContactIds?: string[]
+  },
+) {
+  const { data, error } = await supabase.rpc('mark_billing_statement_paid', {
     p_firm_id: firmId,
     p_invoice_id: invoiceId,
+    p_auto_issue_invoice: options?.autoIssueInvoice ?? true,
+    p_notify_client: options?.notifyClient ?? true,
+    p_recipient_contact_ids: options?.recipientContactIds?.length ? options.recipientContactIds : null,
   })
   if (error) throw error
+  return data as MarkBillingStatementPaidResult
 }

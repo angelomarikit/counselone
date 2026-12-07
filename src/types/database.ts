@@ -2006,8 +2006,14 @@ export interface Database {
         Returns: Json
       }
       mark_billing_statement_paid: {
-        Args: { p_firm_id: string; p_invoice_id: string }
-        Returns: undefined
+        Args: {
+          p_firm_id: string
+          p_invoice_id: string
+          p_auto_issue_invoice?: boolean
+          p_notify_client?: boolean
+          p_recipient_contact_ids?: string[] | null
+        }
+        Returns: Json
       }
       issue_invoice: {
         Args: {

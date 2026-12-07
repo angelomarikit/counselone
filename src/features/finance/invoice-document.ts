@@ -88,18 +88,21 @@ function documentPdfSections(doc: FirmInvoiceDocument, kind: 'billing_statement'
   const matter = doc.matter ? `${doc.matter.reference_number} — ${doc.matter.title}` : '—'
   const balance = Math.max(doc.invoice.total - doc.invoice.amount_paid, 0)
 
+  const bsNo = doc.invoice.billing_statement_number?.trim() || null
+  const invNo = doc.invoice.invoice_number?.trim() || null
+
   const meta =
     kind === 'billing_statement'
       ? {
-          title: `Billing statement ${doc.invoice.billing_statement_number ?? ''}`.trim(),
-          docLabel: 'Statement number',
-          docNo: doc.invoice.billing_statement_number ?? '—',
+          title: bsNo ? `Billing ${bsNo}` : 'Billing',
+          docLabel: 'Billing number',
+          docNo: bsNo ?? (invNo ? `(issued before BS ref — see ${invNo})` : '—'),
           issueDate: doc.invoice.billing_statement_issued_at ?? doc.invoice.issue_date ?? '—',
         }
       : {
-          title: `Invoice ${doc.invoice.invoice_number ?? ''}`.trim(),
+          title: invNo ? `Invoice ${invNo}` : 'Invoice',
           docLabel: 'Invoice number',
-          docNo: doc.invoice.invoice_number ?? '—',
+          docNo: invNo ?? '—',
           issueDate: doc.invoice.issue_date ?? '—',
         }
 
@@ -107,7 +110,7 @@ function documentPdfSections(doc: FirmInvoiceDocument, kind: 'billing_statement'
     meta,
     sections: [
       {
-        title: kind === 'billing_statement' ? 'Billing statement' : 'Tax invoice',
+        title: kind === 'billing_statement' ? 'Billing' : 'Tax invoice',
         headers: ['Field', 'Value'],
         rows: [
           [meta.docLabel, meta.docNo],
@@ -156,10 +159,17 @@ function documentPdfSections(doc: FirmInvoiceDocument, kind: 'billing_statement'
 }
 
 export function downloadBillingStatementPdf(doc: FirmInvoiceDocument) {
+  if (!doc.lines.length) {
+    throw new Error('billing_document_no_lines')
+  }
   const issuer = doc.bir.registered_name || doc.firm.legal_name || doc.firm.name
   const tin = doc.bir.tin || doc.firm.registration_number || '—'
   const { meta, sections } = documentPdfSections(doc, 'billing_statement')
-  downloadFinancePdf(meta.title, `${issuer} · TIN ${tin} · Payment details on statement`, sections)
+  const linked = [doc.invoice.billing_statement_number, doc.invoice.invoice_number].filter(Boolean).join(' · ')
+  const subtitle = linked
+    ? `${issuer} · TIN ${tin} · ${linked}`
+    : `${issuer} · TIN ${tin} · Payment details on billing document`
+  downloadFinancePdf(meta.title, subtitle, sections)
 }
 
 export function downloadInvoicePdf(doc: FirmInvoiceDocument) {

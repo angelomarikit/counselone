@@ -59,28 +59,47 @@ export function downloadFinancePdf(title: string, subtitle: string, sections: Fi
   const html = `<!DOCTYPE html>
 <html><head><meta charset="utf-8"/><title>${escapeHtml(title)}</title>
 <style>
-  body { font-family: Arial, sans-serif; color: #172B3A; padding: 24px; }
+  html, body { margin: 0; padding: 0; height: auto; min-height: 0; }
+  body { font-family: Arial, sans-serif; color: #172B3A; padding: 24px; box-sizing: border-box; }
   h1 { font-size: 20px; margin: 0 0 4px; }
   .sub { font-size: 12px; color: #555; margin-bottom: 20px; }
   h2 { font-size: 14px; margin: 20px 0 8px; border-bottom: 1px solid #ddd; padding-bottom: 4px; }
-  table { width: 100%; border-collapse: collapse; font-size: 11px; margin-bottom: 12px; }
+  table { width: 100%; border-collapse: collapse; font-size: 11px; margin-bottom: 12px; page-break-inside: avoid; }
   th, td { border: 1px solid #ddd; padding: 6px 8px; text-align: left; }
   th { background: #f4f2ed; }
   td.num, th.num { text-align: right; }
-  .footer { margin-top: 24px; font-size: 10px; color: #777; }
+  .footer { margin-top: 24px; font-size: 10px; color: #777; page-break-inside: avoid; }
+  @media print {
+    @page { size: auto; margin: 12mm; }
+    html, body { height: auto !important; min-height: 0 !important; }
+    body { padding: 0; }
+  }
 </style></head><body>
   <h1>${escapeHtml(title)}</h1>
   <p class="sub">${escapeHtml(subtitle)}</p>
   ${sections.map(sectionTableHtml).join('')}
-  <p class="footer">Generated ${escapeHtml(new Date().toLocaleString('en-PH'))} · Working paper — verify before filing or sharing externally.</p>
+  <p class="footer">Generated ${escapeHtml(new Date().toLocaleString('en-PH'))} · Verify amounts before sharing with the client.</p>
 </body></html>`
 
-  const win = window.open('', '_blank', 'noopener,noreferrer')
+  const blob = new Blob([html], { type: 'text/html;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  const win = window.open(url, '_blank', 'noopener,noreferrer')
   if (!win) {
+    URL.revokeObjectURL(url)
     throw new Error('popup_blocked')
   }
-  win.document.write(html)
-  win.document.close()
-  win.focus()
-  win.print()
+
+  const printWhenReady = () => {
+    URL.revokeObjectURL(url)
+    win.focus()
+    window.setTimeout(() => {
+      try {
+        win.print()
+      } catch {
+        /* print may be blocked; content remains visible in the tab */
+      }
+    }, 350)
+  }
+
+  win.addEventListener('load', printWhenReady, { once: true })
 }

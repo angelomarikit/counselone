@@ -75,9 +75,9 @@ export function BillingPanel({
   const [paymentInvoiceId, setPaymentInvoiceId] = useState('')
   const [paymentAmount, setPaymentAmount] = useState('')
   const [recipientInvoiceId, setRecipientInvoiceId] = useState<string | null>(null)
-  const [recipientMode, setRecipientMode] = useState<'issue' | 'resend' | 'issue_statement' | 'resend_statement'>(
-    'issue',
-  )
+  const [recipientMode, setRecipientMode] = useState<
+    'issue' | 'resend' | 'issue_statement' | 'resend_statement' | 'confirm_paid'
+  >('issue')
 
   const mattersQuery = useQuery({
     queryKey: ['billing-matter-options', firmId],
@@ -262,7 +262,7 @@ export function BillingPanel({
       const doc = await fetchFirmInvoiceDocument(firmId, invoiceId)
       downloadBillingStatementPdf(doc)
     } catch (e) {
-      setError(formatUserError(e, 'Could not generate billing statement PDF.'))
+      setError(formatUserError(e, 'Could not generate billing PDF.'))
     }
   }
 
@@ -324,15 +324,30 @@ export function BillingPanel({
     setRecipientInvoiceId(invoiceId)
   }
 
-  const markPaid = async (invoiceId: string) => {
+  const markPaidWithRecipients = async (invoiceId: string, contactIds: string[]) => {
     setError(null)
     try {
-      await markBillingStatementPaid(firmId, invoiceId)
+      const result = await markBillingStatementPaid(firmId, invoiceId, { recipientContactIds: contactIds })
+      const invNotify = result.invoice?.notification
+      if (invNotify?.skipped_email) {
+        setError('Payment recorded and invoice issued. No recipients selected or no email on file for the client.')
+      } else {
+        try {
+          await flushFirmPendingEmails(firmId)
+        } catch {
+          /* cron worker */
+        }
+      }
       await queryClient.invalidateQueries({ queryKey: ['invoices', firmId] })
       await queryClient.invalidateQueries({ queryKey: ['firm-finance-invoices', firmId] })
     } catch (e) {
-      setError(formatUserError(e, 'Could not mark billing statement as paid.'))
+      setError(formatUserError(e, 'Could not confirm payment or issue the invoice.'))
     }
+  }
+
+  const openConfirmPaidRecipients = (invoiceId: string) => {
+    setRecipientMode('confirm_paid')
+    setRecipientInvoiceId(invoiceId)
   }
 
   const recordPayment = async () => {
@@ -390,8 +405,9 @@ export function BillingPanel({
   return (
     <div className="workspace-full">
       <Alert variant="info" className="mb-3">
-        <strong>Billing statement</strong> (BS reference) → <strong>Pending payment</strong> → <strong>Mark as paid</strong> →{' '}
-        <strong>Issue invoice</strong> (INV reference). Both documents stay linked to the same transaction.
+        <strong>1. Issue billing</strong> (BS ref) — client receives amount due · <strong>2. Pending payment</strong> until
+        the client pays · <strong>3. Confirm client paid</strong> — CounselOne issues the <strong>invoice</strong> (INV ref)
+        as the receipt for services. Both documents stay on one transaction.
       </Alert>
       {error ? <Alert variant="error">{error}</Alert> : null}
 
@@ -575,7 +591,7 @@ export function BillingPanel({
         <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 border-b border-border/60 py-4">
           <CardTitle className="flex items-center gap-2 text-base">
             <BadgeDollarSign className="h-5 w-5 text-muted-gold" />
-            Invoices
+            Billing
           </CardTitle>
           <span className="text-xs text-muted">{invoices.length} total</span>
         </CardHeader>
@@ -586,8 +602,8 @@ export function BillingPanel({
             <div className="p-6">
               <EmptyState
                 icon={FileText}
-                title="No invoices"
-                description="Generate a billing statement from unbilled work — it appears here as Pending until paid, then you can issue the invoice."
+                title="No billing records yet"
+                description="Generate billing from unbilled work — pending payment first, then the formal invoice."
               />
             </div>
           ) : (
@@ -649,16 +665,21 @@ export function BillingPanel({
                             {isPendingPaymentStatus(inv.status) ? (
                               <>
                                 <Button type="button" size="sm" variant="ghost" onClick={() => void downloadStatementPdf(inv.id)}>
-                                  Statement PDF
+                                  Billing PDF
                                 </Button>
                                 {hasPermission('billing.issue') ? (
                                   <Button type="button" size="sm" variant="ghost" onClick={() => openResendStatementRecipients(inv.id)}>
-                                    Resend statement email
+                                    Resend billing email
                                   </Button>
                                 ) : null}
                                 {(hasPermission('billing.record_payment') || hasPermission('billing.issue')) ? (
-                                  <Button type="button" size="sm" variant="secondary" onClick={() => void markPaid(inv.id)}>
-                                    Mark as paid
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="secondary"
+                                    onClick={() => openConfirmPaidRecipients(inv.id)}
+                                  >
+                                    Client paid — issue invoice
                                   </Button>
                                 ) : null}
                               </>
@@ -671,7 +692,7 @@ export function BillingPanel({
                             {isFormalInvoiceIssued(inv.status, inv.invoice_number) ? (
                               <>
                                 <Button type="button" size="sm" variant="ghost" onClick={() => void downloadStatementPdf(inv.id)}>
-                                  Statement PDF
+                                  Billing PDF
                                 </Button>
                                 <Button type="button" size="sm" variant="ghost" onClick={() => void downloadPdf(inv.id)}>
                                   Invoice PDF
@@ -707,15 +728,21 @@ export function BillingPanel({
           invoiceId={recipientInvoiceId}
           title={
             recipientMode === 'issue_statement'
-              ? 'Issue billing statement'
+              ? 'Issue billing to client'
               : recipientMode === 'resend_statement'
-                ? 'Resend billing statement email'
-                : recipientMode === 'issue'
-                  ? 'Issue invoice'
-                  : 'Resend invoice email'
+                ? 'Resend billing email'
+                : recipientMode === 'confirm_paid'
+                  ? 'Client paid — issue invoice (receipt)'
+                  : recipientMode === 'issue'
+                    ? 'Issue invoice'
+                    : 'Resend invoice email'
           }
           confirmLabel={
-            recipientMode === 'issue_statement' || recipientMode === 'issue' ? 'Issue & send' : 'Send'
+            recipientMode === 'confirm_paid'
+              ? 'Confirm paid & send invoice'
+              : recipientMode === 'issue_statement' || recipientMode === 'issue'
+                ? 'Issue & send'
+                : 'Send'
           }
           onCancel={() => setRecipientInvoiceId(null)}
           onConfirm={async (ids) => {
@@ -723,6 +750,8 @@ export function BillingPanel({
               await issueStatementWithRecipients(recipientInvoiceId, ids)
             } else if (recipientMode === 'resend_statement') {
               await resendStatementWithRecipients(recipientInvoiceId, ids)
+            } else if (recipientMode === 'confirm_paid') {
+              await markPaidWithRecipients(recipientInvoiceId, ids)
             } else if (recipientMode === 'issue') {
               await issueWithRecipients(recipientInvoiceId, ids)
             } else {

@@ -254,11 +254,20 @@ export function FinanceInvoicesPanel() {
                       e.stopPropagation()
                       setActionError(null)
                       void markBillingStatementPaid(firmId!, r.id)
-                        .then(() => queryClient.invalidateQueries({ queryKey: ['firm-finance-invoices', firmId] }))
-                        .catch((err) => setActionError(formatUserError(err, 'Could not mark paid.')))
+                        .then(async (result) => {
+                          if (!result.invoice?.notification?.skipped_email) {
+                            try {
+                              await flushFirmPendingEmails(firmId!)
+                            } catch {
+                              /* worker */
+                            }
+                          }
+                          await queryClient.invalidateQueries({ queryKey: ['firm-finance-invoices', firmId] })
+                        })
+                        .catch((err) => setActionError(formatUserError(err, 'Could not confirm payment.')))
                     }}
                   >
-                    Mark paid
+                    Client paid
                   </Button>
                 ) : null}
                 {isStatementPaidReadyForInvoice(r.status) && !r.invoice_number ? (

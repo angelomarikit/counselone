@@ -32,6 +32,7 @@ const RPC_MESSAGES: Record<string, string> = {
   invoice_not_pending: 'This item is not a pending billing statement.',
   invoice_not_editable: 'Only draft billing statements can be edited.',
   popup_blocked: 'Your browser blocked the print window. Allow pop-ups for this site and try PDF again.',
+  billing_document_no_lines: 'This billing record has no line items, so a PDF cannot be generated.',
   mixed_currency_not_allowed:
     'Unbilled time and expenses must share one currency before creating a draft invoice. Filter by currency or record items separately.',
   invalid_currency_code: 'Choose a valid 3-letter ISO currency code.',
