@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react'
-import { useParams } from 'react-router-dom'
+import { useEffect, useMemo, useState } from 'react'
+import { useParams, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -68,7 +68,15 @@ export function FinanceTaxCompliancePanel({
   const { firmId } = useParams<{ firmId: string }>()
   const { firm } = useFirm()
   const isFirmWorkspace = scopeLabel === 'law firm' && Boolean(firmId) && !suppressBanner
-  const [tab, setTab] = useState('overview')
+  const [searchParams] = useSearchParams()
+  const tabFromUrl = searchParams.get('tab')
+  const [tab, setTab] = useState(() =>
+    tabFromUrl && TABS.some((t) => t.id === tabFromUrl) ? tabFromUrl : 'overview',
+  )
+
+  useEffect(() => {
+    if (tabFromUrl && TABS.some((t) => t.id === tabFromUrl)) setTab(tabFromUrl)
+  }, [tabFromUrl])
 
   const taxQuery = useQuery({
     queryKey: ['firm-bir-tax-summary', firmId, firm?.default_currency],

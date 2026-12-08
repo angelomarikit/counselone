@@ -17,7 +17,7 @@ import { formatUserError } from '@/lib/user-messages'
 export function FirmBirRegistrationForm({ firmId }: { firmId: string }) {
   const queryClient = useQueryClient()
   const { hasPermission } = useFirm()
-  const canEdit = hasPermission('settings.update')
+  const canEdit = hasPermission('firm.update') || hasPermission('settings.update')
 
   const profileQuery = useQuery({
     queryKey: ['firm-bir-profile', firmId],

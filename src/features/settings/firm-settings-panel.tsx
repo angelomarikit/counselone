@@ -285,7 +285,11 @@ export function FirmSettingsPanel({ firmId }: { firmId: string }) {
               Save changes
             </Button>
           ) : (
-            <Alert variant="info">You have read-only access to firm settings. Contact a firm administrator to request changes.</Alert>
+            <Alert variant="info">
+              You have read-only access to firm settings. Branding, logo, and colors require the{' '}
+              <strong>Managing Partner</strong> or <strong>Firm Administrator</strong> role. Ask someone with{' '}
+              <strong>Team Management</strong> access to assign that role, or use Governance if you manage roles.
+            </Alert>
           )}
         </form>
 
@@ -304,6 +308,14 @@ export function FirmSettingsPanel({ firmId }: { firmId: string }) {
                 icon={CreditCard}
                 label="Subscription & Plan"
                 desc="Trial, plan, payments, and SaaS invoices from CounselOne"
+              />
+            ) : null}
+            {hasPermission('billing.read') || hasPermission('settings.read') ? (
+              <SettingsLink
+                to={`/app/${firmId}/finance/tax?tab=registration`}
+                icon={Scale}
+                label="Tax ID (TIN) & BIR"
+                desc="Official TIN, VAT status, and invoice series for client PDFs"
               />
             ) : null}
             <SettingsLink to={`/app/${firmId}/team`} icon={Users} label="Team" desc="Members & invites" />

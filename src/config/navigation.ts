@@ -173,6 +173,14 @@ export const NAV_GROUPS: NavGroup[] = [
         permission: 'report.read',
         phaseAvailable: 6,
       },
+      {
+        id: 'finance-tax',
+        label: 'Tax & BIR',
+        path: 'finance/tax',
+        icon: Scale,
+        permissionsAny: ['billing.read', 'settings.read'],
+        phaseAvailable: 6,
+      },
     ],
   },
   {
