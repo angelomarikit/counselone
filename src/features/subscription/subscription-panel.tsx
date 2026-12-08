@@ -387,6 +387,9 @@ export function SubscriptionPanel({ firmId }: { firmId: string }) {
                   {subscriptionQuery.isLoading || !pricingSummary ? '—' : pricingSummary.recurringLabel}
                 </span>
               </div>
+              {pricingSummary?.recurringDetail ? (
+                <p className="text-xs leading-relaxed text-muted">{pricingSummary.recurringDetail}</p>
+              ) : null}
               {pricingSummary?.pilotNote ? (
                 <p className="text-xs leading-relaxed text-muted">{pricingSummary.pilotNote}</p>
               ) : null}

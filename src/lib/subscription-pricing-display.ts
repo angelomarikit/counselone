@@ -4,6 +4,7 @@ import {
   getMarketingPackage,
   isMarketingPilotActive,
   MARKETING_PILOT_LAUNCH,
+  MARKETING_PRICING_CATALOG,
   type PricingBreakdown,
   type PricingSelection,
 } from '@/lib/marketing-pricing'
@@ -32,6 +33,7 @@ export type FirmSubscriptionPricingSummary = {
   planLabel: string
   seatSummary: string
   recurringLabel: string
+  recurringDetail: string | null
   pilotNote: string | null
 }
 
@@ -47,11 +49,22 @@ export function summarizeFirmSubscriptionPricing(sub: FirmSubscriptionPricingInp
       ? `1 licensed seat · ${pkg.name} (${billingLabel})`
       : `${selection.seats} licensed seats · ${pkg.name} (${billingLabel})`
 
-  const recurringLabel = `${formatMarketingMoney(breakdown.displayMonthlyMinor, 'PHP')}/mo`
+  const recurringLabel =
+    selection.billing === 'annual'
+      ? `${formatMarketingMoney(breakdown.annualRecurringMinor, 'PHP')}/yr`
+      : `${formatMarketingMoney(breakdown.monthlyRecurringMinor, 'PHP')}/mo`
+
+  let recurringDetail: string | null = null
+  if (selection.billing === 'annual') {
+    const discount = MARKETING_PRICING_CATALOG.annualDiscountPercent
+    recurringDetail = `Plan rate ${formatMarketingMoney(breakdown.monthlyRecurringMinor, 'PHP')}/seat/mo on the pricing page · ${discount}% annual discount · about ${formatMarketingMoney(breakdown.displayMonthlyMinor, 'PHP')}/mo when paid yearly`
+  }
 
   let pilotNote: string | null = null
   if (selection.billing === 'monthly' && isMarketingPilotActive()) {
     pilotNote = `${MARKETING_PILOT_LAUNCH.label} on the first seat through ${MARKETING_PILOT_LAUNCH.endsOn}. Additional seats bill at the standard per-seat rate.`
+  } else if (selection.billing === 'annual' && isMarketingPilotActive()) {
+    pilotNote = `Launch promo (₱999 / ₱1,490 first month) applies to monthly billing only. Annual uses standard catalog rates with the annual discount.`
   }
 
   return {
@@ -60,6 +73,7 @@ export function summarizeFirmSubscriptionPricing(sub: FirmSubscriptionPricingInp
     planLabel: pkg.name,
     seatSummary,
     recurringLabel,
+    recurringDetail,
     pilotNote,
   }
 }
