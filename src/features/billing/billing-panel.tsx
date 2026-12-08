@@ -35,7 +35,7 @@ import {
   isFormalInvoiceIssued,
   isPendingPaymentStatus,
   isStatementPaidReadyForInvoice,
-  referenceDisplay,
+  billingHistoryReferenceDisplay,
   statusDisplayLabel,
 } from '@/lib/invoice-workflow'
 
@@ -611,7 +611,7 @@ export function BillingPanel({
               <table className="data-table">
                 <thead>
                   <tr>
-                    <th>References</th>
+                    <th>Billing</th>
                     <th>Matter</th>
                     <th>Status</th>
                     <th className="text-right">Total</th>
@@ -625,7 +625,14 @@ export function BillingPanel({
                     const outstanding = Number(inv.total) - Number(inv.amount_paid)
                     return (
                       <tr key={inv.id}>
-                        <td className="font-medium text-midnight-navy">{referenceDisplay(inv)}</td>
+                        <td className="font-medium text-midnight-navy">
+                          {billingHistoryReferenceDisplay(inv)}
+                          {inv.billing_statement_number?.trim() && inv.invoice_number?.trim() ? (
+                            <span className="mt-0.5 block text-xs font-normal text-muted">
+                              Receipt {inv.invoice_number}
+                            </span>
+                          ) : null}
+                        </td>
                         <td>
                           <span className="font-medium text-slate-teal">{inv.matters?.reference_number ?? '—'}</span>
                           {inv.matters?.title ? (
@@ -696,12 +703,23 @@ export function BillingPanel({
                                 <Button type="button" size="sm" variant="ghost" onClick={() => void downloadStatementPdf(inv.id)}>
                                   Billing PDF
                                 </Button>
-                                <Button type="button" size="sm" variant="ghost" onClick={() => void downloadPdf(inv.id)}>
-                                  Invoice PDF
-                                </Button>
+                                {inv.billing_statement_number?.trim() ? (
+                                  <Button type="button" size="sm" variant="ghost" onClick={() => void downloadPdf(inv.id)}>
+                                    Receipt PDF
+                                  </Button>
+                                ) : null}
                                 {hasPermission('billing.issue') ? (
-                                  <Button type="button" size="sm" variant="ghost" onClick={() => openResendRecipients(inv.id)}>
-                                    Resend email
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="ghost"
+                                    onClick={() =>
+                                      inv.billing_statement_number?.trim()
+                                        ? openResendStatementRecipients(inv.id)
+                                        : openResendRecipients(inv.id)
+                                    }
+                                  >
+                                    Resend billing email
                                   </Button>
                                 ) : null}
                               </>
