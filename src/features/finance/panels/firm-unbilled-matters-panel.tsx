@@ -30,7 +30,7 @@ export function FirmUnbilledMattersPanel({ firmId }: { firmId: string }) {
   return (
     <>
       <p className="mb-4 text-sm text-muted">
-        Create draft invoices from the{' '}
+        Create draft billings from the{' '}
         <Link to={`/app/${firmId}/billing`} className="text-slate-teal underline">
           Create Billing
         </Link>{' '}

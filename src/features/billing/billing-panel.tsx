@@ -161,7 +161,7 @@ export function BillingPanel({
 
   const createDraft = async () => {
     if (!draftMatterId) {
-      setError('Select a matter for the draft invoice.')
+      setError('Select a matter for the draft billing.')
       return
     }
     const hasTime = (unbilledQuery.data ?? []).length > 0
@@ -185,7 +185,7 @@ export function BillingPanel({
       p_vat_included: draftVat,
     })
     setBusy(false)
-    if (cErr) setError(formatUserError(cErr, 'Could not create the draft invoice.'))
+    if (cErr) setError(formatUserError(cErr, 'Could not create the draft billing.'))
     else {
       setDraftRate('')
       await queryClient.invalidateQueries({ queryKey: ['invoices', firmId] })
@@ -436,7 +436,7 @@ export function BillingPanel({
               <div className="space-y-3">
                 <p className="flex items-center gap-2 text-sm font-medium text-midnight-navy">
                   <Plus className="h-4 w-4 text-slate-teal" />
-                  Draft invoice from unbilled work
+                  Draft billing from unbilled work
                 </p>
                 <Field label="Matter">
                   <Select
@@ -513,7 +513,7 @@ export function BillingPanel({
                   <p className="text-xs text-muted">Select a matter to load unbilled time and approved expenses.</p>
                 )}
                 <Button type="button" className="w-full" loading={busy} onClick={() => void createDraft()}>
-                  Create draft invoice
+                  Create draft billing
                 </Button>
               </div>
             ) : null}
