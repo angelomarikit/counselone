@@ -1,7 +1,6 @@
 import { z } from 'zod'
 import { supabase } from '@/lib/supabase'
-import { downloadFinancePdf } from '@/lib/finance-report-export'
-import { formatMoney } from '@/lib/money'
+import { buildClientDocumentHtml, printClientDocumentHtml } from '@/lib/client-document-pdf'
 
 const money = z.coerce.number()
 const optionalText = z.union([z.string(), z.null(), z.undefined()]).transform((v) => v ?? '')
@@ -82,98 +81,16 @@ export async function fetchFirmInvoiceDocument(firmId: string, invoiceId: string
   return parsed.data
 }
 
-function documentPdfSections(doc: FirmInvoiceDocument, kind: 'billing_statement' | 'invoice') {
-  const cur = doc.invoice.currency
-  const client = doc.client?.display_name ?? 'Client'
-  const matter = doc.matter ? `${doc.matter.reference_number} — ${doc.matter.title}` : '—'
-  const balance = Math.max(doc.invoice.total - doc.invoice.amount_paid, 0)
-
-  const bsNo = doc.invoice.billing_statement_number?.trim() || null
-  const invNo = doc.invoice.invoice_number?.trim() || null
-
-  const meta =
-    kind === 'billing_statement'
-      ? {
-          title: bsNo ? `Billing statement ${bsNo}` : 'Billing statement',
-          docLabel: 'Billing number',
-          docNo: bsNo ?? '—',
-          issueDate: doc.invoice.billing_statement_issued_at ?? doc.invoice.issue_date ?? '—',
-        }
-      : {
-          title: invNo ? `Invoice ${invNo}` : 'Invoice',
-          docLabel: 'Invoice number',
-          docNo: invNo ?? '—',
-          issueDate: doc.invoice.issue_date ?? '—',
-        }
-
-  const detailRows: [string, string][] = [
-    [meta.docLabel, meta.docNo],
-    ...(kind === 'invoice' && (bsNo || invNo)
-      ? [['Linked reference', [bsNo, invNo].filter(Boolean).join(' / ')] as [string, string]]
-      : []),
-    ['Issue date', meta.issueDate],
-    ['Due date', doc.invoice.due_date ?? '—'],
-    ['Bill to', client],
-    ['Matter', matter],
-    ['VAT status', doc.bir.vat_status],
-    ...(doc.invoice.notes ? [['Notes', doc.invoice.notes] as [string, string]] : []),
-  ]
-
-  return {
-    meta,
-    sections: [
-      {
-        title: kind === 'billing_statement' ? 'Billing statement' : 'Tax invoice',
-        headers: ['Field', 'Value'],
-        rows: detailRows,
-      },
-      {
-        title: 'Line items',
-        headers: ['Description', 'Qty/Hrs', 'Unit', 'Line total'],
-        rows: doc.lines.map((l) => [
-          l.description,
-          String(l.quantity_hours),
-          formatMoney(l.unit_price, cur),
-          formatMoney(l.line_total, cur),
-        ]),
-      },
-      {
-        title: 'Amounts',
-        headers: ['', 'Amount'],
-        rows:
-          kind === 'billing_statement'
-            ? [
-                ['Subtotal', formatMoney(doc.invoice.subtotal, cur)],
-                ['Tax', formatMoney(doc.invoice.tax_amount, cur)],
-                ['Amount due', formatMoney(doc.invoice.total, cur)],
-              ]
-            : [
-                ['Subtotal', formatMoney(doc.invoice.subtotal, cur)],
-                ['Tax', formatMoney(doc.invoice.tax_amount, cur)],
-                ['Total', formatMoney(doc.invoice.total, cur)],
-                ['Paid', formatMoney(doc.invoice.amount_paid, cur)],
-                ['Balance due', formatMoney(balance, cur)],
-              ],
-      },
-    ],
-  }
-}
-
 export function downloadBillingStatementPdf(doc: FirmInvoiceDocument) {
   if (!doc.lines.length) {
     throw new Error('billing_document_no_lines')
   }
-  const issuer = doc.bir.registered_name || doc.firm.legal_name || doc.firm.name
-  const tin = doc.bir.tin || doc.firm.registration_number || '—'
-  const { meta, sections } = documentPdfSections(doc, 'billing_statement')
-  const bsNo = doc.invoice.billing_statement_number?.trim()
-  const subtitle = bsNo ? `${issuer} · TIN ${tin} · ${bsNo}` : `${issuer} · TIN ${tin}`
-  downloadFinancePdf(meta.title, subtitle, sections)
+  printClientDocumentHtml(buildClientDocumentHtml(doc, 'billing_statement'))
 }
 
 export function downloadInvoicePdf(doc: FirmInvoiceDocument) {
-  const issuer = doc.bir.registered_name || doc.firm.legal_name || doc.firm.name
-  const tin = doc.bir.tin || doc.firm.registration_number || '—'
-  const { meta, sections } = documentPdfSections(doc, 'invoice')
-  downloadFinancePdf(meta.title, `${issuer} · TIN ${tin}`, sections)
+  if (!doc.lines.length) {
+    throw new Error('billing_document_no_lines')
+  }
+  printClientDocumentHtml(buildClientDocumentHtml(doc, 'invoice'))
 }
