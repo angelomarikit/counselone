@@ -37,7 +37,7 @@ export function FinanceBillingWorkspace({ firmId }: { firmId: string }) {
         </>
       ) : null}
       {tab === 'history' ? (
-        <FirmBillingInvoiceList firmId={firmId} statusFilter="issued" />
+        <FirmBillingInvoiceList firmId={firmId} statusFilter="billing_history" />
       ) : null}
       {tab === 'recurring' ? <FirmRecurringBillingPanel firmId={firmId} /> : null}
       {tab === 'approval' ? (

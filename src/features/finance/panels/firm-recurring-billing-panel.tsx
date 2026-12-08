@@ -1,53 +1,86 @@
+import { useMemo } from 'react'
+import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { Alert } from '@/components/ui/alert'
 import { AppLoader } from '@/components/layout/app-loader'
 import { FinanceDataTable } from '@/features/finance/components/finance-data-table'
-import { fetchFirmRetainerBalanceReport } from '@/features/finance/firm-finance-reports-api'
 import { useFirm } from '@/features/firms/firm-provider'
+import {
+  fetchRetainerAgreements,
+  fetchRetainerCurrentBalances,
+} from '@/features/retainers/retainer-agreements-api'
+import { normalizeCurrencyCode } from '@/lib/currencies'
 import { formatMoney } from '@/lib/money'
 import { formatUserError } from '@/lib/user-messages'
 
 export function FirmRecurringBillingPanel({ firmId }: { firmId: string }) {
-  const { firm } = useFirm()
-  const currency = firm?.default_currency ?? 'PHP'
+  const { hasPermission } = useFirm()
 
-  const query = useQuery({
-    queryKey: ['firm-retainer-balance-report', firmId, currency],
-    queryFn: () => fetchFirmRetainerBalanceReport(firmId, currency),
+  const agreementsQuery = useQuery({
+    queryKey: ['firm-recurring-retainers', firmId],
+    enabled: Boolean(firmId) && hasPermission('retainer.read'),
+    queryFn: () => fetchRetainerAgreements(firmId),
   })
 
-  if (query.isLoading) return <AppLoader variant="content" label="Loading retainer agreements…" />
-  if (query.error) {
-    return <Alert variant="error">{formatUserError(query.error, 'Could not load retainers.')}</Alert>
+  const balancesQuery = useQuery({
+    queryKey: ['retainer-balances', firmId],
+    enabled: Boolean(firmId) && hasPermission('retainer.read'),
+    queryFn: () => fetchRetainerCurrentBalances(firmId),
+  })
+
+  const rows = useMemo(() => {
+    const balanceBy = new Map((balancesQuery.data ?? []).map((b) => [b.retainer_id, b]))
+    return (agreementsQuery.data ?? [])
+      .filter((r) => r.status === 'active')
+      .map((r) => {
+        const b = balanceBy.get(r.id)
+        return {
+          id: r.id,
+          title: r.title,
+          matter: r.matters ? `${r.matters.reference_number} — ${r.matters.title}` : '—',
+          status: r.status,
+          currency: normalizeCurrencyCode(r.currency),
+          fee_amount: r.fee_amount,
+          hours_remaining: b ? Number(b.remaining_hours) : Number(r.included_hours),
+          hours_used: b ? Number(b.hours_used) : Number(r.hours_used),
+        }
+      })
+  }, [agreementsQuery.data, balancesQuery.data])
+
+  if (!hasPermission('retainer.read')) {
+    return (
+      <Alert variant="warning">
+        You need retainer.read permission to view recurring billing agreements. Ask your managing partner to grant it.
+      </Alert>
+    )
   }
 
-  type RetainerRow = {
-    id: string
-    title: string
-    matter: string
-    status: string
-    fee_amount: number | null
-    hours_remaining: number
-    hours_used: number
+  if (agreementsQuery.isLoading || balancesQuery.isLoading) {
+    return <AppLoader variant="content" label="Loading retainer agreements…" />
   }
-  const rows: RetainerRow[] = (query.data?.rows ?? []).map((r, i) => ({
-    id: String(i),
-    title: r.title,
-    matter: r.matter,
-    status: r.status,
-    fee_amount: r.fee_amount,
-    hours_remaining: r.hours_remaining,
-    hours_used: r.hours_used,
-  }))
+
+  const error = agreementsQuery.error ?? balancesQuery.error
+  if (error) {
+    return <Alert variant="error">{formatUserError(error, 'Could not load retainers.')}</Alert>
+  }
 
   return (
     <>
       <Alert variant="info" className="mb-4">
-        Active retainer agreements are your recurring-style engagements. Automated invoice schedules are not enabled yet —
-        bill using draft invoices when hours are consumed.
+        Active retainer agreements are your recurring engagements (monthly hours and optional retainer fee). Bill fees on
+        a schedule using <strong>Manual billing</strong> or time-based draft invoices.{' '}
+        <Link to={`/app/${firmId}/finance/retainers-trust`} className="font-medium text-slate-teal underline">
+          Manage agreements
+        </Link>
       </Alert>
       {rows.length === 0 ? (
-        <Alert variant="info">No active retainer agreements. Create one under Finance → Retainers &amp; trust.</Alert>
+        <Alert variant="info">
+          No active retainer agreements.{' '}
+          <Link to={`/app/${firmId}/finance/retainers-trust`} className="font-medium text-slate-teal underline">
+            Create one under Finance → Retainers &amp; trust
+          </Link>
+          .
+        </Alert>
       ) : (
         <FinanceDataTable
           rows={rows}
@@ -57,9 +90,10 @@ export function FirmRecurringBillingPanel({ firmId }: { firmId: string }) {
             { key: 'status', header: 'Status' },
             {
               key: 'fee_amount',
-              header: 'Fee',
+              header: 'Monthly fee',
               align: 'right',
-              render: (r) => (r.fee_amount != null ? formatMoney(Number(r.fee_amount), currency) : '—'),
+              render: (r) =>
+                r.fee_amount != null ? formatMoney(Number(r.fee_amount), r.currency) : '—',
             },
             {
               key: 'hours_remaining',

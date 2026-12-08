@@ -14,38 +14,17 @@ import { normalizeCurrencyCode } from '@/lib/currencies'
 import { uniqueCurrencyCodes } from '@/lib/currency-aggregate'
 import { formatMoney } from '@/lib/money'
 import { formatUserError } from '@/lib/user-messages'
+import {
+  fetchRetainerAgreements,
+  fetchRetainerCurrentBalances,
+  type RetainerAgreementListRow,
+  type RetainerBalanceRow,
+} from '@/features/retainers/retainer-agreements-api'
 import { supabase } from '@/lib/supabase'
 import { cn } from '@/lib/utils'
 
-type RetainerRow = {
-  id: string
-  matter_id: string
-  title: string
-  currency: string
-  fee_amount: number | null
-  included_hours: number
-  hours_used: number
-  rollover_hours: number
-  opening_rollover_hours: number
-  rollover_months: number
-  start_date: string
-  end_date: string | null
-  status: string
-  matters?: { reference_number: string; title: string } | null
-}
-
-type Balance = {
-  retainer_id: string
-  period_month: string
-  included_hours: number
-  rollover_in_hours: number
-  hours_used: number
-  remaining_hours: number
-  overage_hours: number
-  rollover_out_hours: number
-  expiring_hours: number
-  expiring_next_month_hours: number
-}
+type RetainerRow = RetainerAgreementListRow
+type Balance = RetainerBalanceRow
 
 type LedgerRow = {
   period_month: string
@@ -101,35 +80,13 @@ export function RetainersPanel({ firmId }: { firmId: string }) {
   const retainersQuery = useQuery({
     queryKey: ['retainer-agreements', firmId],
     enabled: hasPermission('retainer.read'),
-    queryFn: async () => {
-      const { data, error: qErr } = await supabase
-        .from('retainer_agreements')
-        .select(
-          'id, matter_id, title, currency, fee_amount, included_hours, hours_used, rollover_hours, opening_rollover_hours, rollover_months, start_date, end_date, status',
-        )
-        .eq('firm_id', firmId)
-        .order('start_date', { ascending: false })
-        .limit(100)
-      if (qErr) throw qErr
-      const raw = data ?? []
-      const ids = [...new Set(raw.map((r) => r.matter_id))]
-      const map = new Map<string, { reference_number: string; title: string }>()
-      if (ids.length) {
-        const { data: matters } = await supabase.from('matters').select('id, reference_number, title').in('id', ids)
-        for (const m of matters ?? []) map.set(m.id, m)
-      }
-      return raw.map((r) => ({ ...r, matters: map.get(r.matter_id) ?? null })) as RetainerRow[]
-    },
+    queryFn: () => fetchRetainerAgreements(firmId),
   })
 
   const balancesQuery = useQuery({
     queryKey: ['retainer-balances', firmId],
     enabled: hasPermission('retainer.read'),
-    queryFn: async () => {
-      const { data, error: qErr } = await supabase.rpc('get_retainer_current_balances', { p_firm_id: firmId })
-      if (qErr) throw qErr
-      return (data ?? []) as Balance[]
-    },
+    queryFn: () => fetchRetainerCurrentBalances(firmId),
   })
 
   const mattersQuery = useQuery({
@@ -178,6 +135,11 @@ export function RetainersPanel({ firmId }: { firmId: string }) {
     return scoped.filter((r) => r.status !== 'active')
   }, [retainersQuery.data, statusFilter, currencyFilter])
 
+  const hiddenByCurrency = useMemo(() => {
+    const cur = normalizeCurrencyCode(currencyFilter)
+    return (retainersQuery.data ?? []).filter((r) => normalizeCurrencyCode(r.currency) !== cur).length
+  }, [retainersQuery.data, currencyFilter])
+
   const selectedRetainer = useMemo(
     () => rows.find((r) => r.id === selectedRetainerId) ?? null,
     [rows, selectedRetainerId],
@@ -188,6 +150,8 @@ export function RetainersPanel({ firmId }: { firmId: string }) {
     await queryClient.invalidateQueries({ queryKey: ['retainer-balances', firmId] })
     await queryClient.invalidateQueries({ queryKey: ['retainer-ledger', firmId] })
     await queryClient.invalidateQueries({ queryKey: ['retainer-period-summary', firmId] })
+    await queryClient.invalidateQueries({ queryKey: ['firm-recurring-retainers', firmId] })
+    await queryClient.invalidateQueries({ queryKey: ['firm-retainer-balance-report', firmId] })
   }
 
   const createRetainer = async () => {
@@ -216,9 +180,23 @@ export function RetainersPanel({ firmId }: { firmId: string }) {
     setBusy(false)
     if (cErr) setError(formatUserError(cErr, 'Could not create the retainer agreement.'))
     else {
+      const newId = data ? String(data) : ''
       setForm((s) => ({ ...s, title: '', fee_amount: '', rollover_hours: '0' }))
       await refreshAll()
-      if (data) setSelectedRetainerId(String(data))
+      if (newId) {
+        setSelectedRetainerId(newId)
+        const { data: created } = await supabase
+          .from('retainer_agreements')
+          .select('currency, status')
+          .eq('id', newId)
+          .maybeSingle()
+        if (created?.currency) {
+          setCurrencyFilter(normalizeCurrencyCode(created.currency))
+        }
+        if (created?.status && created.status !== 'active') {
+          setStatusFilter('all')
+        }
+      }
     }
   }
 
@@ -387,6 +365,13 @@ export function RetainersPanel({ firmId }: { firmId: string }) {
             <span className="font-display text-base font-semibold">Agreements</span>
             <Badge className="border-white/20 bg-white/10 font-normal text-[#f4f2ed]">{filteredRows.length} shown</Badge>
           </div>
+
+          {hiddenByCurrency > 0 ? (
+            <Alert variant="info" className="mx-4 mt-4">
+              {hiddenByCurrency} agreement{hiddenByCurrency === 1 ? '' : 's'} use a different billing currency. Change the
+              currency filter above to show them.
+            </Alert>
+          ) : null}
 
           <div className="ledger-toolbar">
             <div className="flex items-center gap-2 text-sm font-medium text-midnight-navy">

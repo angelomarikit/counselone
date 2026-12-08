@@ -633,7 +633,9 @@ export function BillingPanel({
                           ) : null}
                         </td>
                         <td>
-                          <Badge className={statusBadgeClass(inv.status)}>{statusDisplayLabel(inv.status)}</Badge>
+                          <Badge className={statusBadgeClass(inv.status)}>
+                            {statusDisplayLabel(inv.status, { context: 'billing' })}
+                          </Badge>
                         </td>
                         <td className="text-right font-semibold tabular-nums">{formatMoney(Number(inv.total), inv.currency)}</td>
                         <td className="text-right tabular-nums text-muted">{formatMoney(Number(inv.amount_paid), inv.currency)}</td>
