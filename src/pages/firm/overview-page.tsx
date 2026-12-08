@@ -55,21 +55,31 @@ type OverviewData = {
   financialPreview: { month: string; revenue: number; expenses: number }[]
   outstandingAmount: number | null
   unbilledAmount: number | null
-  billedAmountPaid: number | null
-  pendingBillingAmount: number | null
-  billedPaidCount: number
+  billingIssuedAmount: number | null
+  paidWithInvoiceAmount: number | null
+  billingIssuedCount: number
+  paidWithInvoiceCount: number
   financialCurrencies: string[]
 }
 
-function isClientBilledInvoice(row: {
+function isBillingIssuedToClient(row: {
   status: string
   billing_statement_number?: string | null
-  invoice_number?: string | null
 }) {
   if (row.status === 'draft' || row.status === 'void') return false
   if (row.billing_statement_number?.trim()) return true
-  if (row.invoice_number?.trim()) return true
-  return ['pending_payment', 'pending', 'statement_paid', 'issued', 'partially_paid', 'paid'].includes(row.status)
+  return row.status === 'pending_payment' || row.status === 'pending' || row.status === 'statement_paid'
+}
+
+function isPaidWithFormalInvoice(row: {
+  status: string
+  invoice_number?: string | null
+  amount_paid: number
+  total: number
+}) {
+  if (!row.invoice_number?.trim()) return false
+  if (row.status === 'paid') return true
+  return Number(row.amount_paid) > 0
 }
 
 function lastSixMonthKeys(): string[] {
@@ -195,9 +205,10 @@ export function OverviewPage() {
 
       let outstandingAmount: number | null = null
       let unbilledAmount: number | null = null
-      let billedAmountPaid: number | null = null
-      let pendingBillingAmount: number | null = null
-      let billedPaidCount = 0
+      let billingIssuedAmount: number | null = null
+      let paidWithInvoiceAmount: number | null = null
+      let billingIssuedCount = 0
+      let paidWithInvoiceCount = 0
       if (canBilling) {
         const { data: invRows, error: invErr } = await supabase
           .from('invoices')
@@ -219,21 +230,23 @@ export function OverviewPage() {
             (r) => r.currency,
           )
 
-          const billedRows = rows.filter(isClientBilledInvoice)
-          billedAmountPaid = sumInCurrency(
-            billedRows,
+          const billingIssuedRows = rows.filter(isBillingIssuedToClient)
+          billingIssuedAmount = sumInCurrency(
+            billingIssuedRows,
+            currency,
+            (r) => Number(r.total),
+            (r) => r.currency,
+          )
+          billingIssuedCount = billingIssuedRows.length
+
+          const paidRows = rows.filter(isPaidWithFormalInvoice)
+          paidWithInvoiceAmount = sumInCurrency(
+            paidRows,
             currency,
             (r) => Number(r.amount_paid),
             (r) => r.currency,
           )
-          billedPaidCount = billedRows.filter((r) => Number(r.amount_paid) > 0).length
-
-          pendingBillingAmount = sumInCurrency(
-            billedRows.filter((r) => r.status === 'pending_payment' || r.status === 'pending'),
-            currency,
-            (r) => Math.max(Number(r.total) - Number(r.amount_paid), 0),
-            (r) => r.currency,
-          )
+          paidWithInvoiceCount = paidRows.length
         }
       }
 
@@ -279,9 +292,10 @@ export function OverviewPage() {
         financialPreview,
         outstandingAmount,
         unbilledAmount,
-        billedAmountPaid,
-        pendingBillingAmount,
-        billedPaidCount,
+        billingIssuedAmount,
+        paidWithInvoiceAmount,
+        billingIssuedCount,
+        paidWithInvoiceCount,
         financialCurrencies: [...financialCurrencies].sort(),
       }
     },
@@ -292,24 +306,32 @@ export function OverviewPage() {
   const currency = normalizeCurrencyCode(currencyFilter)
   const outstandingLabel =
     data?.outstandingAmount != null ? formatMoney(data.outstandingAmount, currency) : loading ? '—' : '—'
-  const unbilledHint =
-    data?.unbilledAmount != null
-      ? `Unbilled work ${formatMoney(data.unbilledAmount, currency)} (time + approved expenses)`
-      : `Receivables (${currency})`
-  const billedPaidLabel =
-    data?.billedAmountPaid != null ? formatMoney(data.billedAmountPaid, currency) : loading ? '—' : '—'
-  const billedPaidHint =
-    data?.billedAmountPaid != null
+  const outstandingHint =
+    data?.outstandingAmount != null
       ? [
-          data.billedPaidCount > 0
-            ? `${data.billedPaidCount} billing record${data.billedPaidCount === 1 ? '' : 's'} with payment`
-            : 'No client payments recorded yet',
-          data.pendingBillingAmount != null && data.pendingBillingAmount > 0
-            ? `Pending billing ${formatMoney(data.pendingBillingAmount, currency)}`
+          'Balance due on open billing',
+          data.unbilledAmount != null
+            ? `Unbilled work ${formatMoney(data.unbilledAmount, currency)} (time + approved expenses)`
             : null,
         ]
           .filter(Boolean)
           .join(' · ')
+      : 'Requires billing.read'
+  const billingIssuedLabel =
+    data?.billingIssuedAmount != null ? formatMoney(data.billingIssuedAmount, currency) : loading ? '—' : '—'
+  const billingIssuedHint =
+    data?.billingIssuedAmount != null
+      ? data.billingIssuedCount > 0
+        ? `${data.billingIssuedCount} billing statement${data.billingIssuedCount === 1 ? '' : 's'} issued (BS ref)`
+        : 'No billing statements issued yet'
+      : 'Requires billing.read'
+  const paidLabel =
+    data?.paidWithInvoiceAmount != null ? formatMoney(data.paidWithInvoiceAmount, currency) : loading ? '—' : '—'
+  const paidHint =
+    data?.paidWithInvoiceAmount != null
+      ? data.paidWithInvoiceCount > 0
+        ? `${data.paidWithInvoiceCount} formal invoice${data.paidWithInvoiceCount === 1 ? '' : 's'} with client payment`
+        : 'No client payments received yet'
       : 'Requires billing.read'
   const hasActivity = useMemo(
     () => (data?.activityByMonth ?? []).some((m) => m.matters > 0 || m.inquiries > 0),
@@ -346,7 +368,7 @@ export function OverviewPage() {
             />
           ) : null}
 
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
             <KpiCard
               icon={Briefcase}
               label="Active matters"
@@ -377,16 +399,25 @@ export function OverviewPage() {
               value={canBilling && data?.outstandingAmount != null ? outstandingLabel : '—'}
               href={canBilling ? `/app/${firmId}/billing` : undefined}
               linkLabel={canBilling ? 'Billing register' : undefined}
-              hint={canBilling ? unbilledHint : 'Requires billing.read'}
+              hint={canBilling ? outstandingHint : 'Requires billing.read'}
               accent="gold"
             />
             <KpiCard
               icon={BadgeDollarSign}
-              label="Billed (paid)"
-              value={canBilling && data?.billedAmountPaid != null ? billedPaidLabel : '—'}
+              label="Billed (issued)"
+              value={canBilling && data?.billingIssuedAmount != null ? billingIssuedLabel : '—'}
+              href={canBilling ? `/app/${firmId}/billing` : undefined}
+              linkLabel={canBilling ? 'Billing register' : undefined}
+              hint={canBilling ? billingIssuedHint : 'Requires billing.read'}
+              accent="navy"
+            />
+            <KpiCard
+              icon={BadgeDollarSign}
+              label="Paid"
+              value={canBilling && data?.paidWithInvoiceAmount != null ? paidLabel : '—'}
               href={canBilling ? `/app/${firmId}/finance/overview` : undefined}
               linkLabel={canBilling ? 'Financial overview' : undefined}
-              hint={canBilling ? billedPaidHint : 'Requires billing.read'}
+              hint={canBilling ? paidHint : 'Requires billing.read'}
               accent="teal"
             />
           </div>
