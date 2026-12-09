@@ -52,3 +52,12 @@ export async function markBillingStatementPaid(
   if (error) throw error
   return data as MarkBillingStatementPaidResult
 }
+
+export async function retrofitLegacyBillingStatement(firmId: string, invoiceId: string) {
+  const { data, error } = await supabase.rpc('retrofit_legacy_billing_statement', {
+    p_firm_id: firmId,
+    p_invoice_id: invoiceId,
+  })
+  if (error) throw error
+  return data as { billing_statement_number?: string; status?: string }
+}

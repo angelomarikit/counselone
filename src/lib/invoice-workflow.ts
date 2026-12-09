@@ -63,15 +63,24 @@ export function billingReferenceDisplay(row: {
   return '—'
 }
 
-/** Billing History column: prefer BS-…; legacy rows issued without a statement still show INV for traceability. */
+/** @deprecated Use billingReferenceDisplay — Billing module never shows INV in the reference column. */
 export function billingHistoryReferenceDisplay(row: {
   status: string
   billing_statement_number?: string | null
   invoice_number?: string | null
 }): string {
-  const primary = billingReferenceDisplay(row)
-  if (primary !== '—') return primary
-  const inv = row.invoice_number?.trim()
-  if (inv && row.status === 'issued' && !row.billing_statement_number?.trim()) return inv
-  return '—'
+  return billingReferenceDisplay(row)
+}
+
+/** Old path: formal INV assigned before a billing statement (BS) — unpaid rows can be retrofitted. */
+export function isLegacyUnpaidDirectInvoice(row: {
+  billing_statement_number?: string | null
+  invoice_number?: string | null
+  amount_paid?: number
+}): boolean {
+  return (
+    !row.billing_statement_number?.trim() &&
+    Boolean(row.invoice_number?.trim()) &&
+    Number(row.amount_paid ?? 0) <= 0
+  )
 }

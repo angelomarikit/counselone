@@ -36,6 +36,8 @@ const RPC_MESSAGES: Record<string, string> = {
   mixed_currency_not_allowed:
     'Unbilled time and expenses must share one currency before creating a draft invoice. Filter by currency or record items separately.',
   invalid_currency_code: 'Choose a valid 3-letter ISO currency code.',
+  invoice_not_legacy_direct_issue: 'This record is not an unpaid legacy invoice that can be converted to a billing statement.',
+  legacy_invoice_has_payments: 'This record already has payments — contact support before changing billing numbers.',
   integration_not_found: 'That calendar connection could not be found.',
   calendar_oauth_not_configured: 'Calendar OAuth is not configured on the server.',
   calendar_provider_not_configured: 'This calendar provider is not configured yet.',

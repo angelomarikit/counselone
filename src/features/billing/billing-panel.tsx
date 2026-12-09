@@ -24,7 +24,11 @@ import {
   downloadInvoicePdf,
   fetchFirmInvoiceDocument,
 } from '@/features/finance/invoice-document'
-import { issueBillingStatement, markBillingStatementPaid } from '@/features/billing/billing-transaction-api'
+import {
+  issueBillingStatement,
+  markBillingStatementPaid,
+  retrofitLegacyBillingStatement,
+} from '@/features/billing/billing-transaction-api'
 import { InvoiceRecipientDialog } from '@/features/billing/invoice-recipient-dialog'
 import { CurrencySelect } from '@/components/ui/currency-select'
 import { ManualBillingForm } from '@/features/billing/manual-billing-form'
@@ -35,7 +39,8 @@ import {
   isFormalInvoiceIssued,
   isPendingPaymentStatus,
   isStatementPaidReadyForInvoice,
-  billingHistoryReferenceDisplay,
+  billingReferenceDisplay,
+  isLegacyUnpaidDirectInvoice,
   statusDisplayLabel,
 } from '@/lib/invoice-workflow'
 
@@ -345,6 +350,23 @@ export function BillingPanel({
     }
   }
 
+  const assignLegacyBsNumber = async (invoiceId: string) => {
+    setBusy(true)
+    setError(null)
+    try {
+      const result = await retrofitLegacyBillingStatement(firmId, invoiceId)
+      await queryClient.invalidateQueries({ queryKey: ['invoices', firmId] })
+      await queryClient.invalidateQueries({ queryKey: ['firm-finance-invoices', firmId] })
+      if (result.billing_statement_number) {
+        setError(null)
+      }
+    } catch (e) {
+      setError(formatUserError(e, 'Could not assign a billing statement (BS) number.'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const openConfirmPaidRecipients = (invoiceId: string) => {
     setRecipientMode('confirm_paid')
     setRecipientInvoiceId(invoiceId)
@@ -566,7 +588,7 @@ export function BillingPanel({
               onCreated={async (invoiceId, issueNow) => {
                 await queryClient.invalidateQueries({ queryKey: ['invoices', firmId] })
                 await queryClient.invalidateQueries({ queryKey: ['firm-finance-invoices', firmId] })
-                if (issueNow) openIssueRecipients(invoiceId)
+                if (issueNow) openIssueStatementRecipients(invoiceId)
               }}
             />
           </div>
@@ -626,7 +648,12 @@ export function BillingPanel({
                     return (
                       <tr key={inv.id}>
                         <td className="font-medium text-midnight-navy">
-                          {billingHistoryReferenceDisplay(inv)}
+                          {billingReferenceDisplay(inv)}
+                          {isLegacyUnpaidDirectInvoice(inv) ? (
+                            <span className="mt-0.5 block text-xs font-normal text-warning">
+                              Legacy {inv.invoice_number} — use Assign BS number
+                            </span>
+                          ) : null}
                           {inv.billing_statement_number?.trim() && inv.invoice_number?.trim() ? (
                             <span className="mt-0.5 block text-xs font-normal text-muted">
                               Receipt {inv.invoice_number}
@@ -641,7 +668,9 @@ export function BillingPanel({
                         </td>
                         <td>
                           <Badge className={statusBadgeClass(inv.status)}>
-                            {statusDisplayLabel(inv.status, { context: 'billing' })}
+                            {isLegacyUnpaidDirectInvoice(inv)
+                              ? 'Needs BS ref'
+                              : statusDisplayLabel(inv.status, { context: 'billing' })}
                           </Badge>
                         </td>
                         <td className="text-right font-semibold tabular-nums">{formatMoney(Number(inv.total), inv.currency)}</td>
@@ -698,7 +727,19 @@ export function BillingPanel({
                                 Issue invoice
                               </Button>
                             ) : null}
-                            {isFormalInvoiceIssued(inv.status, inv.invoice_number) ? (
+                            {isLegacyUnpaidDirectInvoice(inv) && hasPermission('billing.issue') ? (
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="secondary"
+                                loading={busy}
+                                onClick={() => void assignLegacyBsNumber(inv.id)}
+                              >
+                                Assign BS number
+                              </Button>
+                            ) : null}
+                            {isFormalInvoiceIssued(inv.status, inv.invoice_number) &&
+                            !isLegacyUnpaidDirectInvoice(inv) ? (
                               <>
                                 <Button type="button" size="sm" variant="ghost" onClick={() => void downloadStatementPdf(inv.id)}>
                                   Billing PDF
