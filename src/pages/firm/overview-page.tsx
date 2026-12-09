@@ -352,7 +352,7 @@ export function OverviewPage() {
       {!hasPermission('dashboard.read') ? (
         <Alert variant="warning">You do not have permission to view the firm dashboard.</Alert>
       ) : (
-        <div className="space-y-6">
+        <div className="min-w-0 space-y-6">
           {data?.loadError ? (
             <Alert variant="warning">
               Some metrics could not be loaded (database migrations may be pending): {data.loadError}
@@ -368,7 +368,7 @@ export function OverviewPage() {
             />
           ) : null}
 
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+          <div className="grid auto-rows-fr gap-4 grid-cols-1 min-[520px]:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6">
             <KpiCard
               icon={Briefcase}
               label="Active matters"
@@ -643,18 +643,24 @@ function KpiCard({
           : 'bg-muted/10 text-muted'
 
   return (
-    <Card className="transition-all duration-200 hover:-translate-y-0.5 hover:shadow-(--shadow-elevated)">
-      <CardContent className="flex items-start gap-4 pt-6">
-        <span className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl ${iconBg}`}>
-          <Icon className="h-5 w-5" aria-hidden />
+    <Card className="h-full transition-all duration-200 hover:-translate-y-0.5 hover:shadow-(--shadow-elevated)">
+      <CardContent className="flex h-full items-start gap-3 p-4 sm:gap-4 sm:p-6 sm:pt-6">
+        <span
+          className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl sm:h-12 sm:w-12 sm:rounded-2xl ${iconBg}`}
+        >
+          <Icon className="h-4 w-4 sm:h-5 sm:w-5" aria-hidden />
         </span>
         <div className="min-w-0 flex-1">
-          <p className="text-sm font-medium text-muted">{label}</p>
-          <p className="text-3xl font-semibold tracking-tight text-midnight-navy tabular-nums">{value}</p>
-          {hint ? (
-            <p className="mt-1 text-xs text-muted">{hint}</p>
-          ) : href && linkLabel ? (
-            <Link to={href} className="mt-2 inline-block text-sm font-medium text-slate-teal hover:underline">
+          <p className="text-xs font-medium text-muted sm:text-sm">{label}</p>
+          <p className="mt-0.5 text-xl font-semibold tracking-tight text-midnight-navy tabular-nums sm:mt-1 sm:text-2xl 2xl:text-3xl">
+            {value}
+          </p>
+          {hint ? <p className="mt-1.5 text-[11px] leading-snug text-muted break-words sm:text-xs">{hint}</p> : null}
+          {href && linkLabel ? (
+            <Link
+              to={href}
+              className="mt-2 inline-block text-xs font-medium text-slate-teal hover:underline sm:text-sm"
+            >
               {linkLabel}
             </Link>
           ) : null}

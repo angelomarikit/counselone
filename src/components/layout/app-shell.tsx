@@ -63,7 +63,7 @@ export function AppShell() {
             canManageBilling={canManageBilling}
           />
         ) : null}
-        <main className="w-full flex-1 px-4 py-7 lg:px-10 lg:py-8">
+        <main className="min-w-0 flex-1 overflow-x-hidden px-4 py-6 sm:px-6 sm:py-7 lg:px-10 lg:py-8">
           {isLoading ? (
             <AppLoader variant="content" label="Loading firm workspace…" />
           ) : firmId && !firm ? (
