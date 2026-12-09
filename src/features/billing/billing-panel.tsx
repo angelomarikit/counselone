@@ -264,7 +264,22 @@ export function BillingPanel({
   const downloadStatementPdf = async (invoiceId: string) => {
     setError(null)
     try {
-      const doc = await fetchFirmInvoiceDocument(firmId, invoiceId)
+      let doc = await fetchFirmInvoiceDocument(firmId, invoiceId)
+      if (!doc.invoice.billing_statement_number?.trim()) {
+        const row = (invoicesQuery.data ?? []).find((i) => i.id === invoiceId)
+        if (row?.status === 'draft') {
+          throw new Error('billing_statement_not_issued')
+        }
+        if (
+          row &&
+          isLegacyUnpaidDirectInvoice(row) &&
+          hasPermission('billing.issue')
+        ) {
+          await retrofitLegacyBillingStatement(firmId, invoiceId)
+          await queryClient.invalidateQueries({ queryKey: ['invoices', firmId] })
+          doc = await fetchFirmInvoiceDocument(firmId, invoiceId)
+        }
+      }
       downloadBillingStatementPdf(doc)
     } catch (e) {
       setError(formatUserError(e, 'Could not generate billing PDF.'))

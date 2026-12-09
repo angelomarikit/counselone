@@ -85,7 +85,11 @@ export function downloadBillingStatementPdf(doc: FirmInvoiceDocument) {
   if (!doc.lines.length) {
     throw new Error('billing_document_no_lines')
   }
-  printClientDocumentHtml(buildClientDocumentHtml(doc, 'billing_statement'))
+  const bs = doc.invoice.billing_statement_number?.trim()
+  if (!bs) {
+    throw new Error('billing_statement_not_issued')
+  }
+  printClientDocumentHtml(buildClientDocumentHtml(doc, 'billing_statement'), `Billing statement ${bs}`)
 }
 
 export function downloadInvoicePdf(doc: FirmInvoiceDocument) {
