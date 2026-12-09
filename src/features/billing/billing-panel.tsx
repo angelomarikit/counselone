@@ -442,7 +442,7 @@ export function BillingPanel({
   return (
     <div className="workspace-full">
       <Alert variant="info" className="mb-3">
-        <strong>1. Issue billing</strong> (BS ref) — client receives amount due · <strong>2. Pending payment</strong> until
+        <strong>1. Issue billing</strong> (BILL-YYYY-MM-…) — client receives amount due · <strong>2. Pending payment</strong> until
         the client pays · <strong>3. Confirm client paid</strong> — CounselOne issues the <strong>invoice</strong> (INV ref)
         as the receipt for services. Both documents stay on one transaction.
       </Alert>
@@ -666,7 +666,7 @@ export function BillingPanel({
                           {billingReferenceDisplay(inv)}
                           {isLegacyUnpaidDirectInvoice(inv) ? (
                             <span className="mt-0.5 block text-xs font-normal text-warning">
-                              Legacy {inv.invoice_number} — use Assign BS number
+                              Legacy {inv.invoice_number} — use Assign billing number
                             </span>
                           ) : null}
                           {inv.billing_statement_number?.trim() && inv.invoice_number?.trim() ? (
@@ -684,7 +684,7 @@ export function BillingPanel({
                         <td>
                           <Badge className={statusBadgeClass(inv.status)}>
                             {isLegacyUnpaidDirectInvoice(inv)
-                              ? 'Needs BS ref'
+                              ? 'Needs billing ref'
                               : statusDisplayLabel(inv.status, { context: 'billing' })}
                           </Badge>
                         </td>
@@ -750,7 +750,7 @@ export function BillingPanel({
                                 loading={busy}
                                 onClick={() => void assignLegacyBsNumber(inv.id)}
                               >
-                                Assign BS number
+                                Assign BILL number
                               </Button>
                             ) : null}
                             {isFormalInvoiceIssued(inv.status, inv.invoice_number) &&

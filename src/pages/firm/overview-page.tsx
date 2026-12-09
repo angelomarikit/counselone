@@ -322,7 +322,7 @@ export function OverviewPage() {
   const billingIssuedHint =
     data?.billingIssuedAmount != null
       ? data.billingIssuedCount > 0
-        ? `${data.billingIssuedCount} billing statement${data.billingIssuedCount === 1 ? '' : 's'} issued (BS ref)`
+        ? `${data.billingIssuedCount} billing statement${data.billingIssuedCount === 1 ? '' : 's'} issued (BILL ref)`
         : 'No billing statements issued yet'
       : 'Requires billing.read'
   const paidLabel =

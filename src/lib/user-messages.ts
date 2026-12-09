@@ -28,7 +28,7 @@ const RPC_MESSAGES: Record<string, string> = {
   billing_statement_already_issued: 'This billing statement was already issued.',
   invoice_already_issued: 'An invoice was already issued for this transaction.',
   billing_statement_not_issued:
-    'Issue the billing statement first (or use Assign BS number) so the PDF gets an official BS-2026-… reference.',
+    'Issue the billing statement first (or use Assign BILL number) so the PDF gets an official BILL-YYYY-MM-… reference.',
   use_mark_billing_statement_paid: 'Use Mark as paid for billing statements in pending payment.',
   invoice_not_pending: 'This item is not a pending billing statement.',
   invoice_not_editable: 'Only draft billing statements can be edited.',
