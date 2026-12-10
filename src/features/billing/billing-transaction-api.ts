@@ -61,3 +61,13 @@ export async function retrofitLegacyBillingStatement(firmId: string, invoiceId: 
   if (error) throw error
   return data as { billing_statement_number?: string; status?: string }
 }
+
+/** Assign BILL/BS ref when missing (legacy INV-only, or pending rows without a number). */
+export async function ensureBillingStatementNumber(firmId: string, invoiceId: string) {
+  const { data, error } = await supabase.rpc('ensure_billing_statement_number', {
+    p_firm_id: firmId,
+    p_invoice_id: invoiceId,
+  })
+  if (error) throw error
+  return data as { billing_statement_number?: string; status?: string }
+}

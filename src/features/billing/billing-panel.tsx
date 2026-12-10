@@ -26,6 +26,7 @@ import {
 import {
   issueBillingStatement,
   markBillingStatementPaid,
+  ensureBillingStatementNumber,
   retrofitLegacyBillingStatement,
 } from '@/features/billing/billing-transaction-api'
 import { InvoiceRecipientDialog, type InvoiceRecipient } from '@/features/billing/invoice-recipient-dialog'
@@ -256,29 +257,22 @@ export function BillingPanel({
     }
   }
 
-  const openResendRecipients = (invoiceId: string) => {
-    void runBillingEmailAction(invoiceId, 'resend', resendWithRecipients)
+  const ensureBillingRefForDocument = async (invoiceId: string) => {
+    const row = (invoicesQuery.data ?? []).find((i) => i.id === invoiceId)
+    if (row?.billing_statement_number?.trim()) return row.billing_statement_number.trim()
+    if (row?.status === 'draft') throw new Error('billing_statement_not_issued')
+    if (!hasPermission('billing.issue')) throw new Error('missing_permission')
+    const result = await ensureBillingStatementNumber(firmId, invoiceId)
+    await queryClient.invalidateQueries({ queryKey: ['invoices', firmId] })
+    await queryClient.invalidateQueries({ queryKey: ['firm-finance-invoices', firmId] })
+    return result.billing_statement_number?.trim() ?? null
   }
 
   const downloadStatementPdf = async (invoiceId: string) => {
     setError(null)
     try {
-      let doc = await fetchFirmInvoiceDocument(firmId, invoiceId)
-      if (!doc.invoice.billing_statement_number?.trim()) {
-        const row = (invoicesQuery.data ?? []).find((i) => i.id === invoiceId)
-        if (row?.status === 'draft') {
-          throw new Error('billing_statement_not_issued')
-        }
-        if (
-          row &&
-          isLegacyUnpaidDirectInvoice(row) &&
-          hasPermission('billing.issue')
-        ) {
-          await retrofitLegacyBillingStatement(firmId, invoiceId)
-          await queryClient.invalidateQueries({ queryKey: ['invoices', firmId] })
-          doc = await fetchFirmInvoiceDocument(firmId, invoiceId)
-        }
-      }
+      await ensureBillingRefForDocument(invoiceId)
+      const doc = await fetchFirmInvoiceDocument(firmId, invoiceId)
       downloadBillingStatementPdf(doc)
     } catch (e) {
       setError(formatUserError(e, 'Could not generate billing PDF.'))
@@ -295,20 +289,28 @@ export function BillingPanel({
     }
   }
 
-  const openBillingCompose = (invoiceId: string, billingRef?: string | null) => {
+  const openBillingCompose = async (invoiceId: string) => {
     setError(null)
-    setComposeBillingRef(billingRef?.trim() || null)
-    setComposeInvoiceId(invoiceId)
+    setBusy(true)
+    try {
+      const ref = await ensureBillingRefForDocument(invoiceId)
+      setComposeBillingRef(ref)
+      setComposeInvoiceId(invoiceId)
+    } catch (e) {
+      setError(formatUserError(e, 'Could not open billing email. Assign or issue billing first.'))
+    } finally {
+      setBusy(false)
+    }
   }
 
   const issueBillingThenCompose = async (invoiceId: string) => {
     setBusy(true)
     setError(null)
     try {
-      const result = await issueBillingStatement(firmId, invoiceId, null, { notifyClient: false })
+      await issueBillingStatement(firmId, invoiceId, null, { notifyClient: false })
       await queryClient.invalidateQueries({ queryKey: ['invoices', firmId] })
       await queryClient.invalidateQueries({ queryKey: ['firm-finance-invoices', firmId] })
-      openBillingCompose(invoiceId, result.billing_statement_number ?? null)
+      await openBillingCompose(invoiceId)
     } catch (e) {
       setError(formatUserError(e, 'Could not issue billing statement.'))
     } finally {
@@ -323,6 +325,7 @@ export function BillingPanel({
     setError(null)
     setEmailNotice(null)
     try {
+      await ensureBillingRefForDocument(invoiceId)
       const doc = await fetchFirmInvoiceDocument(firmId, invoiceId)
       const pdf = await createBillingStatementPdfAttachment(doc)
       const result = await sendBillingStatementEmailWithPdf(firmId, invoiceId, {
@@ -765,15 +768,14 @@ export function BillingPanel({
                                 <Button type="button" size="sm" variant="ghost" onClick={() => void downloadStatementPdf(inv.id)}>
                                   Billing PDF
                                 </Button>
-                                {hasPermission('billing.issue') && inv.billing_statement_number?.trim() ? (
+                                {hasPermission('billing.issue') ? (
                                   <>
                                     <Button
                                       type="button"
                                       size="sm"
                                       variant="ghost"
-                                      onClick={() =>
-                                        openBillingCompose(inv.id, billingReferenceDisplay(inv))
-                                      }
+                                      loading={busy}
+                                      onClick={() => void openBillingCompose(inv.id)}
                                     >
                                       <Mail className="mr-1 h-3.5 w-3.5" aria-hidden />
                                       Compose email
@@ -782,9 +784,8 @@ export function BillingPanel({
                                       type="button"
                                       size="sm"
                                       variant="ghost"
-                                      onClick={() =>
-                                        openBillingCompose(inv.id, billingReferenceDisplay(inv))
-                                      }
+                                      loading={busy}
+                                      onClick={() => void openBillingCompose(inv.id)}
                                     >
                                       Send billing email
                                     </Button>
@@ -829,15 +830,14 @@ export function BillingPanel({
                                     Receipt PDF
                                   </Button>
                                 ) : null}
-                                {hasPermission('billing.issue') && inv.billing_statement_number?.trim() ? (
+                                {hasPermission('billing.issue') ? (
                                   <>
                                     <Button
                                       type="button"
                                       size="sm"
                                       variant="ghost"
-                                      onClick={() =>
-                                        openBillingCompose(inv.id, billingReferenceDisplay(inv))
-                                      }
+                                      loading={busy}
+                                      onClick={() => void openBillingCompose(inv.id)}
                                     >
                                       <Mail className="mr-1 h-3.5 w-3.5" aria-hidden />
                                       Compose email
@@ -846,18 +846,12 @@ export function BillingPanel({
                                       type="button"
                                       size="sm"
                                       variant="ghost"
-                                      onClick={() =>
-                                        openBillingCompose(inv.id, billingReferenceDisplay(inv))
-                                      }
+                                      loading={busy}
+                                      onClick={() => void openBillingCompose(inv.id)}
                                     >
                                       Send billing email
                                     </Button>
                                   </>
-                                ) : null}
-                                {hasPermission('billing.issue') && !inv.billing_statement_number?.trim() ? (
-                                  <Button type="button" size="sm" variant="ghost" onClick={() => openResendRecipients(inv.id)}>
-                                    Send invoice email
-                                  </Button>
                                 ) : null}
                               </>
                             ) : null}
