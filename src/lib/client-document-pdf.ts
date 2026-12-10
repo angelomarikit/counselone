@@ -313,6 +313,83 @@ async function blobToBase64(blob: Blob): Promise<string> {
   })
 }
 
+function waitForImages(root: ParentNode): Promise<void> {
+  const images = [...root.querySelectorAll('img')]
+  if (!images.length) return Promise.resolve()
+  return Promise.all(
+    images.map(
+      (img) =>
+        new Promise<void>((resolve) => {
+          if (img.complete) resolve()
+          else {
+            img.addEventListener('load', () => resolve(), { once: true })
+            img.addEventListener('error', () => resolve(), { once: true })
+          }
+        }),
+    ),
+  ).then(() => undefined)
+}
+
+/**
+ * Same HTML as Billing PDF / Print — load full document in iframe so CSS applies, then rasterize.
+ * (html2pdf from string skips &lt;style&gt; and looks like plain text.)
+ */
+async function printableHtmlToPdfBlob(html: string, downloadFilename: string): Promise<Blob> {
+  const iframe = document.createElement('iframe')
+  iframe.setAttribute('title', 'Document PDF preview')
+  iframe.style.cssText =
+    'position:fixed;left:-10000px;top:0;width:794px;height:1123px;border:0;visibility:hidden'
+  document.body.appendChild(iframe)
+
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const timer = window.setTimeout(() => reject(new Error('pdf_render_timeout')), 20000)
+      iframe.onload = () => {
+        window.clearTimeout(timer)
+        resolve()
+      }
+      iframe.onerror = () => {
+        window.clearTimeout(timer)
+        reject(new Error('pdf_iframe_failed'))
+      }
+      iframe.srcdoc = html
+    })
+
+    const frameDoc = iframe.contentDocument
+    if (!frameDoc) throw new Error('pdf_iframe_failed')
+
+    await waitForImages(frameDoc)
+    await new Promise<void>((r) => window.setTimeout(r, 200))
+
+    const pageEl = frameDoc.querySelector('.page')
+    const target = (pageEl ?? frameDoc.body) as HTMLElement
+    const width = Math.max(target.scrollWidth, 794)
+
+    const html2pdf = (await import('html2pdf.js')).default
+    return (await html2pdf()
+      .set({
+        margin: [10, 10, 10, 10],
+        filename: downloadFilename,
+        image: { type: 'jpeg', quality: 0.96 },
+        html2canvas: {
+          scale: 2,
+          useCORS: true,
+          logging: false,
+          width,
+          windowWidth: width,
+          scrollX: 0,
+          scrollY: 0,
+        },
+        jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
+        pagebreak: { mode: ['avoid-all', 'css', 'legacy'] },
+      })
+      .from(target)
+      .outputPdf('blob')) as Blob
+  } finally {
+    iframe.remove()
+  }
+}
+
 /** Renders billing statement HTML to a PDF attachment for client email (Resend base64). */
 export async function createBillingStatementPdfAttachment(
   doc: FirmInvoiceDocument,
@@ -322,20 +399,10 @@ export async function createBillingStatementPdfAttachment(
   if (!doc.lines.length) throw new Error('billing_document_no_lines')
 
   const html = buildClientDocumentHtml(doc, 'billing_statement')
-  const html2pdf = (await import('html2pdf.js')).default
-  const blob = (await html2pdf()
-    .set({
-      margin: [8, 8, 8, 8],
-      filename: `Billing-${bs}.pdf`,
-      image: { type: 'jpeg', quality: 0.92 },
-      html2canvas: { scale: 2, useCORS: true, logging: false },
-      jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
-    })
-    .from(html, 'string')
-    .outputPdf('blob')) as Blob
-
+  const filename = `Billing-${bs}.pdf`
+  const blob = await printableHtmlToPdfBlob(html, filename)
   const content = await blobToBase64(blob)
-  return { filename: `Billing-${bs}.pdf`, content }
+  return { filename, content }
 }
 
 /** Formal invoice / receipt PDF for client email after payment. */
@@ -347,18 +414,8 @@ export async function createInvoicePdfAttachment(
   if (!doc.lines.length) throw new Error('billing_document_no_lines')
 
   const html = buildClientDocumentHtml(doc, 'invoice')
-  const html2pdf = (await import('html2pdf.js')).default
-  const blob = (await html2pdf()
-    .set({
-      margin: [8, 8, 8, 8],
-      filename: `Invoice-${inv}.pdf`,
-      image: { type: 'jpeg', quality: 0.92 },
-      html2canvas: { scale: 2, useCORS: true, logging: false },
-      jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
-    })
-    .from(html, 'string')
-    .outputPdf('blob')) as Blob
-
+  const filename = `Invoice-${inv}.pdf`
+  const blob = await printableHtmlToPdfBlob(html, filename)
   const content = await blobToBase64(blob)
-  return { filename: `Invoice-${inv}.pdf`, content }
+  return { filename, content }
 }
