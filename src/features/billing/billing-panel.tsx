@@ -15,7 +15,11 @@ import { normalizeCurrencyCode } from '@/lib/currencies'
 import { sumInCurrency, uniqueCurrencyCodes } from '@/lib/currency-aggregate'
 import { formatMoney } from '@/lib/money'
 import { resendClientInvoiceNotification } from '@/features/finance/billing-notifications-api'
-import { sendBillingStatementEmailWithPdf } from '@/features/billing/billing-email-api'
+import {
+  sendBillingStatementEmailWithPdf,
+  sendClientInvoiceEmailWithPdf,
+  type BillingComposeEmailKind,
+} from '@/features/billing/billing-email-api'
 import { BillingEmailComposeDialog } from '@/features/billing/billing-email-compose-dialog'
 import { flushFirmPendingEmails } from '@/lib/flush-firm-emails'
 import {
@@ -30,7 +34,7 @@ import {
   retrofitLegacyBillingStatement,
 } from '@/features/billing/billing-transaction-api'
 import { InvoiceRecipientDialog, type InvoiceRecipient } from '@/features/billing/invoice-recipient-dialog'
-import { createBillingStatementPdfAttachment } from '@/lib/client-document-pdf'
+import { createBillingStatementPdfAttachment, createInvoicePdfAttachment } from '@/lib/client-document-pdf'
 import { CurrencySelect } from '@/components/ui/currency-select'
 import { ManualBillingForm } from '@/features/billing/manual-billing-form'
 import { formatUserError } from '@/lib/user-messages'
@@ -85,6 +89,7 @@ export function BillingPanel({
   const [recipientMode, setRecipientMode] = useState<'issue' | 'resend' | 'confirm_paid'>('issue')
   const [composeInvoiceId, setComposeInvoiceId] = useState<string | null>(null)
   const [composeBillingRef, setComposeBillingRef] = useState<string | null>(null)
+  const [composeEmailKind, setComposeEmailKind] = useState<BillingComposeEmailKind>('billing_statement')
 
   const mattersQuery = useQuery({
     queryKey: ['billing-matter-options', firmId],
@@ -289,12 +294,16 @@ export function BillingPanel({
     }
   }
 
-  const openBillingCompose = async (invoiceId: string) => {
+  const openBillingCompose = async (
+    invoiceId: string,
+    kind: BillingComposeEmailKind = 'billing_statement',
+  ) => {
     setError(null)
     setBusy(true)
     try {
       const ref = await ensureBillingRefForDocument(invoiceId)
       setComposeBillingRef(ref)
+      setComposeEmailKind(kind)
       setComposeInvoiceId(invoiceId)
     } catch (e) {
       setError(formatUserError(e, 'Could not open billing email. Assign or issue billing first.'))
@@ -320,34 +329,67 @@ export function BillingPanel({
 
   const submitBillingComposeEmail = async (
     invoiceId: string,
-    payload: { recipientIds: string[]; subject: string; bodyText: string },
+    payload: {
+      kind: BillingComposeEmailKind
+      recipientIds: string[]
+      subject: string
+      bodyText: string
+    },
   ) => {
     setError(null)
     setEmailNotice(null)
     try {
       await ensureBillingRefForDocument(invoiceId)
-      const doc = await fetchFirmInvoiceDocument(firmId, invoiceId)
-      const pdf = await createBillingStatementPdfAttachment(doc)
-      const result = await sendBillingStatementEmailWithPdf(firmId, invoiceId, {
-        recipientContactIds: payload.recipientIds,
-        subject: payload.subject,
-        bodyText: payload.bodyText,
-        pdfFilename: pdf.filename,
-        pdfBase64: pdf.content,
-      })
-      if (result.skipped_email) {
-        setError('No recipients selected or no email on file.')
-        return
+      if (payload.kind === 'client_paid') {
+        let doc = await fetchFirmInvoiceDocument(firmId, invoiceId)
+        if (!doc.invoice.invoice_number?.trim()) {
+          await markBillingStatementPaid(firmId, invoiceId, {
+            autoIssueInvoice: true,
+            notifyClient: false,
+            recipientContactIds: payload.recipientIds,
+          })
+          await queryClient.invalidateQueries({ queryKey: ['invoices', firmId] })
+          await queryClient.invalidateQueries({ queryKey: ['firm-finance-invoices', firmId] })
+          doc = await fetchFirmInvoiceDocument(firmId, invoiceId)
+        }
+        const pdf = await createInvoicePdfAttachment(doc)
+        const result = await sendClientInvoiceEmailWithPdf(firmId, invoiceId, {
+          recipientContactIds: payload.recipientIds,
+          subject: payload.subject,
+          bodyText: payload.bodyText,
+          pdfFilename: pdf.filename,
+          pdfBase64: pdf.content,
+        })
+        const n = result.queued_email_count ?? payload.recipientIds.length
+        setEmailNotice(
+          n === 1
+            ? 'Client paid email with invoice PDF sent to 1 recipient.'
+            : `Client paid email with invoice PDF sent to ${n} recipients.`,
+        )
+      } else {
+        const doc = await fetchFirmInvoiceDocument(firmId, invoiceId)
+        const pdf = await createBillingStatementPdfAttachment(doc)
+        const result = await sendBillingStatementEmailWithPdf(firmId, invoiceId, {
+          recipientContactIds: payload.recipientIds,
+          subject: payload.subject,
+          bodyText: payload.bodyText,
+          pdfFilename: pdf.filename,
+          pdfBase64: pdf.content,
+        })
+        if (result.skipped_email) {
+          setError('No recipients selected or no email on file.')
+          return
+        }
+        const n = result.queued_email_count ?? payload.recipientIds.length
+        setEmailNotice(
+          n === 1
+            ? 'Billing email with PDF attached sent to 1 recipient.'
+            : `Billing email with PDF attached sent to ${n} recipients.`,
+        )
       }
-      const n = result.queued_email_count ?? payload.recipientIds.length
-      setEmailNotice(
-        n === 1
-          ? 'Billing email with PDF attached queued for 1 recipient.'
-          : `Billing email with PDF attached queued for ${n} recipients.`,
-      )
       setComposeInvoiceId(null)
     } catch (e) {
-      setError(formatUserError(e, 'Could not send billing email.'))
+      setError(formatUserError(e, 'Could not send email.'))
     }
   }
 
@@ -419,8 +461,8 @@ export function BillingPanel({
     }
   }
 
-  const openConfirmPaidRecipients = (invoiceId: string) => {
-    void runBillingEmailAction(invoiceId, 'confirm_paid', markPaidWithRecipients)
+  const openClientPaidCompose = (invoiceId: string) => {
+    void openBillingCompose(invoiceId, 'client_paid')
   }
 
   const recordPayment = async () => {
@@ -770,7 +812,7 @@ export function BillingPanel({
                                       size="sm"
                                       variant="ghost"
                                       loading={busy}
-                                      onClick={() => void openBillingCompose(inv.id)}
+                                      onClick={() => void openBillingCompose(inv.id, 'billing_statement')}
                                     >
                                       <Mail className="mr-1 h-3.5 w-3.5" aria-hidden />
                                       Compose email
@@ -780,7 +822,7 @@ export function BillingPanel({
                                       size="sm"
                                       variant="ghost"
                                       loading={busy}
-                                      onClick={() => void openBillingCompose(inv.id)}
+                                      onClick={() => void openBillingCompose(inv.id, 'billing_statement')}
                                     >
                                       Send billing email
                                     </Button>
@@ -791,9 +833,10 @@ export function BillingPanel({
                                     type="button"
                                     size="sm"
                                     variant="secondary"
-                                    onClick={() => openConfirmPaidRecipients(inv.id)}
+                                    loading={busy}
+                                    onClick={() => void openClientPaidCompose(inv.id)}
                                   >
-                                    Client paid — issue invoice
+                                    Client paid — email
                                   </Button>
                                 ) : null}
                               </>
@@ -832,7 +875,7 @@ export function BillingPanel({
                                       size="sm"
                                       variant="ghost"
                                       loading={busy}
-                                      onClick={() => void openBillingCompose(inv.id)}
+                                      onClick={() => void openBillingCompose(inv.id, 'billing_statement')}
                                     >
                                       <Mail className="mr-1 h-3.5 w-3.5" aria-hidden />
                                       Compose email
@@ -842,7 +885,7 @@ export function BillingPanel({
                                       size="sm"
                                       variant="ghost"
                                       loading={busy}
-                                      onClick={() => void openBillingCompose(inv.id)}
+                                      onClick={() => void openBillingCompose(inv.id, 'billing_statement')}
                                     >
                                       Send billing email
                                     </Button>
@@ -873,6 +916,7 @@ export function BillingPanel({
           firmId={firmId}
           invoiceId={composeInvoiceId}
           billingRef={composeBillingRef}
+          initialKind={composeEmailKind}
           onCancel={() => setComposeInvoiceId(null)}
           onSend={(payload) => submitBillingComposeEmail(composeInvoiceId, payload)}
         />

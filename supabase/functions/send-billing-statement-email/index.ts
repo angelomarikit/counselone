@@ -52,7 +52,13 @@ Deno.serve(async (req) => {
     pdf_filename?: string
     pdf_base64?: string
     recipient_ids?: string[]
+    delivery_kind?: 'client_billing_statement_issued' | 'client_invoice_issued'
   }
+
+  const deliveryKind =
+    body.delivery_kind === 'client_invoice_issued'
+      ? 'client_invoice_issued'
+      : 'client_billing_statement_issued'
 
   const firmId = body.firm_id?.trim()
   const invoiceId = body.invoice_id?.trim()
@@ -119,13 +125,13 @@ Deno.serve(async (req) => {
         to: rec.email.trim(),
         subject,
         text: personalizedBody,
-        tags: [{ name: 'kind', value: 'client_billing_statement_issued' }],
+        tags: [{ name: 'kind', value: deliveryKind }],
         attachments,
       })
       sent += 1
       await service.from('notification_deliveries').insert({
         firm_id: firmId,
-        kind: 'client_billing_statement_issued',
+        kind: deliveryKind,
         channel: 'email',
         status: 'sent',
         recipient_email: rec.email.trim(),

@@ -5,8 +5,13 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { supabase } from '@/lib/supabase'
-import { previewBillingStatementEmail } from '@/features/billing/billing-email-api'
+import {
+  previewBillingStatementEmail,
+  previewClientInvoiceEmail,
+  type BillingComposeEmailKind,
+} from '@/features/billing/billing-email-api'
 import type { InvoiceRecipient } from '@/features/billing/invoice-recipient-dialog'
+import { cn } from '@/lib/utils'
 
 function recipientSubtitle(r: InvoiceRecipient): string | null {
   if (r.recipient_type === 'contact_person') {
@@ -23,6 +28,7 @@ export function BillingEmailComposeDialog({
   firmId,
   invoiceId,
   billingRef,
+  initialKind = 'billing_statement',
   onCancel,
   onSend,
 }: {
@@ -30,9 +36,16 @@ export function BillingEmailComposeDialog({
   firmId: string
   invoiceId: string
   billingRef?: string | null
+  initialKind?: BillingComposeEmailKind
   onCancel: () => void
-  onSend: (payload: { recipientIds: string[]; subject: string; bodyText: string }) => Promise<void>
+  onSend: (payload: {
+    kind: BillingComposeEmailKind
+    recipientIds: string[]
+    subject: string
+    bodyText: string
+  }) => Promise<void>
 }) {
+  const [emailKind, setEmailKind] = useState<BillingComposeEmailKind>(initialKind)
   const [rows, setRows] = useState<InvoiceRecipient[]>([])
   const [contactsMissingEmail, setContactsMissingEmail] = useState<string[]>([])
   const [selected, setSelected] = useState<Set<string>>(new Set())
@@ -40,60 +53,72 @@ export function BillingEmailComposeDialog({
   const [bodyText, setBodyText] = useState('')
   const [loadErr, setLoadErr] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [loadingPreview, setLoadingPreview] = useState(false)
+
+  useEffect(() => {
+    if (open) setEmailKind(initialKind)
+  }, [open, initialKind])
 
   useEffect(() => {
     if (!open || !invoiceId) return
     void (async () => {
       setLoadErr(null)
-      setContactsMissingEmail([])
-      const [recipientsRes, previewRes] = await Promise.all([
-        supabase.rpc('list_invoice_email_recipients', { p_firm_id: firmId, p_invoice_id: invoiceId }),
-        previewBillingStatementEmail(firmId, invoiceId).catch((e: unknown) => {
-          setLoadErr(e instanceof Error ? e.message : 'Could not load email template.')
-          return null
-        }),
-      ])
-
-      if (recipientsRes.error) {
-        setLoadErr(recipientsRes.error.message)
+      const { data, error } = await supabase.rpc('list_invoice_email_recipients', {
+        p_firm_id: firmId,
+        p_invoice_id: invoiceId,
+      })
+      if (error) {
+        setLoadErr(error.message)
         setRows([])
         return
       }
-
-      const list = (recipientsRes.data ?? []) as InvoiceRecipient[]
+      const list = (data ?? []) as InvoiceRecipient[]
       setRows(list)
       setSelected(new Set(list.filter((r) => r.default_selected).map((r) => r.recipient_id)))
 
-      if (previewRes) {
-        setSubject(previewRes.subject?.trim() ?? '')
-        setBodyText(previewRes.body_text?.trim() ?? '')
+      if (list.length === 0) {
+        setContactsMissingEmail([])
+        const { data: inv } = await supabase
+          .from('invoices')
+          .select('matter_id')
+          .eq('id', invoiceId)
+          .eq('firm_id', firmId)
+          .maybeSingle()
+        if (!inv?.matter_id) return
+        const { data: parties } = await supabase
+          .from('matter_parties')
+          .select('contacts(display_name, email)')
+          .eq('matter_id', inv.matter_id)
+          .eq('firm_id', firmId)
+        const names = new Set<string>()
+        for (const p of parties ?? []) {
+          const c = p.contacts as { display_name?: string; email?: string | null } | null
+          if (c?.display_name && !(c.email?.trim())) names.add(c.display_name)
+        }
+        setContactsMissingEmail([...names])
       }
-
-      if (list.length > 0) return
-
-      const { data: inv } = await supabase
-        .from('invoices')
-        .select('matter_id, client_contact_id')
-        .eq('id', invoiceId)
-        .eq('firm_id', firmId)
-        .maybeSingle()
-      if (!inv?.matter_id) return
-
-      const { data: parties } = await supabase
-        .from('matter_parties')
-        .select('contacts(display_name, email)')
-        .eq('matter_id', inv.matter_id)
-        .eq('firm_id', firmId)
-
-      const names = new Set<string>()
-      for (const p of parties ?? []) {
-        const c = p.contacts as { display_name?: string; email?: string | null } | null
-        if (!c?.display_name) continue
-        if (!(c.email?.trim())) names.add(c.display_name)
-      }
-      setContactsMissingEmail([...names])
     })()
   }, [open, firmId, invoiceId])
+
+  useEffect(() => {
+    if (!open || !invoiceId) return
+    void (async () => {
+      setLoadingPreview(true)
+      setLoadErr(null)
+      try {
+        const preview =
+          emailKind === 'client_paid'
+            ? await previewClientInvoiceEmail(firmId, invoiceId)
+            : await previewBillingStatementEmail(firmId, invoiceId)
+        setSubject(preview.subject?.trim() ?? '')
+        setBodyText(preview.body_text?.trim() ?? '')
+      } catch (e: unknown) {
+        setLoadErr(e instanceof Error ? e.message : 'Could not load email template.')
+      } finally {
+        setLoadingPreview(false)
+      }
+    })()
+  }, [open, firmId, invoiceId, emailKind])
 
   if (!open) return null
 
@@ -107,7 +132,12 @@ export function BillingEmailComposeDialog({
   }
 
   const canSend =
-    selected.size > 0 && subject.trim().length > 0 && bodyText.trim().length > 0 && rows.length > 0
+    selected.size > 0 && subject.trim().length > 0 && bodyText.trim().length > 0 && rows.length > 0 && !loadingPreview
+
+  const attachmentLabel =
+    emailKind === 'client_paid'
+      ? 'Invoice / receipt PDF (Receipt PDF download)'
+      : 'Billing PDF (Billing PDF download)'
 
   return (
     <div
@@ -119,14 +149,46 @@ export function BillingEmailComposeDialog({
       }}
     >
       <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-xl border border-border bg-surface p-5 shadow-(--shadow-elevated)">
-        <h3 className="text-lg font-semibold text-midnight-navy">Compose billing email</h3>
+        <h3 className="text-lg font-semibold text-midnight-navy">Compose client email</h3>
         {billingRef ? (
           <p className="mt-1 text-sm font-medium text-midnight-navy">Billing: {billingRef}</p>
         ) : null}
         <p className="mt-1 text-sm text-muted">
-          Edit the message below. The billing PDF will be attached when you send. Use {'{{client_name}}'} in the body to
-          personalize each recipient.
+          Choose the email type, edit subject and message, then send. Use {'{{client_name}}'} to personalize.
         </p>
+
+        <div className="mt-4 grid grid-cols-2 gap-2">
+          {(
+            [
+              { id: 'billing_statement' as const, label: 'Send billing email' },
+              { id: 'client_paid' as const, label: 'Client paid email' },
+            ] as const
+          ).map((opt) => (
+            <button
+              key={opt.id}
+              type="button"
+              onClick={() => setEmailKind(opt.id)}
+              className={cn(
+                'rounded-lg border px-3 py-2.5 text-left text-sm transition-colors',
+                emailKind === opt.id
+                  ? 'border-slate-teal bg-slate-teal/10 font-medium text-midnight-navy ring-1 ring-slate-teal/30'
+                  : 'border-border bg-warm-ivory/30 text-muted hover:border-slate-teal/40',
+              )}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
+
+        {emailKind === 'client_paid' ? (
+          <p className="mt-2 text-xs text-muted">
+            Sends the formal invoice (receipt) PDF. If payment is not recorded yet, we record paid and issue the invoice
+            when you send.
+          </p>
+        ) : (
+          <p className="mt-2 text-xs text-muted">Sends the billing statement PDF for payment.</p>
+        )}
+
         {loadErr ? <p className="mt-3 text-sm text-destructive">{loadErr}</p> : null}
 
         <div className="mt-4 space-y-4">
@@ -137,6 +199,7 @@ export function BillingEmailComposeDialog({
               className="mt-1"
               value={subject}
               onChange={(e) => setSubject(e.target.value)}
+              disabled={loadingPreview}
             />
           </div>
           <div>
@@ -146,11 +209,12 @@ export function BillingEmailComposeDialog({
               className="mt-1 min-h-[140px] w-full rounded-md border border-border bg-surface px-3 py-2 text-sm"
               value={bodyText}
               onChange={(e) => setBodyText(e.target.value)}
+              disabled={loadingPreview}
             />
           </div>
           <p className="flex items-center gap-2 text-xs text-muted">
             <Paperclip className="h-3.5 w-3.5 shrink-0" aria-hidden />
-            Attachment: Billing PDF (generated from the same layout as Billing PDF download)
+            Attachment: {attachmentLabel}
           </p>
 
           <div>
@@ -206,9 +270,12 @@ export function BillingEmailComposeDialog({
             disabled={busy || !canSend}
             onClick={() => {
               setBusy(true)
-              void onSend({ recipientIds: [...selected], subject: subject.trim(), bodyText: bodyText.trim() }).finally(
-                () => setBusy(false),
-              )
+              void onSend({
+                kind: emailKind,
+                recipientIds: [...selected],
+                subject: subject.trim(),
+                bodyText: bodyText.trim(),
+              }).finally(() => setBusy(false))
             }}
           >
             Send email

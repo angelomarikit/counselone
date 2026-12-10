@@ -337,3 +337,28 @@ export async function createBillingStatementPdfAttachment(
   const content = await blobToBase64(blob)
   return { filename: `Billing-${bs}.pdf`, content }
 }
+
+/** Formal invoice / receipt PDF for client email after payment. */
+export async function createInvoicePdfAttachment(
+  doc: FirmInvoiceDocument,
+): Promise<{ filename: string; content: string }> {
+  const inv = doc.invoice.invoice_number?.trim()
+  if (!inv) throw new Error('invoice_not_issued')
+  if (!doc.lines.length) throw new Error('billing_document_no_lines')
+
+  const html = buildClientDocumentHtml(doc, 'invoice')
+  const html2pdf = (await import('html2pdf.js')).default
+  const blob = (await html2pdf()
+    .set({
+      margin: [8, 8, 8, 8],
+      filename: `Invoice-${inv}.pdf`,
+      image: { type: 'jpeg', quality: 0.92 },
+      html2canvas: { scale: 2, useCORS: true, logging: false },
+      jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
+    })
+    .from(html, 'string')
+    .outputPdf('blob')) as Blob
+
+  const content = await blobToBase64(blob)
+  return { filename: `Invoice-${inv}.pdf`, content }
+}

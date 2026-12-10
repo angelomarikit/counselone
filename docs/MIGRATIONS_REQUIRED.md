@@ -45,6 +45,7 @@ Through **`20261129170000_firm_billing_bir_live.sql`** (includes SaaS payment fi
 - `20261205230100_notification_kind_billing_statement.sql` — **required** enum value for BS email outbox (without this, issue/queue fails)
 - `20261210140000_billing_statement_email_compose_attachment.sql` — compose/send billing email with PDF attachment payload
 - `20261210150000_ensure_billing_statement_number.sql` — assign BILL ref on pending rows missing a number (compose/email/PDF)
+- `20261210160000_preview_client_invoice_email.sql` — compose “client paid” email template preview
 - `20261207100000_mark_paid_auto_issue_invoice.sql` — confirm client paid → auto-issue formal invoice (receipt)
 - `20261209100000_retainer_balance_report_retainer_read.sql` — retainer report uses `retainer.read` + ledger hours
 - `20261209120000_retrofit_legacy_invoice_to_billing_statement.sql` — assign billing ref to unpaid legacy `INV-only` rows

@@ -2009,6 +2009,10 @@ export interface Database {
         Args: { p_firm_id: string; p_invoice_id: string }
         Returns: Json
       }
+      preview_client_invoice_email: {
+        Args: { p_firm_id: string; p_invoice_id: string }
+        Returns: Json
+      }
       firm_send_client_billing_statement_email: {
         Args: {
           p_firm_id: string
