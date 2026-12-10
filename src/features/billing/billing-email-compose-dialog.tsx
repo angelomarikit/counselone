@@ -136,8 +136,8 @@ export function BillingEmailComposeDialog({
 
   const attachmentLabel =
     emailKind === 'client_paid'
-      ? 'Invoice / receipt PDF (Receipt PDF download)'
-      : 'Billing PDF (Billing PDF download)'
+      ? 'Invoice / receipt (same file as Receipt PDF)'
+      : 'Billing statement (same file as Billing PDF)'
 
   return (
     <div
@@ -182,11 +182,14 @@ export function BillingEmailComposeDialog({
 
         {emailKind === 'client_paid' ? (
           <p className="mt-2 text-xs text-muted">
-            Sends the formal invoice (receipt) PDF. If payment is not recorded yet, we record paid and issue the invoice
-            when you send.
+            Attaches the same printable document as Receipt PDF. If payment is not recorded yet, we record paid and
+            issue the invoice when you send. Recipients can open the attachment in a browser and use Print → Save as PDF.
           </p>
         ) : (
-          <p className="mt-2 text-xs text-muted">Sends the billing statement PDF for payment.</p>
+          <p className="mt-2 text-xs text-muted">
+            Attaches the same printable document as Billing PDF (not a separate layout). Open in a browser; use Print →
+            Save as PDF if you need a PDF file.
+          </p>
         )}
 
         {loadErr ? <p className="mt-3 text-sm text-destructive">{loadErr}</p> : null}

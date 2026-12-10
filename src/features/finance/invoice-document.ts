@@ -1,6 +1,10 @@
 import { z } from 'zod'
 import { supabase } from '@/lib/supabase'
-import { buildClientDocumentHtml, printClientDocumentHtml } from '@/lib/client-document-pdf'
+import {
+  buildClientDocumentHtml,
+  printClientDocumentHtml,
+  rememberClientDocumentHtmlBlob,
+} from '@/lib/client-document-pdf'
 
 const money = z.coerce.number()
 const optionalText = z.union([z.string(), z.null(), z.undefined()]).transform((v) => v ?? '')
@@ -89,12 +93,16 @@ export function downloadBillingStatementPdf(doc: FirmInvoiceDocument) {
   if (!bs) {
     throw new Error('billing_statement_not_issued')
   }
-  printClientDocumentHtml(buildClientDocumentHtml(doc, 'billing_statement'), `Billing statement ${bs}`)
+  const html = buildClientDocumentHtml(doc, 'billing_statement')
+  rememberClientDocumentHtmlBlob(doc, 'billing_statement')
+  printClientDocumentHtml(html, `Billing statement ${bs}`)
 }
 
 export function downloadInvoicePdf(doc: FirmInvoiceDocument) {
   if (!doc.lines.length) {
     throw new Error('billing_document_no_lines')
   }
-  printClientDocumentHtml(buildClientDocumentHtml(doc, 'invoice'))
+  const html = buildClientDocumentHtml(doc, 'invoice')
+  rememberClientDocumentHtmlBlob(doc, 'invoice')
+  printClientDocumentHtml(html)
 }

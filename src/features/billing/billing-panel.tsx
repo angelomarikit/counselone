@@ -363,8 +363,8 @@ export function BillingPanel({
         const n = result.queued_email_count ?? payload.recipientIds.length
         setEmailNotice(
           n === 1
-            ? 'Client paid email with invoice PDF sent to 1 recipient.'
-            : `Client paid email with invoice PDF sent to ${n} recipients.`,
+            ? 'Client paid email with receipt attached sent to 1 recipient.'
+            : `Client paid email with receipt attached sent to ${n} recipients.`,
         )
       } else {
         const doc = await fetchFirmInvoiceDocument(firmId, invoiceId)
@@ -383,8 +383,8 @@ export function BillingPanel({
         const n = result.queued_email_count ?? payload.recipientIds.length
         setEmailNotice(
           n === 1
-            ? 'Billing email with PDF attached sent to 1 recipient.'
-            : `Billing email with PDF attached sent to ${n} recipients.`,
+            ? 'Billing email with statement attached sent to 1 recipient.'
+            : `Billing email with statement attached sent to ${n} recipients.`,
         )
       }
       setComposeInvoiceId(null)
@@ -906,7 +906,7 @@ export function BillingPanel({
       </Card>
 
       <p className="text-xs text-muted">
-        Billing emails include the billing PDF as an attachment. Compose to edit the message before sending.
+        Billing emails attach the same printable file as Billing PDF. Compose to edit the message before sending.
         Emails send when Resend Edge secrets are set (otherwise they stay in the outbox).
       </p>
 
