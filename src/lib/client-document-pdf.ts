@@ -70,20 +70,12 @@ export function buildClientDocumentHtml(doc: FirmInvoiceDocument, kind: 'billing
 
   const paidRows =
     kind === 'invoice' && amountPaid > 0
-      ? `
-      <div class="totals-row muted">
-        <span>Paid</span>
-        <span class="num">${escapeHtml(formatMoney(amountPaid, cur))}</span>
-      </div>`
+      ? `<tr class="muted"><td>Paid</td><td class="num">${escapeHtml(formatMoney(amountPaid, cur))}</td></tr>`
       : ''
 
   const balanceRow =
     kind === 'invoice' && balance > 0 && amountPaid > 0
-      ? `
-      <div class="totals-row">
-        <span>Balance due</span>
-        <span class="num">${escapeHtml(formatMoney(balance, cur))}</span>
-      </div>`
+      ? `<tr><td>Balance due</td><td class="num">${escapeHtml(formatMoney(balance, cur))}</td></tr>`
       : ''
 
   const notesBlock = doc.invoice.notes?.trim()
@@ -101,29 +93,29 @@ export function buildClientDocumentHtml(doc: FirmInvoiceDocument, kind: 'billing
     font-size: 13px;
     line-height: 1.45;
     color: #172B3A;
-    box-sizing: border-box;
   }
   .page {
     max-width: 210mm;
     margin: 0 auto;
     padding: 40px 48px 32px;
-    box-sizing: border-box;
   }
-  header.doc-header {
-    display: flex;
-    justify-content: space-between;
-    gap: 24px;
+  table { border-collapse: collapse; }
+  .header-table {
+    width: 100%;
     border-bottom: 1px solid #e2e0db;
+    margin-bottom: 24px;
     padding-bottom: 24px;
   }
-  .brand { display: flex; gap: 16px; min-width: 0; }
+  .header-table td { vertical-align: top; }
+  .header-right { text-align: right; width: 40%; }
+  .brand-table td { vertical-align: top; padding-right: 16px; }
   .logo-img, .logo-fallback {
-    width: 64px; height: 64px; flex-shrink: 0;
+    width: 64px; height: 64px;
     border-radius: 8px; border: 1px solid #e2e0db;
     object-fit: contain; background: #fff;
   }
   .logo-fallback {
-    display: flex; align-items: center; justify-content: center;
+    text-align: center; line-height: 64px;
     font-size: 12px; font-weight: 600; color: #6b7280;
     background: #f9f8f6; border-style: dashed;
   }
@@ -134,22 +126,17 @@ export function buildClientDocumentHtml(doc: FirmInvoiceDocument, kind: 'billing
   .trade-name { font-size: 13px; color: #6b7280; margin: 4px 0 0; }
   .tin { margin: 8px 0 0; font-size: 13px; color: #6b7280; }
   .muted-sm { font-size: 12px; }
-  .doc-meta { text-align: right; flex-shrink: 0; }
-  .doc-meta .kind {
+  .kind {
     font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: #6b7280; margin: 0;
   }
-  .doc-meta .number {
+  .number {
     font-family: Georgia, "Times New Roman", serif;
     font-size: 18px; font-weight: 600; margin: 4px 0 0;
   }
-  .doc-meta .dates { margin: 12px 0 0; font-size: 13px; color: #6b7280; }
-  .doc-meta .dates p { margin: 2px 0; }
-  .parties {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 16px;
-    margin-top: 24px;
-  }
+  .dates { margin: 12px 0 0; font-size: 13px; color: #6b7280; }
+  .dates p { margin: 2px 0; }
+  .parties-table { width: 100%; margin-top: 24px; }
+  .parties-table td { vertical-align: top; width: 50%; padding-right: 12px; }
   .label {
     font-size: 11px; font-weight: 600; text-transform: uppercase;
     letter-spacing: 0.04em; color: #6b7280; margin: 0 0 4px;
@@ -157,8 +144,7 @@ export function buildClientDocumentHtml(doc: FirmInvoiceDocument, kind: 'billing
   .party-name { font-weight: 500; margin: 0; }
   .party-detail { margin: 2px 0 0; color: #6b7280; }
   table.lines {
-    width: 100%; border-collapse: collapse; margin-top: 32px;
-    page-break-inside: auto;
+    width: 100%; margin-top: 32px;
   }
   table.lines thead tr { border-bottom: 1px solid #e2e0db; }
   table.lines th {
@@ -167,21 +153,24 @@ export function buildClientDocumentHtml(doc: FirmInvoiceDocument, kind: 'billing
     padding: 8px 8px 8px 0;
   }
   table.lines th.num, table.lines td.num { text-align: right; padding-right: 0; padding-left: 8px; }
-  table.lines tbody tr { border-bottom: 1px solid rgba(226, 224, 219, 0.6); }
+  table.lines tbody tr { border-bottom: 1px solid #e2e0db; }
   table.lines td { padding: 12px 8px 12px 0; vertical-align: top; }
   table.lines td.desc { padding-right: 12px; }
-  .totals-wrap { display: flex; justify-content: flex-end; margin-top: 24px; page-break-inside: avoid; }
-  .totals { width: 256px; font-size: 13px; }
-  .totals-row { display: flex; justify-content: space-between; margin-bottom: 8px; }
-  .totals-row.muted { color: #6b7280; }
-  .totals-row.grand {
-    border-top: 1px solid #e2e0db; padding-top: 8px; margin-top: 4px;
-    font-weight: 600;
+  .totals-outer { width: 100%; margin-top: 24px; }
+  table.totals {
+    width: 256px; margin-left: auto;
+    font-size: 13px;
   }
-  .notes { margin-top: 24px; page-break-inside: avoid; }
+  table.totals td { padding: 4px 0; }
+  table.totals td.num { text-align: right; }
+  table.totals tr.muted td { color: #6b7280; }
+  table.totals tr.grand td {
+    border-top: 1px solid #e2e0db; padding-top: 8px; font-weight: 600;
+  }
+  .notes { margin-top: 24px; }
   .footer {
     margin-top: 32px; padding-top: 16px; border-top: 1px solid #f0eeea;
-    font-size: 10px; color: #9ca3af; page-break-inside: avoid;
+    font-size: 10px; color: #9ca3af;
   }
   @media print {
     @page { size: A4; margin: 12mm; }
@@ -189,36 +178,44 @@ export function buildClientDocumentHtml(doc: FirmInvoiceDocument, kind: 'billing
   }
 </style></head><body>
   <div class="page">
-    <header class="doc-header">
-      <div class="brand">
-        ${logoBlock}
-        <div>
-          <p class="issuer-name">${escapeHtml(issuerName)}</p>
-          ${displayName ? `<p class="trade-name">${escapeHtml(displayName)}</p>` : ''}
-          ${tinLine}
-        </div>
-      </div>
-      <div class="doc-meta">
-        <p class="kind">${escapeHtml(docKindLabel)}</p>
-        <p class="number">${escapeHtml(docNumber)}</p>
-        <div class="dates">
-          <p>${escapeHtml(dateLabel)}: ${escapeHtml(issueDate)}</p>
-          <p>Due date: ${escapeHtml(doc.invoice.due_date ?? '—')}</p>
-        </div>
-      </div>
-    </header>
+    <table class="header-table" cellpadding="0" cellspacing="0">
+      <tr>
+        <td>
+          <table class="brand-table" cellpadding="0" cellspacing="0">
+            <tr>
+              <td style="width:64px;vertical-align:top">${logoBlock}</td>
+              <td>
+                <p class="issuer-name">${escapeHtml(issuerName)}</p>
+                ${displayName ? `<p class="trade-name">${escapeHtml(displayName)}</p>` : ''}
+                ${tinLine}
+              </td>
+            </tr>
+          </table>
+        </td>
+        <td class="header-right">
+          <p class="kind">${escapeHtml(docKindLabel)}</p>
+          <p class="number">${escapeHtml(docNumber)}</p>
+          <div class="dates">
+            <p>${escapeHtml(dateLabel)}: ${escapeHtml(issueDate)}</p>
+            <p>Due date: ${escapeHtml(doc.invoice.due_date ?? '—')}</p>
+          </div>
+        </td>
+      </tr>
+    </table>
 
-    <section class="parties">
-      <div>
-        <p class="label">Bill to</p>
-        <p class="party-name">${escapeHtml(clientName)}</p>
-        <p class="party-detail">${escapeHtml(clientAddr)}</p>
-      </div>
-      <div>
-        <p class="label">Matter</p>
-        <p class="party-name">${escapeHtml(matterLabel)}</p>
-      </div>
-    </section>
+    <table class="parties-table" cellpadding="0" cellspacing="0">
+      <tr>
+        <td>
+          <p class="label">Bill to</p>
+          <p class="party-name">${escapeHtml(clientName)}</p>
+          <p class="party-detail">${escapeHtml(clientAddr)}</p>
+        </td>
+        <td>
+          <p class="label">Matter</p>
+          <p class="party-name">${escapeHtml(matterLabel)}</p>
+        </td>
+      </tr>
+    </table>
 
     <table class="lines">
       <thead>
@@ -232,24 +229,28 @@ export function buildClientDocumentHtml(doc: FirmInvoiceDocument, kind: 'billing
       <tbody>${lineRows}</tbody>
     </table>
 
-    <div class="totals-wrap">
-      <div class="totals">
-        <div class="totals-row muted">
-          <span>Subtotal</span>
-          <span class="num">${escapeHtml(formatMoney(subtotal, cur))}</span>
-        </div>
-        <div class="totals-row muted">
-          <span>Tax</span>
-          <span class="num">${escapeHtml(taxDisplay)}</span>
-        </div>
-        <div class="totals-row grand">
-          <span>${escapeHtml(totalLabel)}</span>
-          <span class="num">${escapeHtml(formatMoney(total, cur))}</span>
-        </div>
-        ${paidRows}
-        ${balanceRow}
-      </div>
-    </div>
+    <table class="totals-outer" cellpadding="0" cellspacing="0">
+      <tr>
+        <td align="right">
+          <table class="totals" cellpadding="0" cellspacing="0">
+            <tr class="muted">
+              <td>Subtotal</td>
+              <td class="num">${escapeHtml(formatMoney(subtotal, cur))}</td>
+            </tr>
+            <tr class="muted">
+              <td>Tax</td>
+              <td class="num">${escapeHtml(taxDisplay)}</td>
+            </tr>
+            <tr class="grand">
+              <td>${escapeHtml(totalLabel)}</td>
+              <td class="num">${escapeHtml(formatMoney(total, cur))}</td>
+            </tr>
+            ${paidRows}
+            ${balanceRow}
+          </table>
+        </td>
+      </tr>
+    </table>
 
     ${notesBlock}
 
