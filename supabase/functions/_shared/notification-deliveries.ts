@@ -25,14 +25,7 @@ function resendAttachments(payload: Record<string, unknown> | null): { filename:
   return out
 }
 
-function textToHtml(text: string): string {
-  const escaped = text
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
-  return `<div style="font-family:system-ui,sans-serif;line-height:1.5;white-space:pre-wrap">${escaped}</div>`
-}
+import { sendViaResend } from './resend-send.ts'
 
 export type DeliverSummary = {
   attempted: number
@@ -82,46 +75,15 @@ export async function flushPendingNotificationDeliveries(
 
     try {
       const attachments = resendAttachments(row.payload)
-      const response = await fetch('https://api.resend.com/emails', {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${options.resendKey}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          from: options.emailFrom,
-          to: [to],
-          subject: row.subject,
-          text: row.body_text,
-          html: textToHtml(row.body_text),
-          tags: [{ name: 'kind', value: row.kind }],
-          ...(attachments.length ? { attachments } : {}),
-        }),
+      const { id: providerId } = await sendViaResend({
+        resendKey: options.resendKey,
+        emailFrom: options.emailFrom,
+        to,
+        subject: row.subject,
+        text: row.body_text,
+        tags: [{ name: 'kind', value: row.kind }],
+        attachments,
       })
-
-      const raw = await response.text()
-      if (!response.ok) {
-        await supabase
-          .from('notification_deliveries')
-          .update({
-            status: 'failed',
-            error_message: raw.slice(0, 500),
-            processed_at: new Date().toISOString(),
-          })
-          .eq('id', row.id)
-          .eq('status', 'pending')
-        summary.failed += 1
-        summary.errors.push({ id: row.id, message: raw.slice(0, 200) })
-        continue
-      }
-
-      let providerId: string | null = null
-      try {
-        const parsed = JSON.parse(raw) as { id?: string }
-        providerId = parsed.id ?? null
-      } catch {
-        /* ignore */
-      }
 
       await supabase
         .from('notification_deliveries')

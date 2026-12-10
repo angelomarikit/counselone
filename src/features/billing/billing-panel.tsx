@@ -345,11 +345,6 @@ export function BillingPanel({
           ? 'Billing email with PDF attached queued for 1 recipient.'
           : `Billing email with PDF attached queued for ${n} recipients.`,
       )
-      try {
-        await flushFirmPendingEmails(firmId)
-      } catch {
-        setEmailNotice((prev) => (prev ? `${prev} (Queued in outbox — delivery worker will retry.)` : prev))
-      }
       setComposeInvoiceId(null)
     } catch (e) {
       setError(formatUserError(e, 'Could not send billing email.'))

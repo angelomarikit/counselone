@@ -20,15 +20,22 @@ export async function sendBillingStatementEmailWithPdf(
     pdfBase64: string
   },
 ) {
-  const { data, error } = await supabase.rpc('firm_send_client_billing_statement_email', {
-    p_firm_id: firmId,
-    p_invoice_id: invoiceId,
-    p_recipient_contact_ids: options.recipientContactIds,
-    p_subject: options.subject,
-    p_body_text: options.bodyText,
-    p_pdf_filename: options.pdfFilename,
-    p_pdf_base64: options.pdfBase64,
+  const { data, error } = await supabase.functions.invoke('send-billing-statement-email', {
+    body: {
+      firm_id: firmId,
+      invoice_id: invoiceId,
+      recipient_ids: options.recipientContactIds,
+      subject: options.subject,
+      body_text: options.bodyText,
+      pdf_filename: options.pdfFilename,
+      pdf_base64: options.pdfBase64,
+    },
   })
   if (error) throw error
-  return data as { queued_email_count?: number; skipped_email?: boolean }
+  const result = data as { ok?: boolean; sent?: number; error?: string; details?: string[] }
+  if (result?.error) {
+    const detail = result.details?.length ? `: ${result.details.join('; ')}` : ''
+    throw new Error(`${result.error}${detail}`)
+  }
+  return { queued_email_count: result?.sent ?? 0, skipped_email: false }
 }

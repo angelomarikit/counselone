@@ -108,6 +108,9 @@ If a bucket is missing, re-apply the migration that creates it or create manuall
 
 | Function | When | JWT |
 |----------|------|-----|
+| `send-billing-statement-email` | Billing compose → Resend with PDF | JWT (authenticated firm user) |
+| `flush-firm-pending-emails` | After other outbox queues | JWT |
+| `process-notification-deliveries` | Cron / ops flush | `verify_jwt = false` |
 | `process-billing-reminders` | Daily cron | `verify_jwt = false` (use `CRON_SECRET`) |
 | `send-invitation-email` | After Resend configured | per `config.toml` |
 | `calendar-oauth-*`, `calendar-sync` | Calendar feature | see calendar migration docs |
@@ -148,10 +151,15 @@ When domain is ready:
 
 1. Set Edge secrets: `RESEND_API_KEY`, `EMAIL_FROM` (must match verified Resend domain, e.g. `CounselOne <noreply@contact.counselone.online>`), `APP_BASE_URL`.
 2. Deploy Edge functions:
+   - `send-billing-statement-email` — **billing compose with PDF attachment** (required for Billing → Compose email)
    - `send-invitation-email` — team / provision invites
-   - `process-notification-deliveries` — flush `notification_deliveries` (invoice issued, reminders)
+   - `process-notification-deliveries` — flush `notification_deliveries` (invoice issued, reminders; includes PDF attachments from outbox payload)
    - `flush-firm-pending-emails` — immediate send after issue (JWT)
    - `process-billing-reminders` — daily queue + optional flush after run
+
+```bash
+npx supabase functions deploy send-billing-statement-email flush-firm-pending-emails process-notification-deliveries --use-api --yes
+```
 3. Schedule cron (Supabase or external): `process-billing-reminders` daily; `process-notification-deliveries` every 5–15 minutes.
 4. Smoke test: `npm run ops:notification-deliveries` (service role) after queuing a pending row.
 
