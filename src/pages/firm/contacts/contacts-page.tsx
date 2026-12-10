@@ -196,10 +196,16 @@ export function ContactsPage() {
     if (!firmId) return
     setError(null)
     const { data: user } = await supabase.auth.getUser()
+    const personsForSave = (values.persons ?? []).filter((p) => p.full_name.trim())
+    let billingEmail = values.email?.trim() || null
+    if (!billingEmail) {
+      const fromPerson = personsForSave.find((p) => p.receives_invoices && p.email?.trim())
+      if (fromPerson) billingEmail = fromPerson.email.trim()
+    }
     const payload = {
       kind: values.kind,
       display_name: values.display_name.trim(),
-      email: values.email?.trim() || null,
+      email: billingEmail,
       phone: values.phone?.trim() || null,
       organization_name: values.organization_name?.trim() || null,
       job_title: values.job_title?.trim() || null,
@@ -225,7 +231,7 @@ export function ContactsPage() {
       return
     }
 
-    const persons = (values.persons ?? []).filter((p) => p.full_name.trim())
+    const persons = personsForSave
     const keepIds = persons.map((p) => p.id).filter((id): id is string => Boolean(id))
     if (editId) {
       const { data: existing } = await supabase.from('contact_persons').select('id').eq('contact_id', contactId)

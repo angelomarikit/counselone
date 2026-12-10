@@ -144,7 +144,7 @@ export function FinanceInvoicesPanel() {
         }
       }
     } catch (err) {
-      setActionError(formatUserError(err, 'Could not resend billing statement email.'))
+      setActionError(formatUserError(err, 'Could not send billing email.'))
     }
   }
 
@@ -300,7 +300,7 @@ export function FinanceInvoicesPanel() {
           open
           firmId={firmId}
           invoiceId={recipientInvoiceId}
-          title={recipientMode === 'issue_statement' ? 'Issue billing statement' : 'Resend billing statement email'}
+          title={recipientMode === 'issue_statement' ? 'Issue billing statement' : 'Send billing email'}
           confirmLabel={recipientMode === 'issue_statement' ? 'Issue & send' : 'Send'}
           onCancel={() => setRecipientInvoiceId(null)}
           onConfirm={async (ids) => {

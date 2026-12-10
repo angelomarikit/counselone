@@ -175,7 +175,11 @@ export function ContactCreateModal({
                 />
                 {form.formState.errors.email ? (
                   <p className="mt-1 text-xs text-deep-burgundy">{form.formState.errors.email.message}</p>
-                ) : null}
+                ) : (
+                  <p className="mt-1 text-xs text-muted">
+                    Billing emails use this address for matters where this contact is the client.
+                  </p>
+                )}
               </div>
               <div>
                 <Label htmlFor="phone" className="flex items-center gap-1.5">
@@ -216,8 +220,10 @@ export function ContactCreateModal({
 
           <ModalSection title="Contact persons">
             <p className="mb-3 text-xs text-muted">
-              Add everyone at this {kind === 'organization' ? 'organization' : 'client'} who should receive billing.
-              When you issue or resend an invoice you tick who gets it.
+              Optional extra people at this {kind === 'organization' ? 'organization' : 'client'} (e.g. finance).
+              Their email is saved on <span className="font-medium text-midnight-navy">this same contact record</span> — the
+              one linked to the matter. If the main Email above is empty, we copy the first billing person&apos;s email there
+              when you save.
             </p>
             <div className="space-y-3">
               {personsArray.fields.map((field, index) => {
@@ -283,7 +289,7 @@ export function ContactCreateModal({
                           className="size-4 accent-midnight-navy"
                           {...form.register(`persons.${index}.receives_invoices` as const)}
                         />
-                        Pre-tick as invoice recipient
+                        Include in billing emails
                       </label>
                       <Button type="button" size="sm" variant="ghost" onClick={() => personsArray.remove(index)}>
                         <Trash2 className="h-3.5 w-3.5" /> Remove

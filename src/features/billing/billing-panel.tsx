@@ -29,7 +29,7 @@ import {
   markBillingStatementPaid,
   retrofitLegacyBillingStatement,
 } from '@/features/billing/billing-transaction-api'
-import { InvoiceRecipientDialog } from '@/features/billing/invoice-recipient-dialog'
+import { InvoiceRecipientDialog, type InvoiceRecipient } from '@/features/billing/invoice-recipient-dialog'
 import { CurrencySelect } from '@/components/ui/currency-select'
 import { ManualBillingForm } from '@/features/billing/manual-billing-form'
 import { formatUserError } from '@/lib/user-messages'
@@ -238,8 +238,7 @@ export function BillingPanel({
   }
 
   const openIssueRecipients = (invoiceId: string) => {
-    setRecipientMode('issue')
-    setRecipientInvoiceId(invoiceId)
+    void runBillingEmailAction(invoiceId, 'issue', issueWithRecipients)
   }
 
   const resendWithRecipients = async (invoiceId: string, contactIds: string[]) => {
@@ -257,8 +256,7 @@ export function BillingPanel({
   }
 
   const openResendRecipients = (invoiceId: string) => {
-    setRecipientMode('resend')
-    setRecipientInvoiceId(invoiceId)
+    void runBillingEmailAction(invoiceId, 'resend', resendWithRecipients)
   }
 
   const downloadStatementPdf = async (invoiceId: string) => {
@@ -316,9 +314,38 @@ export function BillingPanel({
     }
   }
 
+  const fetchInvoiceEmailRecipients = async (invoiceId: string) => {
+    const { data, error } = await supabase.rpc('list_invoice_email_recipients', {
+      p_firm_id: firmId,
+      p_invoice_id: invoiceId,
+    })
+    if (error) throw error
+    return (data ?? []) as InvoiceRecipient[]
+  }
+
+  /** Send to primary client automatically; show picker only when multiple optional recipients exist. */
+  const runBillingEmailAction = async (
+    invoiceId: string,
+    mode: typeof recipientMode,
+    run: (invoiceId: string, contactIds: string[]) => Promise<void>,
+  ) => {
+    setError(null)
+    try {
+      const list = await fetchInvoiceEmailRecipients(invoiceId)
+      const optionalExtra = list.some((r) => !r.default_selected)
+      if (list.length === 0 || (list.length > 1 && optionalExtra)) {
+        setRecipientMode(mode)
+        setRecipientInvoiceId(invoiceId)
+        return
+      }
+      await run(invoiceId, [])
+    } catch (e) {
+      setError(formatUserError(e, 'Could not load client email recipients.'))
+    }
+  }
+
   const openIssueStatementRecipients = (invoiceId: string) => {
-    setRecipientMode('issue_statement')
-    setRecipientInvoiceId(invoiceId)
+    void runBillingEmailAction(invoiceId, 'issue_statement', issueStatementWithRecipients)
   }
 
   const resendStatementWithRecipients = async (invoiceId: string, contactIds: string[]) => {
@@ -335,13 +362,12 @@ export function BillingPanel({
         }
       }
     } catch (e) {
-      setError(formatUserError(e, 'Could not resend billing statement email.'))
+        setError(formatUserError(e, 'Could not send billing email.'))
     }
   }
 
   const openResendStatementRecipients = (invoiceId: string) => {
-    setRecipientMode('resend_statement')
-    setRecipientInvoiceId(invoiceId)
+    void runBillingEmailAction(invoiceId, 'resend_statement', resendStatementWithRecipients)
   }
 
   const markPaidWithRecipients = async (invoiceId: string, contactIds: string[]) => {
@@ -383,8 +409,7 @@ export function BillingPanel({
   }
 
   const openConfirmPaidRecipients = (invoiceId: string) => {
-    setRecipientMode('confirm_paid')
-    setRecipientInvoiceId(invoiceId)
+    void runBillingEmailAction(invoiceId, 'confirm_paid', markPaidWithRecipients)
   }
 
   const recordPayment = async () => {
@@ -722,7 +747,7 @@ export function BillingPanel({
                                 </Button>
                                 {hasPermission('billing.issue') ? (
                                   <Button type="button" size="sm" variant="ghost" onClick={() => openResendStatementRecipients(inv.id)}>
-                                    Resend billing email
+                                    Send billing email
                                   </Button>
                                 ) : null}
                                 {(hasPermission('billing.record_payment') || hasPermission('billing.issue')) ? (
@@ -775,7 +800,7 @@ export function BillingPanel({
                                         : openResendRecipients(inv.id)
                                     }
                                   >
-                                    Resend billing email
+                                    Send billing email
                                   </Button>
                                 ) : null}
                               </>
@@ -793,7 +818,7 @@ export function BillingPanel({
       </Card>
 
       <p className="text-xs text-muted">
-        Issue billing statement and Issue invoice each queue client email to selected contacts; Resend repeats delivery.
+        Client emails go to the primary client on the matter (email on Clients &amp; Contacts). Resend repeats delivery.
         Emails send when Resend Edge secrets are set (otherwise they stay in the outbox). PDFs use live line items.
       </p>
 
@@ -806,12 +831,12 @@ export function BillingPanel({
             recipientMode === 'issue_statement'
               ? 'Issue billing to client'
               : recipientMode === 'resend_statement'
-                ? 'Resend billing email'
+                ? 'Send billing email'
                 : recipientMode === 'confirm_paid'
                   ? 'Client paid — issue invoice (receipt)'
                   : recipientMode === 'issue'
                     ? 'Issue invoice'
-                    : 'Resend invoice email'
+                    : 'Send invoice email'
           }
           confirmLabel={
             recipientMode === 'confirm_paid'

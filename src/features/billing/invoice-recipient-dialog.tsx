@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import { supabase } from '@/lib/supabase'
 
@@ -44,6 +45,7 @@ export function InvoiceRecipientDialog({
   onConfirm: (recipientIds: string[]) => void | Promise<void>
 }) {
   const [rows, setRows] = useState<InvoiceRecipient[]>([])
+  const [contactsMissingEmail, setContactsMissingEmail] = useState<string[]>([])
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [loadErr, setLoadErr] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -52,6 +54,7 @@ export function InvoiceRecipientDialog({
     if (!open || !invoiceId) return
     void (async () => {
       setLoadErr(null)
+      setContactsMissingEmail([])
       const { data, error } = await supabase.rpc('list_invoice_email_recipients', {
         p_firm_id: firmId,
         p_invoice_id: invoiceId,
@@ -64,6 +67,43 @@ export function InvoiceRecipientDialog({
       const list = (data ?? []) as InvoiceRecipient[]
       setRows(list)
       setSelected(new Set(list.filter((r) => r.default_selected).map((r) => r.recipient_id)))
+
+      if (list.length > 0) return
+
+      const { data: inv } = await supabase
+        .from('invoices')
+        .select('matter_id, client_contact_id')
+        .eq('id', invoiceId)
+        .eq('firm_id', firmId)
+        .maybeSingle()
+      if (!inv?.matter_id) return
+
+      const { data: parties } = await supabase
+        .from('matter_parties')
+        .select('contacts(display_name, email)')
+        .eq('matter_id', inv.matter_id)
+        .eq('firm_id', firmId)
+
+      const names = new Set<string>()
+      for (const p of parties ?? []) {
+        const c = p.contacts as { display_name?: string; email?: string | null } | null
+        if (!c?.display_name) continue
+        const email = c.email?.trim() ?? ''
+        if (!email) names.add(c.display_name)
+      }
+
+      if (inv.client_contact_id) {
+        const { data: primary } = await supabase
+          .from('contacts')
+          .select('display_name, email')
+          .eq('id', inv.client_contact_id)
+          .maybeSingle()
+        if (primary?.display_name && !(primary.email?.trim())) {
+          names.add(primary.display_name)
+        }
+      }
+
+      setContactsMissingEmail([...names])
     })()
   }, [open, firmId, invoiceId])
 
@@ -91,7 +131,10 @@ export function InvoiceRecipientDialog({
     >
       <div className="w-full max-w-md rounded-xl border border-border bg-surface p-5 shadow-(--shadow-elevated)">
         <h3 className="text-lg font-semibold text-midnight-navy">{title}</h3>
-        <p className="mt-1 text-sm text-muted">Tick everyone who should receive this invoice by email.</p>
+        <p className="mt-1 text-sm text-muted">
+          When the client has an email on file, we send automatically to the primary client (and invoice contact persons).
+          Use the checkboxes only when several people could receive a copy.
+        </p>
         {loadErr ? <p className="mt-3 text-sm text-destructive">{loadErr}</p> : null}
         {rows.length > 1 ? (
           <button
@@ -104,8 +147,25 @@ export function InvoiceRecipientDialog({
         ) : null}
         <ul className="mt-3 max-h-64 space-y-2 overflow-y-auto">
           {rows.length === 0 ? (
-            <li className="text-sm text-muted">
-              No contacts with an email on this invoice. Add an email or contact persons under Clients &amp; Contacts.
+            <li className="space-y-2 text-sm text-muted">
+              <p>
+                There is nothing to tick because no one on this matter has an email saved in CounselOne yet.
+                {contactsMissingEmail.length > 0 ? (
+                  <>
+                    {' '}
+                    Client{contactsMissingEmail.length === 1 ? '' : 's'} on this matter:{' '}
+                    <span className="font-medium text-midnight-navy">{contactsMissingEmail.join(', ')}</span>.
+                  </>
+                ) : null}
+              </p>
+              <p>
+                Open{' '}
+                <Link to="/firm/contacts" className="font-medium text-slate-teal underline" onClick={onCancel}>
+                  Clients &amp; Contacts
+                </Link>
+                , open that exact client (the one on the matter), add the Email field or a billing person, save, then use
+                Send billing email again.
+              </p>
             </li>
           ) : (
             rows.map((r) => {
