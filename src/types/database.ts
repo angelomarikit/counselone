@@ -2015,6 +2015,10 @@ export interface Database {
         }
         Returns: Json
       }
+      retrofit_legacy_billing_statement: {
+        Args: { p_firm_id: string; p_invoice_id: string }
+        Returns: Json
+      }
       issue_invoice: {
         Args: {
           p_firm_id: string

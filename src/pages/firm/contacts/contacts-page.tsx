@@ -200,7 +200,7 @@ export function ContactsPage() {
     let billingEmail = values.email?.trim() || null
     if (!billingEmail) {
       const fromPerson = personsForSave.find((p) => p.receives_invoices && p.email?.trim())
-      if (fromPerson) billingEmail = fromPerson.email.trim()
+      if (fromPerson?.email?.trim()) billingEmail = fromPerson.email.trim()
     }
     const payload = {
       kind: values.kind,
