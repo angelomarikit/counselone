@@ -291,3 +291,49 @@ export function printClientDocumentHtml(html: string, windowTitle?: string): voi
     { once: true },
   )
 }
+
+async function blobToBase64(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => {
+      const dataUrl = reader.result
+      if (typeof dataUrl !== 'string') {
+        reject(new Error('pdf_encode_failed'))
+        return
+      }
+      const base64 = dataUrl.split(',')[1]
+      if (!base64) {
+        reject(new Error('pdf_encode_failed'))
+        return
+      }
+      resolve(base64)
+    }
+    reader.onerror = () => reject(reader.error ?? new Error('pdf_encode_failed'))
+    reader.readAsDataURL(blob)
+  })
+}
+
+/** Renders billing statement HTML to a PDF attachment for client email (Resend base64). */
+export async function createBillingStatementPdfAttachment(
+  doc: FirmInvoiceDocument,
+): Promise<{ filename: string; content: string }> {
+  const bs = doc.invoice.billing_statement_number?.trim()
+  if (!bs) throw new Error('billing_statement_not_issued')
+  if (!doc.lines.length) throw new Error('billing_document_no_lines')
+
+  const html = buildClientDocumentHtml(doc, 'billing_statement')
+  const html2pdf = (await import('html2pdf.js')).default
+  const blob = (await html2pdf()
+    .set({
+      margin: [8, 8, 8, 8],
+      filename: `Billing-${bs}.pdf`,
+      image: { type: 'jpeg', quality: 0.92 },
+      html2canvas: { scale: 2, useCORS: true, logging: false },
+      jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
+    })
+    .from(html, 'string')
+    .outputPdf('blob')) as Blob
+
+  const content = await blobToBase64(blob)
+  return { filename: `Billing-${bs}.pdf`, content }
+}

@@ -11,6 +11,20 @@ type DeliveryRow = {
   payload: Record<string, unknown> | null
 }
 
+function resendAttachments(payload: Record<string, unknown> | null): { filename: string; content: string }[] {
+  const raw = payload?.attachments
+  if (!Array.isArray(raw)) return []
+  const out: { filename: string; content: string }[] = []
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue
+    const row = item as Record<string, unknown>
+    const filename = typeof row.filename === 'string' ? row.filename.trim() : ''
+    const content = typeof row.content === 'string' ? row.content.trim() : ''
+    if (filename && content) out.push({ filename, content })
+  }
+  return out
+}
+
 function textToHtml(text: string): string {
   const escaped = text
     .replaceAll('&', '&amp;')
@@ -67,6 +81,7 @@ export async function flushPendingNotificationDeliveries(
     }
 
     try {
+      const attachments = resendAttachments(row.payload)
       const response = await fetch('https://api.resend.com/emails', {
         method: 'POST',
         headers: {
@@ -80,6 +95,7 @@ export async function flushPendingNotificationDeliveries(
           text: row.body_text,
           html: textToHtml(row.body_text),
           tags: [{ name: 'kind', value: row.kind }],
+          ...(attachments.length ? { attachments } : {}),
         }),
       })
 

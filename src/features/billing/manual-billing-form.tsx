@@ -12,7 +12,6 @@ import { normalizeCurrencyCode } from '@/lib/currencies'
 import { formatMoney } from '@/lib/money'
 import { formatUserError } from '@/lib/user-messages'
 import { issueBillingStatement } from '@/features/billing/billing-transaction-api'
-import { flushFirmPendingEmails } from '@/lib/flush-firm-emails'
 import { supabase } from '@/lib/supabase'
 
 type LineDraft = { key: string; description: string; quantity: string; unitPrice: string }
@@ -151,22 +150,12 @@ export function ManualBillingForm({
     setDueDate('')
     const invoiceId = String(data)
     try {
-      const issued = await issueBillingStatement(firmId, invoiceId, dueDate || null)
+      const issued = await issueBillingStatement(firmId, invoiceId, dueDate || null, { notifyClient: false })
       const bs = issued.billing_statement_number
-      if (!issued.notification?.skipped_email) {
-        try {
-          await flushFirmPendingEmails(firmId)
-        } catch {
-          /* queued */
-        }
-      }
-      const emailNote = issued.notification?.skipped_email
-        ? ' No client email — add recipient emails on the contact or pick recipients on Billing.'
-        : ' Client email queued to default billing contacts.'
       setDone(
         bs
-          ? `Billing statement ${bs} issued — Pending payment.${emailNote} Mark as paid when received, then Issue invoice.`
-          : `Billing statement issued — Pending payment.${emailNote}`,
+          ? `Billing statement ${bs} issued — Pending payment. Use Compose email on Billing to send the billing PDF to the client.`
+          : 'Billing statement issued — Pending payment. Use Compose email on Billing to send the billing PDF to the client.',
       )
     } catch (e) {
       setError(formatUserError(e, 'Statement saved as draft but could not be issued. Use Issue billing statement on the list.'))

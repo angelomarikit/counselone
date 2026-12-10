@@ -2005,6 +2005,22 @@ export interface Database {
         Args: { p_firm_id: string; p_invoice_id: string; p_recipient_contact_ids?: string[] | null }
         Returns: Json
       }
+      preview_client_billing_statement_email: {
+        Args: { p_firm_id: string; p_invoice_id: string }
+        Returns: Json
+      }
+      firm_send_client_billing_statement_email: {
+        Args: {
+          p_firm_id: string
+          p_invoice_id: string
+          p_recipient_contact_ids: string[]
+          p_subject: string
+          p_body_text: string
+          p_pdf_filename: string
+          p_pdf_base64: string
+        }
+        Returns: Json
+      }
       mark_billing_statement_paid: {
         Args: {
           p_firm_id: string

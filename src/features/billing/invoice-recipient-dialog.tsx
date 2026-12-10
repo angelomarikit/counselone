@@ -31,6 +31,7 @@ export function InvoiceRecipientDialog({
   firmId,
   invoiceId,
   title,
+  description,
   confirmLabel,
   onCancel,
   onConfirm,
@@ -39,6 +40,8 @@ export function InvoiceRecipientDialog({
   firmId: string
   invoiceId: string
   title: string
+  /** Overrides the default helper text under the title. */
+  description?: string
   confirmLabel: string
   onCancel: () => void
   /** Receives recipient ids (contact ids and contact person ids). */
@@ -49,12 +52,32 @@ export function InvoiceRecipientDialog({
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [loadErr, setLoadErr] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [billingRef, setBillingRef] = useState<string | null>(null)
+
+  const defaultDescription =
+    'When the client has an email on file, we send automatically to the primary client (and invoice contact persons). Use the checkboxes only when several people could receive a copy.'
 
   useEffect(() => {
     if (!open || !invoiceId) return
     void (async () => {
       setLoadErr(null)
       setContactsMissingEmail([])
+      setBillingRef(null)
+      const { data: invMeta } = await supabase
+        .from('invoices')
+        .select('billing_statement_number, invoice_number, matters(reference_number, title)')
+        .eq('id', invoiceId)
+        .eq('firm_id', firmId)
+        .maybeSingle()
+      if (invMeta) {
+        const matter = invMeta.matters as { reference_number?: string; title?: string } | null
+        const ref =
+          invMeta.billing_statement_number?.trim() ||
+          invMeta.invoice_number?.trim() ||
+          matter?.reference_number?.trim() ||
+          null
+        setBillingRef(ref)
+      }
       const { data, error } = await supabase.rpc('list_invoice_email_recipients', {
         p_firm_id: firmId,
         p_invoice_id: invoiceId,
@@ -131,10 +154,10 @@ export function InvoiceRecipientDialog({
     >
       <div className="w-full max-w-md rounded-xl border border-border bg-surface p-5 shadow-(--shadow-elevated)">
         <h3 className="text-lg font-semibold text-midnight-navy">{title}</h3>
-        <p className="mt-1 text-sm text-muted">
-          When the client has an email on file, we send automatically to the primary client (and invoice contact persons).
-          Use the checkboxes only when several people could receive a copy.
-        </p>
+        {billingRef ? (
+          <p className="mt-1 text-sm font-medium text-midnight-navy">Billing: {billingRef}</p>
+        ) : null}
+        <p className="mt-1 text-sm text-muted">{description ?? defaultDescription}</p>
         {loadErr ? <p className="mt-3 text-sm text-destructive">{loadErr}</p> : null}
         {rows.length > 1 ? (
           <button
