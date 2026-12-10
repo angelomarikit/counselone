@@ -14,6 +14,8 @@ Set **Production** environment variables in Vercel → Project → Settings → 
 
 After updating variables: **Redeploy** production so the build embeds `VITE_SITE_URL` for Open Graph and absolute links.
 
+**Billing email PDFs:** `api/render-client-document-pdf` uses the same `VITE_SUPABASE_*` vars to verify the signed-in user, then prints the Billing PDF HTML with headless Chrome. Optional override: `CHROMIUM_PACK_URL` (defaults to the Sparticuz Chromium 158 pack on GitHub).
+
 Supabase Edge secrets (Dashboard or `npm run ops:push-email-secrets`):
 
 | Secret | Production value |

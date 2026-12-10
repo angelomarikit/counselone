@@ -1,5 +1,6 @@
 import type { FirmInvoiceDocument } from '@/features/finance/invoice-document'
 import { formatMoney } from '@/lib/money'
+import { supabase } from '@/lib/supabase'
 
 function escapeHtml(s: string): string {
   return s
@@ -350,9 +351,123 @@ async function blobToBase64(blob: Blob): Promise<string> {
   })
 }
 
+function base64ToPdfBlob(base64: string): Blob {
+  const binary = atob(base64)
+  const bytes = new Uint8Array(binary.length)
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i)
+  return new Blob([bytes], { type: 'application/pdf' })
+}
+
+function waitForImages(root: ParentNode): Promise<void> {
+  const images = [...root.querySelectorAll('img')]
+  if (!images.length) return Promise.resolve()
+  return Promise.all(
+    images.map(
+      (img) =>
+        new Promise<void>((resolve) => {
+          if (img.complete) resolve()
+          else {
+            img.addEventListener('load', () => resolve(), { once: true })
+            img.addEventListener('error', () => resolve(), { once: true })
+          }
+        }),
+    ),
+  ).then(() => undefined)
+}
+
+/** Browser fallback: load the same HTML blob URL as Billing PDF, then rasterize. */
+async function clientDocumentHtmlBlobToPdfBlobBrowser(
+  htmlBlob: Blob,
+  downloadFilename: string,
+): Promise<Blob> {
+  const url = URL.createObjectURL(htmlBlob)
+  const iframe = document.createElement('iframe')
+  iframe.setAttribute('title', 'Document PDF preview')
+  iframe.style.cssText =
+    'position:fixed;left:-10000px;top:0;width:794px;height:1123px;border:0;visibility:hidden'
+  document.body.appendChild(iframe)
+
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const timer = window.setTimeout(() => reject(new Error('pdf_render_timeout')), 25_000)
+      iframe.onload = () => {
+        window.clearTimeout(timer)
+        resolve()
+      }
+      iframe.onerror = () => {
+        window.clearTimeout(timer)
+        reject(new Error('pdf_iframe_failed'))
+      }
+      iframe.src = url
+    })
+
+    const frameDoc = iframe.contentDocument
+    if (!frameDoc) throw new Error('pdf_iframe_failed')
+
+    await waitForImages(frameDoc)
+    await new Promise<void>((r) => window.setTimeout(r, 300))
+
+    const pageEl = frameDoc.querySelector('.page')
+    const target = (pageEl ?? frameDoc.body) as HTMLElement
+    const width = Math.max(target.scrollWidth, 794)
+
+    const html2pdf = (await import('html2pdf.js')).default
+    return (await html2pdf()
+      .set({
+        margin: [10, 10, 10, 10],
+        filename: downloadFilename,
+        image: { type: 'jpeg', quality: 0.96 },
+        html2canvas: {
+          scale: 2,
+          useCORS: true,
+          logging: false,
+          width,
+          windowWidth: width,
+          scrollX: 0,
+          scrollY: 0,
+        },
+        jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
+        pagebreak: { mode: ['avoid-all', 'css', 'legacy'] },
+      })
+      .from(target)
+      .outputPdf('blob')) as Blob
+  } finally {
+    URL.revokeObjectURL(url)
+    iframe.remove()
+  }
+}
+
 /**
- * Email attachment — the same printable HTML file as the Billing PDF button (blob URL), not a rasterized copy.
+ * Converts the Billing PDF HTML blob to a real PDF (Chrome print on Vercel; browser fallback locally).
  */
+async function clientDocumentHtmlBlobToPdfBlob(htmlBlob: Blob, downloadFilename: string): Promise<Blob> {
+  const { data: sessionData } = await supabase.auth.getSession()
+  const token = sessionData.session?.access_token
+
+  if (token) {
+    try {
+      const htmlBase64 = await blobToBase64(htmlBlob)
+      const res = await fetch('/api/render-client-document-pdf', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ html_base64: htmlBase64 }),
+      })
+      if (res.ok) {
+        const json = (await res.json()) as { pdf_base64?: string }
+        if (json.pdf_base64) return base64ToPdfBlob(json.pdf_base64)
+      }
+    } catch {
+      /* use browser fallback */
+    }
+  }
+
+  return clientDocumentHtmlBlobToPdfBlobBrowser(htmlBlob, downloadFilename)
+}
+
+/** Email attachment — same HTML as Billing PDF, converted to PDF. */
 export async function createBillingStatementPdfAttachment(
   doc: FirmInvoiceDocument,
 ): Promise<{ filename: string; content: string }> {
@@ -360,15 +475,16 @@ export async function createBillingStatementPdfAttachment(
   if (!bs) throw new Error('billing_statement_not_issued')
   if (!doc.lines.length) throw new Error('billing_document_no_lines')
 
-  const blob =
+  const htmlBlob =
     getRememberedClientDocumentHtmlBlob(doc.invoice.id, 'billing_statement') ??
     createClientDocumentHtmlBlob(doc, 'billing_statement')
-  const filename = `Billing-${bs}.html`
-  const content = await blobToBase64(blob)
+  const filename = `Billing-${bs}.pdf`
+  const pdfBlob = await clientDocumentHtmlBlobToPdfBlob(htmlBlob, filename)
+  const content = await blobToBase64(pdfBlob)
   return { filename, content }
 }
 
-/** Formal invoice / receipt — same printable HTML as Receipt PDF download. */
+/** Formal invoice / receipt PDF for client email. */
 export async function createInvoicePdfAttachment(
   doc: FirmInvoiceDocument,
 ): Promise<{ filename: string; content: string }> {
@@ -376,10 +492,11 @@ export async function createInvoicePdfAttachment(
   if (!inv) throw new Error('invoice_not_issued')
   if (!doc.lines.length) throw new Error('billing_document_no_lines')
 
-  const blob =
+  const htmlBlob =
     getRememberedClientDocumentHtmlBlob(doc.invoice.id, 'invoice') ??
     createClientDocumentHtmlBlob(doc, 'invoice')
-  const filename = `Invoice-${inv}.html`
-  const content = await blobToBase64(blob)
+  const filename = `Invoice-${inv}.pdf`
+  const pdfBlob = await clientDocumentHtmlBlobToPdfBlob(htmlBlob, filename)
+  const content = await blobToBase64(pdfBlob)
   return { filename, content }
 }

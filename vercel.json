@@ -1,4 +1,10 @@
 {
+  "functions": {
+    "api/render-client-document-pdf.ts": {
+      "maxDuration": 60,
+      "memory": 1024
+    }
+  },
   "rewrites": [
     {
       "source": "/(.*)",
