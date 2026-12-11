@@ -1,6 +1,6 @@
-import { type ReactNode, useMemo, useState } from 'react'
+import { type ChangeEvent, type ReactNode, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowRight, Receipt, Plus } from 'lucide-react'
+import { ArrowRight, Paperclip, Receipt, Plus, X } from 'lucide-react'
 import { Alert } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -18,6 +18,13 @@ import { formatMoney } from '@/lib/money'
 import { formatUserError } from '@/lib/user-messages'
 import { supabase } from '@/lib/supabase'
 import { cn } from '@/lib/utils'
+import {
+  downloadExpenseReceipt,
+  expenseReceiptAcceptAttr,
+  fetchExpenseAttachments,
+  uploadExpenseReceipt,
+  validateExpenseReceiptFile,
+} from '@/features/expenses/expense-receipt-api'
 
 type ExpenseStatus = 'draft' | 'submitted' | 'approved' | 'rejected'
 type FilterKey = 'all' | 'pending' | 'ready' | 'paid'
@@ -34,6 +41,7 @@ type ExpenseRow = {
   status: ExpenseStatus
   paid_on: string | null
   invoice_line_id: string | null
+  receipt_reference: string | null
   matters?: { reference_number: string; title: string } | null
   category_id: string | null
 }
@@ -60,6 +68,9 @@ export function ExpensesPanel({ firmId, matterId }: { firmId: string; matterId?:
   const [busy, setBusy] = useState(false)
   const [filter, setFilter] = useState<FilterKey>('all')
   const [currencyFilter, setCurrencyFilter] = useState(defaultCurrency)
+  const [receiptFiles, setReceiptFiles] = useState<File[]>([])
+  const draftReceiptInputRef = useRef<HTMLInputElement>(null)
+  const [draftAttachExpenseId, setDraftAttachExpenseId] = useState<string | null>(null)
   const [form, setForm] = useState(() => ({
     matter_id: matterId ?? '',
     category_id: '',
@@ -69,6 +80,7 @@ export function ExpensesPanel({ firmId, matterId }: { firmId: string; matterId?:
     expense_date: new Date().toISOString().slice(0, 10),
     billable: true,
     currency: defaultCurrency,
+    receipt_reference: '',
   }))
 
   const categoriesQuery = useQuery({
@@ -103,7 +115,7 @@ export function ExpensesPanel({ firmId, matterId }: { firmId: string; matterId?:
       let q = supabase
         .from('expenses')
         .select(
-          'id, matter_id, category_id, expense_date, vendor, description, amount, currency, billable, status, paid_on, invoice_line_id',
+          'id, matter_id, category_id, expense_date, vendor, description, amount, currency, billable, status, paid_on, invoice_line_id, receipt_reference',
         )
         .eq('firm_id', firmId)
         .order('expense_date', { ascending: false })
@@ -122,6 +134,24 @@ export function ExpensesPanel({ firmId, matterId }: { firmId: string; matterId?:
     },
   })
 
+  const expenseIds = useMemo(() => (expensesQuery.data ?? []).map((r) => r.id), [expensesQuery.data])
+
+  const attachmentsQuery = useQuery({
+    queryKey: ['expense-attachments', firmId, expenseIds],
+    enabled: hasPermission('expense.read') && expenseIds.length > 0,
+    queryFn: () => fetchExpenseAttachments(firmId, expenseIds),
+  })
+
+  const attachmentsByExpense = useMemo(() => {
+    const map = new Map<string, Awaited<ReturnType<typeof fetchExpenseAttachments>>>()
+    for (const row of attachmentsQuery.data ?? []) {
+      const list = map.get(row.expense_id) ?? []
+      list.push(row)
+      map.set(row.expense_id, list)
+    }
+    return map
+  }, [attachmentsQuery.data])
+
   const createExpense = async () => {
     const mid = matterId ?? form.matter_id
     const amount = Number(form.amount)
@@ -137,9 +167,17 @@ export function ExpensesPanel({ firmId, matterId }: { firmId: string; matterId?:
       setError('Description is required.')
       return
     }
+    for (const file of receiptFiles) {
+      const issue = validateExpenseReceiptFile(file)
+      if (issue) {
+        setError(issue)
+        return
+      }
+    }
+
     setBusy(true)
     setError(null)
-    const { error: cErr } = await supabase.rpc('create_expense', {
+    const { data: expenseId, error: cErr } = await supabase.rpc('create_expense', {
       p_firm_id: firmId,
       p_matter_id: mid,
       p_description: form.description.trim(),
@@ -149,13 +187,75 @@ export function ExpensesPanel({ firmId, matterId }: { firmId: string; matterId?:
       p_category_id: form.category_id || undefined,
       p_billable: form.billable,
       p_currency: normalizeCurrencyCode(form.currency),
+      p_receipt_reference: form.receipt_reference.trim() || undefined,
     })
-    setBusy(false)
-    if (cErr) setError(formatUserError(cErr, 'Could not save this expense.'))
-    else {
-      setForm((s) => ({ ...s, vendor: '', description: '', amount: '' }))
-      await queryClient.invalidateQueries({ queryKey: ['expenses', firmId] })
+    if (cErr) {
+      setBusy(false)
+      setError(formatUserError(cErr, 'Could not save this expense.'))
+      return
     }
+
+    const id = expenseId as string | null
+    if (id && receiptFiles.length) {
+      try {
+        for (const file of receiptFiles) {
+          await uploadExpenseReceipt({ firmId, expenseId: id, file })
+        }
+      } catch (e) {
+        setBusy(false)
+        setError(formatUserError(e, 'Expense saved but a receipt could not be attached.'))
+        await queryClient.invalidateQueries({ queryKey: ['expenses', firmId] })
+        await queryClient.invalidateQueries({ queryKey: ['expense-attachments', firmId] })
+        return
+      }
+    }
+
+    setBusy(false)
+    setForm((s) => ({ ...s, vendor: '', description: '', amount: '', receipt_reference: '' }))
+    setReceiptFiles([])
+    await queryClient.invalidateQueries({ queryKey: ['expenses', firmId] })
+    await queryClient.invalidateQueries({ queryKey: ['expense-attachments', firmId] })
+  }
+
+  const attachReceiptToDraft = async (expenseId: string, file: File) => {
+    const issue = validateExpenseReceiptFile(file)
+    if (issue) {
+      setError(issue)
+      return
+    }
+    setBusy(true)
+    setError(null)
+    try {
+      await uploadExpenseReceipt({ firmId, expenseId, file })
+      await queryClient.invalidateQueries({ queryKey: ['expense-attachments', firmId] })
+    } catch (e) {
+      setError(formatUserError(e, 'Could not attach receipt.'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const onNewReceiptFiles = (files: FileList | null) => {
+    if (!files?.length) return
+    const next: File[] = []
+    for (const file of files) {
+      const issue = validateExpenseReceiptFile(file)
+      if (issue) {
+        setError(issue)
+        continue
+      }
+      next.push(file)
+    }
+    if (next.length) setReceiptFiles((prev) => [...prev, ...next])
+  }
+
+  const onDraftReceiptPicked = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    const expenseId = draftAttachExpenseId
+    setDraftAttachExpenseId(null)
+    if (!file || !expenseId) return
+    await attachReceiptToDraft(expenseId, file)
   }
 
   const submit = async (id: string) => {
@@ -232,6 +332,13 @@ export function ExpensesPanel({ firmId, matterId }: { firmId: string; matterId?:
           {(expensesQuery.error as Error).message.includes('schema')
             ? 'Apply migration 20251201000001_phase6_expenses_cashbook.sql.'
             : (expensesQuery.error as Error).message}
+        </Alert>
+      ) : null}
+      {attachmentsQuery.error ? (
+        <Alert variant="error">
+          {(attachmentsQuery.error as Error).message.includes('expense_attachments')
+            ? 'Apply migration 20261211100000_expense_receipt_attachments.sql for receipt uploads.'
+            : (attachmentsQuery.error as Error).message}
         </Alert>
       ) : null}
 
@@ -334,6 +441,57 @@ export function ExpensesPanel({ firmId, matterId }: { firmId: string; matterId?:
               </Field>
             </FormSection>
 
+            <FormSection title="Receipt" className="mt-4">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field label="Receipt / OR no.">
+                  <Input
+                    placeholder="e.g. OR-12345"
+                    value={form.receipt_reference}
+                    onChange={(e) => setForm((s) => ({ ...s, receipt_reference: e.target.value }))}
+                  />
+                  <p className="mt-1 text-[10px] text-muted">Number printed on the vendor receipt.</p>
+                </Field>
+                <Field label="Attach file">
+                  <label className="flex h-full min-h-[4.5rem] cursor-pointer flex-col justify-center gap-1 rounded-lg border border-dashed border-border/80 bg-warm-ivory/20 px-3 py-2 text-sm hover:border-slate-teal/40">
+                    <span className="flex items-center gap-2 text-midnight-navy">
+                      <Paperclip className="h-4 w-4 shrink-0 text-muted-gold" aria-hidden />
+                      PDF or image · 10 MB
+                    </span>
+                    <input
+                      type="file"
+                      className="sr-only"
+                      accept={expenseReceiptAcceptAttr()}
+                      multiple
+                      onChange={(e) => {
+                        onNewReceiptFiles(e.target.files)
+                        e.target.value = ''
+                      }}
+                    />
+                  </label>
+                </Field>
+              </div>
+              {receiptFiles.length ? (
+                <ul className="space-y-1.5">
+                  {receiptFiles.map((file, idx) => (
+                    <li
+                      key={`${file.name}-${idx}`}
+                      className="flex items-center justify-between gap-2 rounded-md border border-border/60 bg-surface/80 px-2 py-1.5 text-xs"
+                    >
+                      <span className="truncate text-midnight-navy">{file.name}</span>
+                      <button
+                        type="button"
+                        className="shrink-0 text-muted hover:text-destructive"
+                        aria-label={`Remove ${file.name}`}
+                        onClick={() => setReceiptFiles((prev) => prev.filter((_, i) => i !== idx))}
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </FormSection>
+
             <div className="mt-4 flex items-center justify-between gap-3 rounded-lg border border-border/70 bg-surface/80 px-3 py-2.5">
               <label className="flex cursor-pointer items-center gap-2 text-sm text-midnight-navy">
                 <input
@@ -361,8 +519,16 @@ export function ExpensesPanel({ firmId, matterId }: { firmId: string; matterId?:
           </div>
           <div className="ledger-toolbar">
             <SegmentedControl options={FILTER_OPTIONS} value={filter} onChange={setFilter} />
-            <span className="text-xs text-muted">Receipt attachments — coming later</span>
+            <span className="hidden text-xs text-muted sm:inline">Open receipts from the description column</span>
           </div>
+
+          <input
+            ref={draftReceiptInputRef}
+            type="file"
+            className="sr-only"
+            accept={expenseReceiptAcceptAttr()}
+            onChange={(e) => void onDraftReceiptPicked(e)}
+          />
 
           {expensesQuery.isLoading ? (
             <p className="p-8 text-sm text-muted">Loading…</p>
@@ -403,7 +569,26 @@ export function ExpensesPanel({ firmId, matterId }: { firmId: string; matterId?:
                       <td>
                         <span className="text-midnight-navy">{r.description}</span>
                         {r.vendor ? <span className="block text-xs text-muted">{r.vendor}</span> : null}
+                        {r.receipt_reference ? (
+                          <span className="block text-xs text-muted">Receipt no. {r.receipt_reference}</span>
+                        ) : null}
                         {!r.billable ? <span className="mt-0.5 block text-[10px] uppercase tracking-wide text-muted">Internal</span> : null}
+                        {(attachmentsByExpense.get(r.id) ?? []).length ? (
+                          <ul className="mt-1.5 space-y-0.5">
+                            {(attachmentsByExpense.get(r.id) ?? []).map((a) => (
+                              <li key={a.id}>
+                                <button
+                                  type="button"
+                                  className="inline-flex max-w-full items-center gap-1 truncate text-xs font-medium text-slate-teal hover:underline"
+                                  onClick={() => void downloadExpenseReceipt(a.storage_path, a.file_name)}
+                                >
+                                  <Paperclip className="h-3 w-3 shrink-0" aria-hidden />
+                                  {a.file_name}
+                                </button>
+                              </li>
+                            ))}
+                          </ul>
+                        ) : null}
                       </td>
                       <td>
                         <div className="flex flex-col items-start gap-1">
@@ -417,6 +602,19 @@ export function ExpensesPanel({ firmId, matterId }: { firmId: string; matterId?:
                       <td className="text-right text-base font-semibold tabular-nums">{formatMoney(Number(r.amount), r.currency)}</td>
                       <td className="text-right">
                         <div className="flex flex-wrap justify-end gap-1">
+                          {r.status === 'draft' && hasPermission('expense.create') ? (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="ghost"
+                              onClick={() => {
+                                setDraftAttachExpenseId(r.id)
+                                draftReceiptInputRef.current?.click()
+                              }}
+                            >
+                              <Paperclip className="h-3.5 w-3.5" /> Receipt
+                            </Button>
+                          ) : null}
                           {r.status === 'draft' && hasPermission('expense.submit') ? (
                             <Button type="button" size="sm" variant="secondary" onClick={() => void submit(r.id)}>
                               Submit

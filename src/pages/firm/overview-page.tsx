@@ -16,7 +16,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts'
-import { BadgeDollarSign, Briefcase, Clock, Timer, UserPlus, Users, type LucideIcon } from 'lucide-react'
+import { BadgeDollarSign, Briefcase, Clock, Receipt, Timer, UserPlus, Users, type LucideIcon } from 'lucide-react'
 import { CurrencyFilter } from '@/components/ui/currency-filter'
 import { normalizeCurrencyCode } from '@/lib/currencies'
 import { sumInCurrency } from '@/lib/currency-aggregate'
@@ -60,6 +60,8 @@ type OverviewData = {
   billingIssuedCount: number
   paidWithInvoiceCount: number
   financialCurrencies: string[]
+  expenseInReviewCount: number | null
+  expenseReadyToBillAmount: number | null
 }
 
 function isBillingIssuedToClient(row: {
@@ -203,6 +205,29 @@ export function OverviewPage() {
         expenses: financialMap.get(k)!.expenses,
       }))
 
+      let expenseInReviewCount: number | null = null
+      let expenseReadyToBillAmount: number | null = null
+
+      if (canExpense) {
+        const { data: expenseStatusRows, error: expenseStatusErr } = await supabase
+          .from('expenses')
+          .select('amount, currency, status, billable, invoice_line_id')
+          .eq('firm_id', firmId!)
+        if (!expenseStatusErr && expenseStatusRows) {
+          for (const r of expenseStatusRows) financialCurrencies.add(normalizeCurrencyCode(r.currency))
+          expenseInReviewCount = expenseStatusRows.filter((r) => r.status === 'submitted' || r.status === 'draft').length
+          const readyRows = expenseStatusRows.filter(
+            (r) => r.billable && r.status === 'approved' && !r.invoice_line_id,
+          )
+          expenseReadyToBillAmount = sumInCurrency(
+            readyRows,
+            currency,
+            (r) => Number(r.amount),
+            (r) => r.currency,
+          )
+        }
+      }
+
       let outstandingAmount: number | null = null
       let unbilledAmount: number | null = null
       let billingIssuedAmount: number | null = null
@@ -297,6 +322,8 @@ export function OverviewPage() {
         billingIssuedCount,
         paidWithInvoiceCount,
         financialCurrencies: [...financialCurrencies].sort(),
+        expenseInReviewCount,
+        expenseReadyToBillAmount,
       }
     },
   })
@@ -341,6 +368,17 @@ export function OverviewPage() {
     () => (data?.financialPreview ?? []).some((m) => m.revenue > 0 || m.expenses > 0),
     [data?.financialPreview],
   )
+  const expenseCardValue =
+    canExpense && data?.expenseInReviewCount != null ? String(data.expenseInReviewCount) : loading ? '—' : '—'
+  const expenseCardHint =
+    canExpense && data?.expenseReadyToBillAmount != null
+      ? [
+          `${data.expenseInReviewCount ?? 0} draft or in review`,
+          data.expenseReadyToBillAmount > 0
+            ? `${formatMoney(data.expenseReadyToBillAmount, currency)} ready to bill`
+            : 'Nothing approved to bill yet',
+        ].join(' · ')
+      : 'Requires expense.read'
 
   return (
     <>
@@ -359,7 +397,7 @@ export function OverviewPage() {
             </Alert>
           ) : null}
 
-          {canBilling || canCashbook ? (
+          {canBilling || canCashbook || canExpense ? (
             <CurrencyFilter
               value={currencyFilter}
               currencies={data?.financialCurrencies ?? [defaultCurrency]}
@@ -368,7 +406,7 @@ export function OverviewPage() {
             />
           ) : null}
 
-          <div className="grid auto-rows-fr gap-4 grid-cols-1 min-[520px]:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6">
+          <div className="grid auto-rows-fr gap-4 grid-cols-1 min-[520px]:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 min-[1400px]:grid-cols-7">
             <KpiCard
               icon={Briefcase}
               label="Active matters"
@@ -419,6 +457,15 @@ export function OverviewPage() {
               linkLabel={canBilling ? 'Financial overview' : undefined}
               hint={canBilling ? paidHint : 'Requires billing.read'}
               accent="teal"
+            />
+            <KpiCard
+              icon={Receipt}
+              label="Expenses"
+              value={expenseCardValue}
+              href={canExpense ? `/app/${firmId}/expenses` : undefined}
+              linkLabel={canExpense ? 'Expense register' : undefined}
+              hint={expenseCardHint}
+              accent="gold"
             />
           </div>
 
@@ -599,6 +646,13 @@ export function OverviewPage() {
                   detail="Draft invoices and record payments"
                   to={`/app/${firmId}/billing`}
                   show={canBilling}
+                />
+                <ActionRow
+                  icon={Receipt}
+                  title="Expenses"
+                  detail="Receipts, approvals, and disbursements"
+                  to={`/app/${firmId}/expenses`}
+                  show={canExpense}
                 />
                 {!canTime && !canBilling ? (
                   <ActionRow icon={Clock} title="Time & billing" detail="Requires time or billing permissions" show={false} phase />

@@ -1172,9 +1172,27 @@ export interface Database {
           status: ExpenseStatus
           invoice_line_id: string | null
           paid_on: string | null
+          receipt_reference: string | null
           created_by: string | null
           created_at: string
           updated_at: string
+        }
+        Insert: never
+        Update: never
+        Relationships: []
+      }
+      expense_attachments: {
+        Row: {
+          id: string
+          firm_id: string
+          expense_id: string
+          file_name: string
+          storage_path: string
+          byte_size: number
+          mime_type: string | null
+          upload_status: string
+          uploaded_by: string | null
+          created_at: string
         }
         Insert: never
         Update: never
@@ -2160,8 +2178,35 @@ export interface Database {
           p_category_id?: string | null
           p_billable?: boolean
           p_currency?: string | null
+          p_receipt_reference?: string | null
         }
         Returns: string
+      }
+      update_expense_receipt_reference: {
+        Args: {
+          p_firm_id: string
+          p_expense_id: string
+          p_receipt_reference: string
+        }
+        Returns: undefined
+      }
+      register_expense_receipt_upload: {
+        Args: {
+          p_firm_id: string
+          p_expense_id: string
+          p_file_name: string
+          p_byte_size: number
+          p_mime_type?: string | null
+        }
+        Returns: Json
+      }
+      complete_expense_receipt_upload: {
+        Args: {
+          p_firm_id: string
+          p_attachment_id: string
+          p_success?: boolean
+        }
+        Returns: undefined
       }
       submit_expense: {
         Args: { p_firm_id: string; p_expense_id: string }
