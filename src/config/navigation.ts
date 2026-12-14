@@ -33,6 +33,8 @@ export interface NavItem {
   permissionsAny?: string[]
   /** Show only when the member has one of these firm role codes (e.g. managing_partner). */
   rolesAny?: string[]
+  /** NavLink `end` — use when another item’s path extends this one (e.g. expenses vs expenses/approval). */
+  matchEnd?: boolean
   phaseAvailable: NavPhase
   children?: NavItem[]
 }
@@ -165,6 +167,7 @@ export const NAV_GROUPS: NavGroup[] = [
         path: 'expenses',
         icon: Wallet,
         permission: 'expense.read',
+        matchEnd: true,
         phaseAvailable: 6,
       },
       {

@@ -138,6 +138,7 @@ export function Sidebar({
                     <li key={item.id}>
                       <NavLink
                         to={`${base}/${item.path}`}
+                        end={item.matchEnd}
                         onClick={onMobileClose}
                         className={({ isActive }) =>
                           cn(
