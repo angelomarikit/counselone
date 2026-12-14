@@ -31,6 +31,8 @@ export interface NavItem {
   permission?: string
   /** Show nav when user has any listed permission */
   permissionsAny?: string[]
+  /** Show only when the member has one of these firm role codes (e.g. managing_partner). */
+  rolesAny?: string[]
   phaseAvailable: NavPhase
   children?: NavItem[]
 }
@@ -163,6 +165,15 @@ export const NAV_GROUPS: NavGroup[] = [
         path: 'expenses',
         icon: Wallet,
         permission: 'expense.read',
+        phaseAvailable: 6,
+      },
+      {
+        id: 'expense-approval',
+        label: 'Expense approval',
+        path: 'expenses/approval',
+        icon: ClipboardList,
+        permission: 'expense.approve',
+        rolesAny: ['managing_partner', 'firm_admin'],
         phaseAvailable: 6,
       },
       {

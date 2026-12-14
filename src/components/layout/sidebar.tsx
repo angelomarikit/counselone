@@ -18,7 +18,7 @@ export function Sidebar({
   onMobileClose: () => void
 }) {
   const { firmId } = useParams<{ firmId: string }>()
-  const { firm, hasPermission } = useFirm()
+  const { firm, hasPermission, roleCodes } = useFirm()
   const { canAccessFeature, query: planQuery } = useFirmPlanEntitlements(firmId)
   const logoSrc = firm?.logo_url
     ? `${firm.logo_url}${firm.logo_url.includes('?') ? '&' : '?'}v=${encodeURIComponent(firm.updated_at)}`
@@ -76,9 +76,12 @@ export function Sidebar({
               <ul className="space-y-0.5">
                 {group.items.map((item) => {
                   const available = isNavItemAvailable(item)
-                  const permitted = item.permissionsAny?.length
+                  const permissionOk = item.permissionsAny?.length
                     ? item.permissionsAny.some((code) => hasPermission(code))
                     : !item.permission || hasPermission(item.permission)
+                  const rolesOk =
+                    !item.rolesAny?.length || item.rolesAny.some((code) => roleCodes.includes(code))
+                  const permitted = permissionOk && rolesOk
                   const planFeature = NAV_ITEM_PLAN_FEATURE[item.id]
                   const planAllowed =
                     !planFeature || planQuery.isLoading || canAccessFeature(planFeature)

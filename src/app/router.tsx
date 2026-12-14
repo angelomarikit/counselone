@@ -36,6 +36,7 @@ import { CalendarPage } from '@/pages/firm/calendar/calendar-page'
 import { TimePage } from '@/pages/firm/time/time-page'
 import { BillingPage } from '@/pages/firm/billing/billing-page'
 import { ExpensesPage } from '@/pages/firm/expenses/expenses-page'
+import { ExpenseApprovalPage } from '@/pages/firm/expenses/expense-approval-page'
 import { CashbookPage } from '@/pages/firm/cashbook/cashbook-page'
 import { FinanceOverviewPage } from '@/pages/firm/finance/finance-overview-page'
 import { FinanceInvoicesPage } from '@/pages/firm/finance/finance-invoices-page'
@@ -126,6 +127,7 @@ export const router = createBrowserRouter([
           { path: 'time', element: <TimePage /> },
           { path: 'billing', element: <BillingPage /> },
           { path: 'expenses', element: <ExpensesPage /> },
+          { path: 'expenses/approval', element: <ExpenseApprovalPage /> },
           { path: 'finance/overview', element: <FinanceOverviewPage /> },
           { path: 'finance/invoices', element: <FinanceInvoicesPage /> },
           { path: 'finance/payments', element: <FinancePaymentsPage /> },

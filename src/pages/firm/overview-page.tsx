@@ -103,7 +103,7 @@ function formatMonthLabel(ym: string) {
 
 export function OverviewPage() {
   const { firmId } = useParams<{ firmId: string }>()
-  const { firm, hasPermission } = useFirm()
+  const { firm, hasPermission, canAccessExpenseApproval } = useFirm()
   const canBilling = hasPermission('billing.read')
   const canTime = hasPermission('time.read')
   const canExpense = hasPermission('expense.read')
@@ -462,8 +462,20 @@ export function OverviewPage() {
               icon={Receipt}
               label="Expenses"
               value={expenseCardValue}
-              href={canExpense ? `/app/${firmId}/expenses` : undefined}
-              linkLabel={canExpense ? 'Expense register' : undefined}
+              href={
+                canAccessExpenseApproval && hasPermission('expense.approve') && (data?.expenseInReviewCount ?? 0) > 0
+                  ? `/app/${firmId}/expenses/approval`
+                  : canExpense
+                    ? `/app/${firmId}/expenses`
+                    : undefined
+              }
+              linkLabel={
+                canAccessExpenseApproval && hasPermission('expense.approve') && (data?.expenseInReviewCount ?? 0) > 0
+                  ? 'Approve queue'
+                  : canExpense
+                    ? 'Expense register'
+                    : undefined
+              }
               hint={expenseCardHint}
               accent="gold"
             />

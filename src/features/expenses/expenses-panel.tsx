@@ -62,7 +62,7 @@ const FILTER_OPTIONS: { value: FilterKey; label: string }[] = [
 
 export function ExpensesPanel({ firmId, matterId }: { firmId: string; matterId?: string }) {
   const queryClient = useQueryClient()
-  const { hasPermission, firm } = useFirm()
+  const { hasPermission, firm, canAccessExpenseApproval } = useFirm()
   const defaultCurrency = normalizeCurrencyCode(firm?.default_currency)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -620,7 +620,7 @@ export function ExpensesPanel({ firmId, matterId }: { firmId: string; matterId?:
                               Submit
                             </Button>
                           ) : null}
-                          {r.status === 'submitted' && hasPermission('expense.approve') ? (
+                          {r.status === 'submitted' && canAccessExpenseApproval && hasPermission('expense.approve') ? (
                             <>
                               <Button type="button" size="sm" onClick={() => void review(r.id, true)}>
                                 Approve
