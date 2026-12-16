@@ -13,8 +13,7 @@ import { useFirm } from '@/features/firms/firm-provider'
 import { CurrencyFilter } from '@/components/ui/currency-filter'
 import { normalizeCurrencyCode } from '@/lib/currencies'
 import { sumInCurrency, uniqueCurrencyCodes } from '@/lib/currency-aggregate'
-import { BillingAmountDual } from '@/lib/billing-currency-display'
-import { useBillingDisplayFx } from '@/features/billing/use-billing-display-fx'
+import { BillingAmountDual, billingFxLockFromInvoice } from '@/lib/billing-currency-display'
 import { formatMoney } from '@/lib/money'
 import { resendClientInvoiceNotification } from '@/features/finance/billing-notifications-api'
 import {
@@ -61,6 +60,9 @@ type InvoiceRow = {
   tax_amount: number
   total: number
   amount_paid: number
+  billing_fx_quote_currency?: string | null
+  billing_fx_rate?: number | null
+  billing_fx_locked_on?: string | null
   due_date?: string | null
   matters?: { reference_number: string; title: string } | null
 }
@@ -157,7 +159,7 @@ export function BillingPanel({
       const { data, error: qErr } = await supabase
         .from('invoices')
         .select(
-          'id, matter_id, status, invoice_number, billing_statement_number, currency, tax_amount, total, amount_paid, due_date',
+          'id, matter_id, status, invoice_number, billing_statement_number, currency, tax_amount, total, amount_paid, due_date, billing_fx_quote_currency, billing_fx_rate, billing_fx_locked_on, billing_statement_issued_at',
         )
         .eq('firm_id', firmId)
         .order('created_at', { ascending: false })
@@ -512,32 +514,6 @@ export function BillingPanel({
   }, [invoicesQuery.data, currencyFilter])
 
   const invoices = invoicesQuery.data ?? []
-  const filteredInvoiceCurrencies = useMemo(() => {
-    const filter = normalizeCurrencyCode(currencyFilter)
-    return invoices.filter((i) => normalizeCurrencyCode(i.currency) === filter).map((i) => i.currency)
-  }, [invoices, currencyFilter])
-
-  /** Live FX into firm default (e.g. PHP); refreshes when the billing currency filter changes visible rows. */
-  const fx = useBillingDisplayFx({
-    invoiceCurrencies: filteredInvoiceCurrencies,
-    displayCurrency: defaultCurrency,
-    manualUsdToPhp: firm?.usd_to_php_display_rate,
-  })
-
-  const dualCurrency = useMemo(
-    () => ({
-      displayCurrency: defaultCurrency,
-      rates: fx.rates,
-    }),
-    [defaultCurrency, fx.rates],
-  )
-
-  const showUsdPhpRateHint = useMemo(() => {
-    const filter = normalizeCurrencyCode(currencyFilter)
-    if (filter !== 'USD' || defaultCurrency === 'USD') return false
-    if (!filteredInvoiceCurrencies.length) return false
-    return !fx.rates.USD && !fx.isLoading
-  }, [currencyFilter, defaultCurrency, filteredInvoiceCurrencies.length, fx.rates.USD, fx.isLoading])
 
   const payable = invoices.filter((i) => i.status === 'issued' || i.status === 'partially_paid')
   const selectedPayment = payable.find((i) => i.id === paymentInvoiceId)
@@ -563,14 +539,9 @@ export function BillingPanel({
         onChange={setCurrencyFilter}
         className="mb-3"
       />
-      {fx.asOfLabel && fx.asOfLabel !== 'mixed' ? (
-        <p className="mb-3 text-xs text-muted">
-          Reference FX to {defaultCurrency} (display only, as of {fx.asOfLabel}).
-        </p>
-      ) : null}
-      {fx.asOfLabel === 'mixed' ? (
-        <p className="mb-3 text-xs text-muted">Reference FX to {defaultCurrency} (display only).</p>
-      ) : null}
+      <p className="mb-3 text-xs text-muted">
+        Issued billings show a {defaultCurrency} equivalent locked at issue date (rate stored on the invoice; it does not change).
+      </p>
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard label="Outstanding" value={formatMoney(stats.outstanding, stats.currency)} accent="gold" />
@@ -776,6 +747,7 @@ export function BillingPanel({
                 <tbody>
                   {invoices.map((inv) => {
                     const outstanding = Number(inv.total) - Number(inv.amount_paid)
+                    const fxLock = billingFxLockFromInvoice(inv)
                     return (
                       <tr key={inv.id}>
                         <td className="font-medium text-midnight-navy">
@@ -808,15 +780,14 @@ export function BillingPanel({
                           <BillingAmountDual
                             amount={Number(inv.total)}
                             currency={inv.currency}
-                            options={dualCurrency}
-                            secondaryClassName="text-muted font-normal"
+                            locked={fxLock}
                           />
                         </td>
                         <td className="max-w-[9.5rem] text-right text-sm tabular-nums leading-snug text-muted sm:max-w-none">
                           <BillingAmountDual
                             amount={Number(inv.amount_paid)}
                             currency={inv.currency}
-                            options={dualCurrency}
+                            locked={fxLock}
                             secondaryClassName="text-muted/80 font-normal"
                           />
                         </td>
@@ -825,7 +796,7 @@ export function BillingPanel({
                             <BillingAmountDual
                               amount={outstanding}
                               currency={inv.currency}
-                              options={dualCurrency}
+                              locked={fxLock}
                               className="font-medium text-warning"
                               secondaryClassName="font-normal text-warning/80"
                             />
@@ -963,15 +934,6 @@ export function BillingPanel({
       </Card>
 
       <p className="text-xs text-muted">
-        {showUsdPhpRateHint ? (
-          <>
-            Live USD→{defaultCurrency} rate unavailable — set an optional fallback under{' '}
-            <a href={`/app/${firmId}/settings`} className="font-medium text-slate-teal underline">
-              Firm settings
-            </a>
-            .{' '}
-          </>
-        ) : null}
         Billing emails attach a PDF matching Billing PDF layout. Compose to edit the message before sending.
         Emails send when Resend Edge secrets are set (otherwise they stay in the outbox).
       </p>

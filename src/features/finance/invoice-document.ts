@@ -25,6 +25,9 @@ const docSchema = z.object({
     issue_date: z.string().nullable(),
     due_date: z.string().nullable(),
     notes: z.string().nullable(),
+    billing_fx_quote_currency: z.string().nullable().optional(),
+    billing_fx_rate: z.union([money, z.null()]).optional(),
+    billing_fx_locked_on: z.string().nullable().optional(),
   }),
   lines: z.array(
     z.object({

@@ -1095,6 +1095,9 @@ export interface Database {
           issue_date: string | null
           due_date: string | null
           notes: string | null
+          billing_fx_quote_currency: string | null
+          billing_fx_rate: number | null
+          billing_fx_locked_on: string | null
           created_by: string | null
           created_at: string
           updated_at: string
@@ -2019,6 +2022,9 @@ export interface Database {
           p_due_date?: string | null
           p_notify_client?: boolean
           p_recipient_contact_ids?: string[] | null
+          p_billing_fx_quote_currency?: string | null
+          p_billing_fx_rate?: number | null
+          p_billing_fx_locked_on?: string | null
         }
         Returns: Json
       }
@@ -2061,7 +2067,13 @@ export interface Database {
         Returns: Json
       }
       ensure_billing_statement_number: {
-        Args: { p_firm_id: string; p_invoice_id: string }
+        Args: {
+          p_firm_id: string
+          p_invoice_id: string
+          p_billing_fx_quote_currency?: string | null
+          p_billing_fx_rate?: number | null
+          p_billing_fx_locked_on?: string | null
+        }
         Returns: Json
       }
       issue_invoice: {

@@ -1,4 +1,5 @@
 import type { FirmInvoiceDocument } from '@/features/finance/invoice-document'
+import { normalizeCurrencyCode } from '@/lib/currencies'
 import { formatMoney } from '@/lib/money'
 import { supabase } from '@/lib/supabase'
 
@@ -68,6 +69,20 @@ export function buildClientDocumentHtml(doc: FirmInvoiceDocument, kind: 'billing
 
   const totalLabel = kind === 'billing_statement' ? 'Amount due' : 'Total'
   const taxDisplay = taxAmount > 0 ? formatMoney(taxAmount, cur) : '—'
+
+  const fxQuote = doc.invoice.billing_fx_quote_currency?.trim() || null
+  const fxRate = doc.invoice.billing_fx_rate != null ? Number(doc.invoice.billing_fx_rate) : null
+  const fxLockedOn = doc.invoice.billing_fx_locked_on?.trim() || null
+  const fxEquivalentRow =
+    kind === 'billing_statement' && fxQuote && fxRate != null && fxRate > 0 && normalizeCurrencyCode(cur) !== normalizeCurrencyCode(fxQuote)
+      ? `<tr class="muted">
+        <td>Equivalent (${escapeHtml(fxQuote)})</td>
+        <td class="num">${escapeHtml(formatMoney(total * fxRate, fxQuote))}</td>
+      </tr>
+      <tr class="muted"><td colspan="2" style="font-size:10px;padding-top:2px">
+        Exchange rate locked ${escapeHtml(fxLockedOn ?? '')} (1 ${escapeHtml(cur)} = ${escapeHtml(String(fxRate))} ${escapeHtml(fxQuote)}) — reference for client payment
+      </td></tr>`
+      : ''
 
   const paidRows =
     kind === 'invoice' && amountPaid > 0
@@ -246,6 +261,7 @@ export function buildClientDocumentHtml(doc: FirmInvoiceDocument, kind: 'billing
               <td>${escapeHtml(totalLabel)}</td>
               <td class="num">${escapeHtml(formatMoney(total, cur))}</td>
             </tr>
+            ${fxEquivalentRow}
             ${paidRows}
             ${balanceRow}
           </table>
