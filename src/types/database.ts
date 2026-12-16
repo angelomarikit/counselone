@@ -2259,8 +2259,17 @@ export interface Database {
           p_vat_included?: boolean
           p_due_date?: string | null
           p_notes?: string | null
+          p_expense_ids?: string[] | null
         }
         Returns: string
+      }
+      delete_expense: {
+        Args: { p_firm_id: string; p_expense_id: string }
+        Returns: undefined
+      }
+      expense_auto_approve_on_create: {
+        Args: { p_firm_id: string }
+        Returns: boolean
       }
       update_draft_invoice_vat: {
         Args: { p_firm_id: string; p_invoice_id: string; p_vat_included: boolean }

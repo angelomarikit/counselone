@@ -1,6 +1,6 @@
 # Launch progress snapshot
 
-**Last updated:** 2026-12-03  
+**Last updated:** 2026-12-17  
 **How to score:** “Done” = production-ready (live DB, real data paths, deliverable email/filing where applicable), not UI-only or sample data.
 
 Update this file when a material milestone lands (migrations applied, email live, finance wired off sample, etc.).
@@ -32,7 +32,7 @@ Update this file when a material milestone lands (migrations applied, email live
 
 ## Full firm billing + BIR — **~94%**
 
-(Unchanged — separate track; not required to close SaaS platform launch.)
+Expense auto-approve (solo / MP / Firm Admin), unbilled delete, and manual billing expense checkboxes shipped in app + migration `20261217100000_expense_auto_approve_manual_billing.sql` (apply on Supabase for prod).
 
 ---
 

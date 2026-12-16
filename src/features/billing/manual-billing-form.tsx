@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select } from '@/components/ui/select'
 import { normalizeCurrencyCode } from '@/lib/currencies'
+import { sumInCurrency } from '@/lib/currency-aggregate'
 import { formatMoney } from '@/lib/money'
 import { formatUserError } from '@/lib/user-messages'
 import { issueBillingStatement } from '@/features/billing/billing-transaction-api'
@@ -50,6 +51,7 @@ export function ManualBillingForm({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [done, setDone] = useState<string | null>(null)
+  const [selectedExpenseIds, setSelectedExpenseIds] = useState<string[]>([])
 
   const mattersQuery = useQuery({
     queryKey: ['manual-billing-matters', firmId],
@@ -87,6 +89,31 @@ export function ManualBillingForm({
 
   const cur = normalizeCurrencyCode(currency)
 
+  const unbilledExpensesQuery = useQuery({
+    queryKey: ['unbilled-expenses-manual', firmId, matterId],
+    enabled: Boolean(matterId),
+    queryFn: async () => {
+      const { data, error: qErr } = await supabase
+        .from('expenses')
+        .select('id, expense_date, vendor, description, amount, currency')
+        .eq('firm_id', firmId)
+        .eq('matter_id', matterId)
+        .eq('billable', true)
+        .eq('status', 'approved')
+        .is('invoice_line_id', null)
+        .order('expense_date', { ascending: true })
+      if (qErr) throw qErr
+      return data ?? []
+    },
+  })
+
+  useEffect(() => {
+    const rows = unbilledExpensesQuery.data ?? []
+    setSelectedExpenseIds(
+      rows.filter((e) => normalizeCurrencyCode(e.currency) === cur).map((e) => e.id),
+    )
+  }, [matterId, cur, unbilledExpensesQuery.data])
+
   const subtotal = useMemo(
     () =>
       lines.reduce((sum, l) => {
@@ -96,6 +123,28 @@ export function ManualBillingForm({
       }, 0),
     [lines],
   )
+
+  const expenseSubtotal = useMemo(() => {
+    const rows = unbilledExpensesQuery.data ?? []
+    const selected = new Set(selectedExpenseIds)
+    return sumInCurrency(
+      rows.filter((e) => selected.has(e.id)),
+      cur,
+      (e) => Number(e.amount),
+      (e) => e.currency,
+    )
+  }, [unbilledExpensesQuery.data, selectedExpenseIds, cur])
+
+  const combinedSubtotal = subtotal + expenseSubtotal
+  const taxPreview = vat ? Math.round(combinedSubtotal * 0.12 * 100) / 100 : 0
+  const totalPreview = combinedSubtotal + taxPreview
+
+  const toggleExpense = (id: string, checked: boolean) => {
+    setSelectedExpenseIds((prev) => {
+      if (checked) return prev.includes(id) ? prev : [...prev, id]
+      return prev.filter((x) => x !== id)
+    })
+  }
 
   const updateLine = (key: string, patch: Partial<LineDraft>) =>
     setLines((prev) => prev.map((l) => (l.key === key ? { ...l, ...patch } : l)))
@@ -126,8 +175,12 @@ export function ManualBillingForm({
       }
       payloadLines.push({ description: desc, quantity: q, unit_price: p })
     }
-    if (!payloadLines.length || subtotal <= 0) {
-      setError('Add at least one line with an amount greater than zero.')
+    if (!payloadLines.length && selectedExpenseIds.length === 0) {
+      setError('Add at least one charge line or select billable expenses to include.')
+      return
+    }
+    if (combinedSubtotal <= 0) {
+      setError('Total amount must be greater than zero.')
       return
     }
     setBusy(true)
@@ -136,9 +189,10 @@ export function ManualBillingForm({
       p_matter_id: matterId,
       p_currency: cur,
       p_vat_included: vat,
-      p_lines: payloadLines,
+      p_lines: payloadLines.length ? payloadLines : [],
       p_due_date: dueDate || null,
       p_notes: notes.trim() || null,
+      p_expense_ids: selectedExpenseIds.length ? selectedExpenseIds : null,
     })
     setBusy(false)
     if (cErr || !data) {
@@ -261,6 +315,54 @@ export function ManualBillingForm({
           </Button>
         </div>
 
+        {matterId ? (
+          <div className="space-y-2 rounded-lg border border-border/70 bg-warm-ivory/25 p-4">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <p className="text-sm font-medium text-midnight-navy">Billable expenses</p>
+              <p className="text-xs text-muted">Approved, not yet on a statement · same currency as billing</p>
+            </div>
+            {unbilledExpensesQuery.isLoading ? (
+              <p className="text-sm text-muted">Loading expenses…</p>
+            ) : !(unbilledExpensesQuery.data ?? []).length ? (
+              <p className="text-sm text-muted">No approved unbilled expenses for this matter.</p>
+            ) : (
+              <ul className="divide-y divide-border/60 rounded-md border border-border/60 bg-surface/80">
+                {(unbilledExpensesQuery.data ?? []).map((e) => {
+                  const expenseCur = normalizeCurrencyCode(e.currency)
+                  const currencyMatch = expenseCur === cur
+                  const checked = selectedExpenseIds.includes(e.id)
+                  return (
+                    <li key={e.id} className="flex flex-wrap items-center gap-3 px-3 py-2 text-sm">
+                      <label
+                        className={`flex min-w-0 flex-1 cursor-pointer items-start gap-2 ${currencyMatch ? '' : 'opacity-60'}`}
+                      >
+                        <input
+                          type="checkbox"
+                          className="mt-0.5 size-4 accent-midnight-navy"
+                          checked={checked && currencyMatch}
+                          disabled={!currencyMatch}
+                          onChange={(ev) => toggleExpense(e.id, ev.target.checked)}
+                        />
+                        <span className="min-w-0">
+                          <span className="font-medium text-midnight-navy">{e.description}</span>
+                          {e.vendor ? <span className="block text-xs text-muted">{e.vendor}</span> : null}
+                          <span className="block text-xs text-muted">{e.expense_date}</span>
+                          {!currencyMatch ? (
+                            <span className="block text-xs text-amber-800/90">Currency {expenseCur} — switch billing currency to include</span>
+                          ) : null}
+                        </span>
+                      </label>
+                      <span className="shrink-0 font-semibold tabular-nums text-midnight-navy">
+                        {formatMoney(Number(e.amount), expenseCur)}
+                      </span>
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
+          </div>
+        ) : null}
+
         <div className="grid gap-4 lg:grid-cols-3">
           <div>
             <FieldLabel>Due date (optional)</FieldLabel>
@@ -287,10 +389,25 @@ export function ManualBillingForm({
             />
             Include 12% VAT
           </label>
-          <p className="text-sm text-muted">
-            Subtotal{' '}
-            <span className="text-lg font-semibold tabular-nums text-midnight-navy">{formatMoney(subtotal, cur)}</span>
-          </p>
+          <div className="text-right text-sm text-muted">
+            {expenseSubtotal > 0 ? (
+              <p>
+                Lines {formatMoney(subtotal, cur)} · Expenses {formatMoney(expenseSubtotal, cur)}
+              </p>
+            ) : null}
+            <p>
+              Subtotal{' '}
+              <span className="text-lg font-semibold tabular-nums text-midnight-navy">
+                {formatMoney(combinedSubtotal, cur)}
+              </span>
+            </p>
+            {vat ? (
+              <p className="text-xs">
+                VAT {formatMoney(taxPreview, cur)} · Total{' '}
+                <span className="font-semibold tabular-nums text-midnight-navy">{formatMoney(totalPreview, cur)}</span>
+              </p>
+            ) : null}
+          </div>
         </div>
 
         <div className="flex flex-wrap gap-2">

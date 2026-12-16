@@ -1,6 +1,6 @@
 import { type ChangeEvent, type ReactNode, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowRight, Paperclip, Receipt, Plus, X } from 'lucide-react'
+import { ArrowRight, Paperclip, Receipt, Plus, Trash2, X } from 'lucide-react'
 import { Alert } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -18,6 +18,10 @@ import { formatMoney } from '@/lib/money'
 import { formatUserError } from '@/lib/user-messages'
 import { supabase } from '@/lib/supabase'
 import { cn } from '@/lib/utils'
+import {
+  canAutoApproveExpensesOnCreate,
+  canDeleteExpenseRow,
+} from '@/features/expenses/expense-workflow-access'
 import {
   downloadExpenseReceipt,
   expenseReceiptAcceptAttr,
@@ -62,7 +66,23 @@ const FILTER_OPTIONS: { value: FilterKey; label: string }[] = [
 
 export function ExpensesPanel({ firmId, matterId }: { firmId: string; matterId?: string }) {
   const queryClient = useQueryClient()
-  const { hasPermission, firm, canAccessExpenseApproval } = useFirm()
+  const { hasPermission, firm, canAccessExpenseApproval, roleCodes } = useFirm()
+
+  const activeMembersQuery = useQuery({
+    queryKey: ['firm-active-member-count', firmId],
+    enabled: hasPermission('expense.read'),
+    queryFn: async () => {
+      const { count, error: qErr } = await supabase
+        .from('firm_memberships')
+        .select('id', { count: 'exact', head: true })
+        .eq('firm_id', firmId)
+        .eq('status', 'active')
+      if (qErr) throw qErr
+      return count ?? 0
+    },
+  })
+
+  const autoApproveOnCreate = canAutoApproveExpensesOnCreate(roleCodes, activeMembersQuery.data ?? 0)
   const defaultCurrency = normalizeCurrencyCode(firm?.default_currency)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -272,6 +292,18 @@ export function ExpensesPanel({ firmId, matterId }: { firmId: string; matterId?:
     else await queryClient.invalidateQueries({ queryKey: ['expenses', firmId] })
   }
 
+  const removeExpense = async (id: string) => {
+    if (!window.confirm('Delete this expense? This cannot be undone.')) return
+    setError(null)
+    const { error: dErr } = await supabase.rpc('delete_expense', { p_firm_id: firmId, p_expense_id: id })
+    if (dErr) setError(formatUserError(dErr, 'Could not delete this expense.'))
+    else {
+      await queryClient.invalidateQueries({ queryKey: ['expenses', firmId] })
+      await queryClient.invalidateQueries({ queryKey: ['expense-attachments', firmId] })
+      await queryClient.invalidateQueries({ queryKey: ['unbilled-expenses', firmId] })
+    }
+  }
+
   const markPaid = async (id: string) => {
     setError(null)
     const { error: pErr } = await supabase.rpc('mark_expense_paid', { p_firm_id: firmId, p_expense_id: id })
@@ -343,14 +375,28 @@ export function ExpensesPanel({ firmId, matterId }: { firmId: string; matterId?:
       ) : null}
 
       <div className="workflow-pipeline flex w-full items-center rounded-[var(--radius-panel)] border border-dashed border-border/90 bg-surface/60 px-4 py-3">
-        <span className="workflow-pipeline__step">Draft</span>
-        <ArrowRight className="h-3 w-3 shrink-0 text-muted-gold" aria-hidden />
-        <span className="workflow-pipeline__step">Submit</span>
-        <ArrowRight className="h-3 w-3 shrink-0 text-muted-gold" aria-hidden />
-        <span className="workflow-pipeline__step">Approve</span>
+        {autoApproveOnCreate ? (
+          <>
+            <span className="workflow-pipeline__step">Record</span>
+            <ArrowRight className="h-3 w-3 shrink-0 text-muted-gold" aria-hidden />
+            <span className="workflow-pipeline__step">Ready to bill</span>
+          </>
+        ) : (
+          <>
+            <span className="workflow-pipeline__step">Draft</span>
+            <ArrowRight className="h-3 w-3 shrink-0 text-muted-gold" aria-hidden />
+            <span className="workflow-pipeline__step">Submit</span>
+            <ArrowRight className="h-3 w-3 shrink-0 text-muted-gold" aria-hidden />
+            <span className="workflow-pipeline__step">Approve</span>
+          </>
+        )}
         <ArrowRight className="h-3 w-3 shrink-0 text-muted-gold" aria-hidden />
         <span className="workflow-pipeline__step">Pay &amp; invoice</span>
-        <span className="ml-auto hidden text-muted sm:inline">Approved billable items join draft invoices with time</span>
+        <span className="ml-auto hidden text-muted sm:inline">
+          {autoApproveOnCreate
+            ? 'Billable items appear on Billing and manual billing'
+            : 'Approved billable items join draft invoices with time'}
+        </span>
       </div>
 
       <CurrencyFilter
@@ -377,7 +423,11 @@ export function ExpensesPanel({ firmId, matterId }: { firmId: string; matterId?:
               </span>
               <div>
                 <h2 className="font-display text-lg font-semibold text-midnight-navy">New expense</h2>
-                <p className="text-xs text-muted">Save as draft — submit when ready for approval.</p>
+                <p className="text-xs text-muted">
+                  {autoApproveOnCreate
+                    ? 'Saved as approved — ready for billing (no approval step).'
+                    : 'Save as draft — submit when ready for approval.'}
+                </p>
               </div>
             </div>
 
@@ -503,7 +553,7 @@ export function ExpensesPanel({ firmId, matterId }: { firmId: string; matterId?:
                 Billable to client
               </label>
               <Button type="button" size="sm" loading={busy} onClick={() => void createExpense()}>
-                <Plus className="h-4 w-4" /> Save draft
+                <Plus className="h-4 w-4" /> {autoApproveOnCreate ? 'Save expense' : 'Save draft'}
               </Button>
             </div>
           </aside>
@@ -633,6 +683,11 @@ export function ExpensesPanel({ firmId, matterId }: { firmId: string; matterId?:
                           {r.status === 'approved' && !r.paid_on && hasPermission('expense.pay') ? (
                             <Button type="button" size="sm" variant="secondary" onClick={() => void markPaid(r.id)}>
                               Mark paid
+                            </Button>
+                          ) : null}
+                          {hasPermission('expense.create') && canDeleteExpenseRow({ status: r.status, invoiceLineId: r.invoice_line_id }) ? (
+                            <Button type="button" size="sm" variant="ghost" onClick={() => void removeExpense(r.id)}>
+                              <Trash2 className="h-3.5 w-3.5" /> Delete
                             </Button>
                           ) : null}
                         </div>

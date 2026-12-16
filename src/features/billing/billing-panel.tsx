@@ -636,6 +636,9 @@ export function BillingPanel({
                 ) : (
                   <p className="text-xs text-muted">Select a matter to load unbilled time and approved expenses.</p>
                 )}
+                <p className="text-xs text-muted">
+                  To choose specific expenses only, use <strong>Manual billing</strong> below.
+                </p>
                 <Button type="button" className="w-full" loading={busy} onClick={() => void createDraft()}>
                   Create draft billing
                 </Button>
@@ -690,6 +693,9 @@ export function BillingPanel({
               onCreated={async (invoiceId, issueNow) => {
                 await queryClient.invalidateQueries({ queryKey: ['invoices', firmId] })
                 await queryClient.invalidateQueries({ queryKey: ['firm-finance-invoices', firmId] })
+                await queryClient.invalidateQueries({ queryKey: ['expenses', firmId] })
+                await queryClient.invalidateQueries({ queryKey: ['unbilled-expenses', firmId] })
+                await queryClient.invalidateQueries({ queryKey: ['unbilled-expenses-manual', firmId] })
                 if (issueNow) void issueBillingThenCompose(invoiceId)
               }}
             />
