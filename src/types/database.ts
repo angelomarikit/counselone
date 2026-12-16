@@ -96,6 +96,7 @@ export interface Database {
           timezone: string
           logo_url: string | null
           brand_palette_id: string
+          usd_to_php_display_rate: number | null
           created_at: string
           updated_at: string
           created_by: string | null
@@ -111,6 +112,7 @@ export interface Database {
           timezone?: string
           logo_url?: string | null
           brand_palette_id?: string
+          usd_to_php_display_rate?: number | null
           created_by?: string | null
         }
         Update: {
@@ -121,6 +123,7 @@ export interface Database {
           timezone?: string
           logo_url?: string | null
           brand_palette_id?: string
+          usd_to_php_display_rate?: number | null
           status?: FirmStatus
         }
         Relationships: []

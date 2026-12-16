@@ -13,6 +13,8 @@ import { useFirm } from '@/features/firms/firm-provider'
 import { CurrencyFilter } from '@/components/ui/currency-filter'
 import { normalizeCurrencyCode } from '@/lib/currencies'
 import { sumInCurrency, uniqueCurrencyCodes } from '@/lib/currency-aggregate'
+import { BillingAmountDual } from '@/lib/billing-currency-display'
+import { useBillingDisplayFx } from '@/features/billing/use-billing-display-fx'
 import { formatMoney } from '@/lib/money'
 import { resendClientInvoiceNotification } from '@/features/finance/billing-notifications-api'
 import {
@@ -510,6 +512,33 @@ export function BillingPanel({
   }, [invoicesQuery.data, currencyFilter])
 
   const invoices = invoicesQuery.data ?? []
+  const filteredInvoiceCurrencies = useMemo(() => {
+    const filter = normalizeCurrencyCode(currencyFilter)
+    return invoices.filter((i) => normalizeCurrencyCode(i.currency) === filter).map((i) => i.currency)
+  }, [invoices, currencyFilter])
+
+  /** Live FX into firm default (e.g. PHP); refreshes when the billing currency filter changes visible rows. */
+  const fx = useBillingDisplayFx({
+    invoiceCurrencies: filteredInvoiceCurrencies,
+    displayCurrency: defaultCurrency,
+    manualUsdToPhp: firm?.usd_to_php_display_rate,
+  })
+
+  const dualCurrency = useMemo(
+    () => ({
+      displayCurrency: defaultCurrency,
+      rates: fx.rates,
+    }),
+    [defaultCurrency, fx.rates],
+  )
+
+  const showUsdPhpRateHint = useMemo(() => {
+    const filter = normalizeCurrencyCode(currencyFilter)
+    if (filter !== 'USD' || defaultCurrency === 'USD') return false
+    if (!filteredInvoiceCurrencies.length) return false
+    return !fx.rates.USD && !fx.isLoading
+  }, [currencyFilter, defaultCurrency, filteredInvoiceCurrencies.length, fx.rates.USD, fx.isLoading])
+
   const payable = invoices.filter((i) => i.status === 'issued' || i.status === 'partially_paid')
   const selectedPayment = payable.find((i) => i.id === paymentInvoiceId)
 
@@ -534,6 +563,14 @@ export function BillingPanel({
         onChange={setCurrencyFilter}
         className="mb-3"
       />
+      {fx.asOfLabel && fx.asOfLabel !== 'mixed' ? (
+        <p className="mb-3 text-xs text-muted">
+          Reference FX to {defaultCurrency} (display only, as of {fx.asOfLabel}).
+        </p>
+      ) : null}
+      {fx.asOfLabel === 'mixed' ? (
+        <p className="mb-3 text-xs text-muted">Reference FX to {defaultCurrency} (display only).</p>
+      ) : null}
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard label="Outstanding" value={formatMoney(stats.outstanding, stats.currency)} accent="gold" />
@@ -767,11 +804,31 @@ export function BillingPanel({
                               : statusDisplayLabel(inv.status, { context: 'billing' })}
                           </Badge>
                         </td>
-                        <td className="text-right font-semibold tabular-nums">{formatMoney(Number(inv.total), inv.currency)}</td>
-                        <td className="text-right tabular-nums text-muted">{formatMoney(Number(inv.amount_paid), inv.currency)}</td>
-                        <td className="text-right tabular-nums">
+                        <td className="max-w-[9.5rem] text-right text-sm font-semibold leading-snug tabular-nums sm:max-w-none">
+                          <BillingAmountDual
+                            amount={Number(inv.total)}
+                            currency={inv.currency}
+                            options={dualCurrency}
+                            secondaryClassName="text-muted font-normal"
+                          />
+                        </td>
+                        <td className="max-w-[9.5rem] text-right text-sm tabular-nums leading-snug text-muted sm:max-w-none">
+                          <BillingAmountDual
+                            amount={Number(inv.amount_paid)}
+                            currency={inv.currency}
+                            options={dualCurrency}
+                            secondaryClassName="text-muted/80 font-normal"
+                          />
+                        </td>
+                        <td className="max-w-[9.5rem] text-right text-sm tabular-nums leading-snug sm:max-w-none">
                           {outstanding > 0 && !isPendingPaymentStatus(inv.status) && inv.status !== 'draft' ? (
-                            <span className="font-medium text-warning">{formatMoney(outstanding, inv.currency)}</span>
+                            <BillingAmountDual
+                              amount={outstanding}
+                              currency={inv.currency}
+                              options={dualCurrency}
+                              className="font-medium text-warning"
+                              secondaryClassName="font-normal text-warning/80"
+                            />
                           ) : (
                             <span className="text-muted">—</span>
                           )}
@@ -906,6 +963,15 @@ export function BillingPanel({
       </Card>
 
       <p className="text-xs text-muted">
+        {showUsdPhpRateHint ? (
+          <>
+            Live USD→{defaultCurrency} rate unavailable — set an optional fallback under{' '}
+            <a href={`/app/${firmId}/settings`} className="font-medium text-slate-teal underline">
+              Firm settings
+            </a>
+            .{' '}
+          </>
+        ) : null}
         Billing emails attach a PDF matching Billing PDF layout. Compose to edit the message before sending.
         Emails send when Resend Edge secrets are set (otherwise they stay in the outbox).
       </p>

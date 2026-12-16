@@ -41,6 +41,7 @@ const schema = z.object({
   legal_name: z.string().optional(),
   registration_number: z.string().optional(),
   default_currency: z.string().length(3, 'Use a 3-letter ISO code'),
+  usd_to_php_display_rate: z.string().optional(),
   timezone: z.string().min(1, 'Timezone is required'),
   logo_url: z.string().url('Enter a valid URL').optional().or(z.literal('')),
   brand_palette_id: z.string().min(1),
@@ -61,6 +62,7 @@ export function FirmSettingsPanel({ firmId }: { firmId: string }) {
       legal_name: '',
       registration_number: '',
       default_currency: 'PHP',
+      usd_to_php_display_rate: '',
       timezone: 'Asia/Manila',
       logo_url: '',
       brand_palette_id: DEFAULT_BRAND_PALETTE_ID,
@@ -74,6 +76,10 @@ export function FirmSettingsPanel({ firmId }: { firmId: string }) {
       legal_name: firm.legal_name ?? '',
       registration_number: firm.registration_number ?? '',
       default_currency: firm.default_currency,
+      usd_to_php_display_rate:
+        firm.usd_to_php_display_rate != null && firm.usd_to_php_display_rate > 0
+          ? String(firm.usd_to_php_display_rate)
+          : '',
       timezone: firm.timezone,
       logo_url: firm.logo_url ?? '',
       brand_palette_id: firm.brand_palette_id ?? DEFAULT_BRAND_PALETTE_ID,
@@ -111,6 +117,13 @@ export function FirmSettingsPanel({ firmId }: { firmId: string }) {
         legal_name: values.legal_name?.trim() || null,
         registration_number: values.registration_number?.trim() || null,
         default_currency: values.default_currency.toUpperCase(),
+        usd_to_php_display_rate: (() => {
+          const raw = values.usd_to_php_display_rate?.trim() ?? ''
+          if (!raw) return null
+          const n = Number(raw)
+          if (!Number.isFinite(n) || n <= 0) return null
+          return n
+        })(),
         timezone: values.timezone.trim(),
         logo_url: values.logo_url?.trim() || null,
         brand_palette_id: values.brand_palette_id,
@@ -247,6 +260,26 @@ export function FirmSettingsPanel({ firmId }: { firmId: string }) {
                   <Input disabled value={firm?.timezone ?? ''} readOnly />
                 )}
               </FormField>
+              {normalizeCurrencyCode(form.watch('default_currency')) === 'PHP' ? (
+                <FormField
+                  label="USD → PHP display rate (fallback)"
+                  hint="Billing normally uses live ECB reference rates. Use this only when the rate feed is unavailable."
+                  className="sm:col-span-2"
+                >
+                  <Input
+                    id="usd_to_php_display_rate"
+                    type="number"
+                    min="0.000001"
+                    step="0.0001"
+                    disabled={!canUpdate}
+                    placeholder="e.g. 58.50"
+                    {...form.register('usd_to_php_display_rate')}
+                  />
+                  {form.formState.errors.usd_to_php_display_rate ? (
+                    <FieldError message={form.formState.errors.usd_to_php_display_rate.message as string} />
+                  ) : null}
+                </FormField>
+              ) : null}
               <p className="sm:col-span-2 text-xs text-muted">
                 New time entries, expenses, and manual cashbook entries default to this code. Existing records keep their stored currency.
               </p>
