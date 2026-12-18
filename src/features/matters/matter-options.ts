@@ -71,23 +71,40 @@ export async function fetchMatterOptions(firmId: string, limit = 300): Promise<M
     .limit(limit)
   if (error) throw error
   const enriched = await enrichMatterRowsWithClientCompany(firmId, (data ?? []) as MatterRow[])
+  const partyMap = await loadPartyClientMap(
+    firmId,
+    enriched.map((m) => m.id),
+  )
 
-  const clientIds = [...new Set(enriched.map((m) => m.client_contact_id).filter((id): id is string => Boolean(id)))]
-  const contactBilling = new Map<string, string | null>()
+  const withResolvedClient = enriched.map((m) => ({
+    ...m,
+    client_contact_id: m.client_contact_id ?? partyMap.get(m.id) ?? null,
+  }))
+
+  const clientIds = [
+    ...new Set(withResolvedClient.map((m) => m.client_contact_id).filter((id): id is string => Boolean(id))),
+  ]
+  const contactBilling = new Map<string, { currency: string | null; hourlyRate: number | null }>()
   if (clientIds.length) {
     const { data: contactsBilling, error: billErr } = await supabase
       .from('contacts')
-      .select('id, billing_currency')
+      .select('id, billing_currency, default_hourly_rate')
+      .eq('firm_id', firmId)
       .in('id', clientIds)
     if (billErr) throw billErr
-    for (const c of contactsBilling ?? []) contactBilling.set(c.id, c.billing_currency)
+    for (const c of contactsBilling ?? []) {
+      const rate =
+        c.default_hourly_rate != null && Number(c.default_hourly_rate) > 0 ? Number(c.default_hourly_rate) : null
+      contactBilling.set(c.id, { currency: c.billing_currency, hourlyRate: rate })
+    }
   }
   const contacts = await loadContactsMap(clientIds)
 
-  return enriched.map((m) => {
+  return withResolvedClient.map((m) => {
     const contact = m.client_contact_id ? contacts.get(m.client_contact_id) : undefined
     const company = m.clientCompanyName || matterClientCompanyName(contact)
-    const clientCurrency = m.client_contact_id ? (contactBilling.get(m.client_contact_id) ?? null) : null
+    const billing = m.client_contact_id ? contactBilling.get(m.client_contact_id) : undefined
+    const clientCurrency = billing?.currency ?? null
     return {
       id: m.id,
       reference_number: m.reference_number,
@@ -95,10 +112,77 @@ export async function fetchMatterOptions(firmId: string, limit = 300): Promise<M
       client_contact_id: m.client_contact_id,
       billing_currency: m.billing_currency,
       client_currency: clientCurrency,
+      client_default_hourly_rate: billing?.hourlyRate ?? null,
       clientCompanyName: company,
       client_name: company || null,
     }
   })
+}
+
+export type MatterClientBillingDefaults = {
+  clientContactId: string | null
+  defaultHourlyRate: number | null
+  billingCurrency: string | null
+  matterBillingCurrency: string | null
+}
+
+/** Resolves matter → client (primary contact or first client party) and client billing settings. */
+export async function fetchMatterClientBillingDefaults(
+  firmId: string,
+  matterId: string,
+): Promise<MatterClientBillingDefaults> {
+  const { data: matter, error: mErr } = await supabase
+    .from('matters')
+    .select('id, client_contact_id, billing_currency')
+    .eq('firm_id', firmId)
+    .eq('id', matterId)
+    .maybeSingle()
+  if (mErr) throw mErr
+  if (!matter) {
+    return { clientContactId: null, defaultHourlyRate: null, billingCurrency: null, matterBillingCurrency: null }
+  }
+
+  let clientContactId = matter.client_contact_id
+  if (!clientContactId) {
+    const partyMap = await loadPartyClientMap(firmId, [matterId])
+    clientContactId = partyMap.get(matterId) ?? null
+  }
+
+  if (!clientContactId) {
+    return {
+      clientContactId: null,
+      defaultHourlyRate: null,
+      billingCurrency: null,
+      matterBillingCurrency: matter.billing_currency,
+    }
+  }
+
+  const { data: contact, error: cErr } = await supabase
+    .from('contacts')
+    .select('default_hourly_rate, billing_currency')
+    .eq('firm_id', firmId)
+    .eq('id', clientContactId)
+    .maybeSingle()
+  if (cErr) throw cErr
+
+  const defaultHourlyRate =
+    contact?.default_hourly_rate != null && Number(contact.default_hourly_rate) > 0
+      ? Number(contact.default_hourly_rate)
+      : null
+
+  const billingCurrency =
+    contact?.billing_currency === 'USD' || contact?.billing_currency === 'PHP'
+      ? contact.billing_currency
+      : matter.billing_currency === 'USD' || matter.billing_currency === 'PHP'
+        ? matter.billing_currency
+        : null
+
+  return {
+    clientContactId,
+    defaultHourlyRate,
+    billingCurrency,
+    matterBillingCurrency: matter.billing_currency,
+  }
 }
 
 export type MatterBrief = { reference_number: string; title: string; clientCompanyName: string }

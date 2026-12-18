@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useMemo, useState } from 'react'
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { BadgeDollarSign, FileText, Mail, Plus, Trash2, Wallet } from 'lucide-react'
 import { Alert } from '@/components/ui/alert'
@@ -42,7 +42,11 @@ import { ManualBillingForm } from '@/features/billing/manual-billing-form'
 import { formatUserError } from '@/lib/user-messages'
 import { expenseBillingStatusLabel } from '@/features/expenses/expense-billing-status'
 import { timeBillingStatusLabel } from '@/features/billing/time-billing-status'
-import { enrichMatterRowsWithClientCompany, fetchMatterOptions } from '@/features/matters/matter-options'
+import {
+  enrichMatterRowsWithClientCompany,
+  fetchMatterClientBillingDefaults,
+  fetchMatterOptions,
+} from '@/features/matters/matter-options'
 import { formatMatterBrief, type MatterOption } from '@/lib/matter-label'
 import { supabase } from '@/lib/supabase'
 import { cn } from '@/lib/utils'
@@ -105,6 +109,7 @@ export function BillingPanel({
   const [composeInvoiceId, setComposeInvoiceId] = useState<string | null>(null)
   const [composeBillingRef, setComposeBillingRef] = useState<string | null>(null)
   const [composeEmailKind, setComposeEmailKind] = useState<BillingComposeEmailKind>('billing_statement')
+  const draftRateManualRef = useRef(false)
 
   const mattersQuery = useQuery({
     queryKey: ['billing-matter-options', firmId],
@@ -127,6 +132,12 @@ export function BillingPanel({
     if (!draftClientContactId) return all
     return all.filter((m) => m.client_contact_id === draftClientContactId)
   }, [mattersQuery.data, draftClientContactId])
+
+  const clientBillingQuery = useQuery({
+    queryKey: ['matter-client-billing', firmId, draftMatterId],
+    enabled: Boolean(draftMatterId) && hasPermission('billing.create'),
+    queryFn: () => fetchMatterClientBillingDefaults(firmId, draftMatterId),
+  })
 
   const unbilledQuery = useQuery({
     queryKey: ['unbilled-time', firmId, draftMatterId, unbilledDateFrom, unbilledDateTo],
@@ -162,27 +173,41 @@ export function BillingPanel({
   })
 
   useEffect(() => {
-    if (!draftMatterId) return
+    draftRateManualRef.current = false
+    if (!draftMatterId) {
+      setDraftClientContactId('')
+      setDraftRate('')
+      return
+    }
     const matter = (mattersQuery.data ?? []).find((m) => m.id === draftMatterId)
     if (matter?.client_contact_id) setDraftClientContactId(matter.client_contact_id)
-    const contactId = matter?.client_contact_id
-    if (!contactId) return
-    void (async () => {
-      const { data } = await supabase
-        .from('contacts')
-        .select('default_hourly_rate, billing_currency')
-        .eq('id', contactId)
-        .maybeSingle()
-      if (data?.default_hourly_rate != null && Number(data.default_hourly_rate) > 0) {
-        setDraftRate(String(data.default_hourly_rate))
-      }
-      const cur =
-        data?.billing_currency === 'USD' || data?.billing_currency === 'PHP'
-          ? data.billing_currency
-          : matter?.client_currency ?? matter?.billing_currency
-      if (cur) setDraftCurrency(normalizeCurrencyCode(cur))
-    })()
+    if (matter?.client_default_hourly_rate != null) {
+      setDraftRate(String(matter.client_default_hourly_rate))
+    } else {
+      setDraftRate('')
+    }
+    const previewCur = matter?.client_currency ?? matter?.billing_currency
+    if (previewCur) setDraftCurrency(normalizeCurrencyCode(previewCur))
   }, [draftMatterId, mattersQuery.data])
+
+  useEffect(() => {
+    if (!draftMatterId || clientBillingQuery.isFetching || !clientBillingQuery.data) return
+    const d = clientBillingQuery.data
+    if (d.clientContactId) setDraftClientContactId(d.clientContactId)
+    const cur = d.billingCurrency ?? d.matterBillingCurrency
+    if (cur) setDraftCurrency(normalizeCurrencyCode(cur))
+    if (!draftRateManualRef.current) {
+      if (d.defaultHourlyRate != null) setDraftRate(String(d.defaultHourlyRate))
+      else setDraftRate('')
+    }
+  }, [draftMatterId, clientBillingQuery.data, clientBillingQuery.isFetching, clientBillingQuery.dataUpdatedAt])
+
+  const missingClientRate =
+    Boolean(draftMatterId) &&
+    selectedDraftTimeEntryIds.length > 0 &&
+    clientBillingQuery.isSuccess &&
+    clientBillingQuery.data?.defaultHourlyRate == null &&
+    (!Number(draftRate) || Number(draftRate) <= 0)
 
   useEffect(() => {
     setUnbilledMatterFilter(draftMatterId)
@@ -309,9 +334,7 @@ export function BillingPanel({
     }
     const rate = Number(draftRate)
     if (hasTime && (!Number.isFinite(rate) || rate <= 0)) {
-      setError(
-        'Enter an hourly rate, or set the client default hourly rate under Contacts → Edit client → Billing settings.',
-      )
+      setError('No standard hourly rate has been configured for this client. Enter a rate below or save one under Contacts → Billing settings.')
       return
     }
     setBusy(true)
@@ -732,11 +755,7 @@ export function BillingPanel({
                   <MatterSelect
                     matters={filteredMatters}
                     value={draftMatterId}
-                    onChange={(id) => {
-                      setDraftMatterId(id)
-                      const m = (mattersQuery.data ?? []).find((x) => x.id === id)
-                      if (m?.billing_currency) setDraftCurrency(normalizeCurrencyCode(m.billing_currency))
-                    }}
+                    onChange={(id) => setDraftMatterId(id)}
                   />
                 </Field>
                 <div className="grid gap-3 sm:grid-cols-2">
@@ -747,13 +766,32 @@ export function BillingPanel({
                       step="0.01"
                       placeholder="e.g. 2500"
                       value={draftRate}
-                      onChange={(e) => setDraftRate(e.target.value)}
+                      onChange={(e) => {
+                        draftRateManualRef.current = true
+                        setDraftRate(e.target.value)
+                      }}
                     />
                   </Field>
                   <Field label="Currency">
                     <CurrencySelect value={draftCurrency} onChange={setDraftCurrency} showSearch={false} />
                   </Field>
                 </div>
+                {clientBillingQuery.isLoading && draftMatterId ? (
+                  <p className="text-xs text-muted">Loading client billing rate…</p>
+                ) : null}
+                {clientBillingQuery.isError ? (
+                  <Alert variant="error" className="text-sm">
+                    {(clientBillingQuery.error as Error).message.includes('default_hourly_rate')
+                      ? 'Apply migration 20261218160000_client_hourly_rate_time_billing.sql on Supabase to load client hourly rates.'
+                      : (clientBillingQuery.error as Error).message}
+                  </Alert>
+                ) : null}
+                {missingClientRate ? (
+                  <Alert variant="warning" className="text-sm">
+                    No standard hourly rate has been configured for this client. Enter a rate above or save one under
+                    Contacts → Edit client → Billing settings.
+                  </Alert>
+                ) : null}
                 <label className="flex h-10 items-center gap-2 rounded-md border border-border bg-surface px-3 text-sm">
                   <input
                     type="checkbox"

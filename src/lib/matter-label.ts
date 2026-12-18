@@ -19,6 +19,7 @@ export type MatterOption = MatterLabelFields & {
   client_contact_id?: string | null
   billing_currency?: string | null
   client_currency?: string | null
+  client_default_hourly_rate?: number | null
   client_name?: string | null
 }
 
