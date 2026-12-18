@@ -262,9 +262,14 @@ export function RetainersPanel({ firmId }: { firmId: string }) {
         </Alert>
       ) : null}
 
-      <div className={cn('grid gap-6', showSidebar && 'xl:grid-cols-[minmax(300px,360px)_1fr]')}>
+      <div
+        className={cn(
+          'flex min-w-0 flex-col gap-6',
+          showSidebar && 'xl:grid xl:grid-cols-[minmax(300px,360px)_1fr]',
+        )}
+      >
         {showSidebar ? (
-          <aside className="composer-aside composer-aside--retainers space-y-4 xl:sticky xl:top-4 xl:order-2 xl:self-start">
+          <aside className="composer-aside composer-aside--retainers order-2 min-w-0 space-y-4 xl:sticky xl:top-4 xl:order-2 xl:self-start">
             <div className="flex items-center gap-3">
               <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-slate-teal/15 text-midnight-navy">
                 <FileText className="h-5 w-5" />
@@ -293,7 +298,7 @@ export function RetainersPanel({ firmId }: { firmId: string }) {
             </FormSection>
 
             <FormSection title="Hours & rollover">
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 <Field label="Included hours / month">
                   <Input
                     type="number"
@@ -352,7 +357,7 @@ export function RetainersPanel({ firmId }: { firmId: string }) {
           </aside>
         ) : null}
 
-        <section className={cn('ledger-frame flex min-h-[360px] flex-col', showSidebar && 'xl:order-1')}>
+        <section className={cn('ledger-frame order-1 flex min-h-[360px] min-w-0 flex-col', showSidebar && 'xl:order-1')}>
           <div className="ledger-frame__bar">
             <span className="font-display text-base font-semibold">Agreements</span>
             <Badge className="border-white/20 bg-white/10 font-normal text-[#f4f2ed]">{filteredRows.length} shown</Badge>
@@ -409,7 +414,7 @@ export function RetainersPanel({ firmId }: { firmId: string }) {
             <p className="p-8 text-center text-sm text-muted">No agreements match this filter.</p>
           ) : (
             <>
-              <div className="grid gap-3 border-b border-border/60 p-4 sm:grid-cols-2 lg:grid-cols-3">
+              <div className="grid grid-cols-1 gap-3 border-b border-border/60 p-3 sm:p-4 md:grid-cols-2 xl:grid-cols-3">
                 {filteredRows.map((r) => {
                   const active = selectedRetainerId === r.id
                   const b = balanceById.get(r.id)
@@ -517,14 +522,14 @@ function RetainerLedgerPanel({ firmId, retainer }: { firmId: string; retainer: R
   const allowance = num(current.included_hours) + num(current.rollover_in_hours)
 
   return (
-    <div className="border-t border-border/60 bg-warm-ivory/20 p-4">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <p className="text-sm font-medium text-midnight-navy">
+    <div className="min-w-0 border-t border-border/60 bg-warm-ivory/20 p-3 sm:p-4">
+      <div className="flex flex-col gap-1 sm:flex-row sm:flex-wrap sm:items-baseline sm:justify-between sm:gap-2">
+        <p className="text-sm font-medium leading-snug text-midnight-navy break-words">
           {retainer.title} — {formatPeriodMonth(current.period_month)}
         </p>
-        <p className="text-xs text-muted">{rolloverLabel(num(retainer.rollover_months))}</p>
+        <p className="shrink-0 text-xs text-muted">{rolloverLabel(num(retainer.rollover_months))}</p>
       </div>
-      <dl className="mt-3 grid gap-2 text-sm sm:grid-cols-2 lg:grid-cols-4">
+      <dl className="mt-3 grid grid-cols-2 gap-2 text-xs sm:text-sm lg:grid-cols-4">
         <Metric label="This month's hours" value={h(current.included_hours)} />
         <Metric label="Rollover from previous months" value={h(current.rollover_in_hours)} />
         <Metric label="Used so far" value={h(current.hours_used)} />
@@ -545,34 +550,40 @@ function RetainerLedgerPanel({ firmId, retainer }: { firmId: string; retainer: R
       ) : null}
 
       <p className="mt-5 text-xs font-semibold uppercase tracking-wider text-slate-teal">Month by month</p>
-      <div className="mt-2 overflow-x-auto rounded-lg border border-border/60 bg-surface">
-        <table className="data-table">
+      <p className="mt-1 text-[11px] text-muted md:hidden">Swipe sideways to see all columns.</p>
+      <div className="retainer-ledger-scroll mt-2 max-w-full rounded-lg border border-border/60 bg-surface">
+        <table className="data-table data-table--retainer-ledger">
           <thead>
             <tr>
-              <th>Month</th>
-              <th className="text-right">Included</th>
-              <th className="text-right">Rollover in</th>
+              <th className="min-w-[7.5rem]">Month</th>
+              <th className="hidden text-right sm:table-cell">Included</th>
+              <th className="hidden text-right md:table-cell">Rollover in</th>
               <th className="text-right">Used</th>
-              <th className="text-right">Remaining</th>
-              <th className="text-right">Expired</th>
-              <th className="text-right">Carried over</th>
+              <th className="text-right">Left</th>
+              <th className="hidden text-right lg:table-cell">Expired</th>
+              <th className="hidden text-right lg:table-cell">Carried</th>
             </tr>
           </thead>
           <tbody>
             {ledger.map((row, i) => (
               <tr key={row.period_month}>
                 <td className="font-medium text-midnight-navy">
-                  {formatPeriodMonth(row.period_month)}
-                  {i === 0 ? <span className="ml-2 text-xs text-slate-teal">current</span> : null}
+                  <span className="block leading-tight">{formatPeriodMonth(row.period_month)}</span>
+                  {i === 0 ? <span className="text-[10px] font-semibold text-slate-teal">current</span> : null}
                 </td>
-                <td className="text-right tabular-nums">{h(row.included_hours)}</td>
-                <td className="text-right tabular-nums">{h(row.rollover_in_hours)}</td>
+                <td className="hidden text-right tabular-nums sm:table-cell">{h(row.included_hours)}</td>
+                <td className="hidden text-right tabular-nums md:table-cell">{h(row.rollover_in_hours)}</td>
                 <td className="text-right tabular-nums">{h(row.hours_used)}</td>
                 <td className="text-right tabular-nums">{h(row.remaining_hours)}</td>
-                <td className={cn('text-right tabular-nums', num(row.expiring_hours) > 0 && 'text-warning')}>
-                  {i === 0 ? `${h(row.expiring_hours)} (due)` : h(row.expiring_hours)}
+                <td
+                  className={cn(
+                    'hidden text-right tabular-nums lg:table-cell',
+                    num(row.expiring_hours) > 0 && 'text-warning',
+                  )}
+                >
+                  {i === 0 ? `${h(row.expiring_hours)}` : h(row.expiring_hours)}
                 </td>
-                <td className="text-right tabular-nums">{h(row.rollover_out_hours)}</td>
+                <td className="hidden text-right tabular-nums lg:table-cell">{h(row.rollover_out_hours)}</td>
               </tr>
             ))}
           </tbody>
@@ -631,7 +642,7 @@ function RetainerTermsEditor({
   return (
     <div className="border-t border-border/60 p-4">
       <p className="text-xs font-semibold uppercase tracking-wider text-slate-teal">Agreement terms</p>
-      <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
         <Field label="Title">
           <Input value={title} onChange={(e) => setTitle(e.target.value)} />
         </Field>
@@ -668,9 +679,13 @@ function RetainerTermsEditor({
 
 function Metric({ label, value, highlight }: { label: string; value: string; highlight?: boolean }) {
   return (
-    <div className="rounded-lg border border-border/60 bg-surface/80 px-3 py-2">
-      <dt className="text-[10px] font-semibold uppercase tracking-wider text-muted">{label}</dt>
-      <dd className={cn('mt-0.5 font-semibold tabular-nums text-midnight-navy', highlight && 'text-warning')}>{value}</dd>
+    <div className="min-w-0 rounded-lg border border-border/60 bg-surface/80 px-2.5 py-2 sm:px-3">
+      <dt className="text-[9px] font-semibold uppercase leading-snug tracking-wide text-muted sm:text-[10px] sm:tracking-wider">
+        {label}
+      </dt>
+      <dd className={cn('mt-0.5 text-sm font-semibold tabular-nums text-midnight-navy', highlight && 'text-warning')}>
+        {value}
+      </dd>
     </div>
   )
 }
@@ -690,10 +705,11 @@ function UtilizationBar({ pct }: { pct: number }) {
 
 function UtilizationMeta({ used, allowance, remaining }: { used: number; allowance: number; remaining: number }) {
   return (
-    <p className="text-sm tabular-nums text-midnight-navy">
+    <p className="text-xs tabular-nums text-midnight-navy sm:text-sm">
       <span className="font-semibold">{used.toFixed(2)}</span>
-      <span className="text-muted"> / {allowance.toFixed(2)}h this month</span>
-      <span className="text-muted"> · </span>
+      <span className="text-muted"> / {allowance.toFixed(2)}h</span>
+      <span className="hidden text-muted sm:inline"> this month</span>
+      <span className="mx-1 text-muted">·</span>
       <span className={cn('font-medium', remaining <= 0 ? 'text-warning' : 'text-slate-teal')}>
         {remaining.toFixed(2)}h left
       </span>

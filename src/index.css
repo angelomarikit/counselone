@@ -136,6 +136,29 @@
     @apply border-slate-teal/45 bg-linear-to-br from-slate-teal/8 to-surface ring-2 ring-slate-teal/20;
   }
 
+  .retainer-ledger-scroll {
+    @apply overflow-x-auto overscroll-x-contain;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .data-table--retainer-ledger thead th {
+    @apply px-2 py-2 sm:px-4 sm:py-3;
+  }
+
+  .data-table--retainer-ledger tbody td {
+    @apply px-2 py-2.5 sm:px-4 sm:py-3;
+  }
+
+  @media (max-width: 639px) {
+    .retainer-hero {
+      @apply px-4 py-5;
+    }
+
+    .workflow-pipeline__step {
+      @apply text-[10px] px-2 py-0.5;
+    }
+  }
+
   .reports-hero {
     @apply relative overflow-hidden rounded-[var(--radius-panel)] border border-midnight-navy/15 bg-midnight-navy px-6 py-6 text-[#f4f2ed] shadow-(--shadow-elevated);
   }
