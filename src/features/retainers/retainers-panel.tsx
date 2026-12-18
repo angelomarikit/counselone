@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { FileText, Hourglass, ListFilter, Plus, Timer } from 'lucide-react'
+import { FileText, Hourglass, ListFilter, Plus, Timer, Trash2 } from 'lucide-react'
 import { Alert } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -479,6 +479,10 @@ export function RetainersPanel({ firmId }: { firmId: string }) {
                       firmId={firmId}
                       retainer={selectedRetainer}
                       onSaved={refreshAll}
+                      onDeleted={() => {
+                        setSelectedRetainerId('')
+                        void refreshAll()
+                      }}
                     />
                   ) : null}
                 </>
@@ -634,10 +638,12 @@ function RetainerTermsEditor({
   firmId,
   retainer,
   onSaved,
+  onDeleted,
 }: {
   firmId: string
   retainer: RetainerRow
   onSaved: () => Promise<void>
+  onDeleted: () => void
 }) {
   const [title, setTitle] = useState(retainer.title)
   const [hours, setHours] = useState(String(retainer.included_hours))
@@ -688,9 +694,40 @@ function RetainerTermsEditor({
     }
   }
 
+  const remove = async () => {
+    if (
+      !window.confirm(
+        'Delete this retainer agreement permanently? Linked hour tracking for this agreement will be removed. Billable time entries on the matter are not deleted.',
+      )
+    ) {
+      return
+    }
+    setBusy(true)
+    setMsg(null)
+    const { error } = await supabase.rpc('delete_retainer_agreement', {
+      p_firm_id: firmId,
+      p_retainer_id: retainer.id,
+    })
+    setBusy(false)
+    if (error) setMsg({ ok: false, text: formatUserError(error, 'Could not delete the agreement.') })
+    else onDeleted()
+  }
+
   return (
     <div className="border-t border-border/60 p-4">
-      <p className="text-xs font-semibold uppercase tracking-wider text-slate-teal">Agreement terms</p>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-xs font-semibold uppercase tracking-wider text-slate-teal">Agreement terms</p>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="text-deep-burgundy hover:bg-deep-burgundy/10 hover:text-deep-burgundy"
+          loading={busy}
+          onClick={() => void remove()}
+        >
+          <Trash2 className="h-4 w-4" /> Delete agreement
+        </Button>
+      </div>
       <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
         <Field label="Title">
           <Input value={title} onChange={(e) => setTitle(e.target.value)} />
@@ -725,7 +762,7 @@ function RetainerTermsEditor({
         <Field label="End date (optional)">
           <Input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} />
         </Field>
-        <div className="flex items-end">
+        <div className="flex flex-wrap items-end gap-2 sm:col-span-2 lg:col-span-3">
           <Button type="button" loading={busy} onClick={() => void save()}>
             Save terms
           </Button>

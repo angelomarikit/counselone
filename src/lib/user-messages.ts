@@ -45,6 +45,9 @@ const RPC_MESSAGES: Record<string, string> = {
   integration_not_connected: 'Connect your calendar account before syncing.',
   sync_disabled: 'Turn on synchronization for this connection first.',
   calendar_not_selected: 'Choose a target calendar before syncing.',
+  missing_retainer_manage: 'You do not have permission to change or delete retainer agreements. Ask the firm owner to grant retainer.manage.',
+  retainer_not_found: 'This retainer agreement could not be found.',
+  retainer_access_denied: 'You do not have permission to view this retainer agreement.',
 }
 
 const CODE_MESSAGES: Record<string, string> = {

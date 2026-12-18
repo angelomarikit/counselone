@@ -2368,6 +2368,10 @@ export interface Database {
         Args: { p_firm_id: string; p_retainer_id: string; p_time_entry_id: string }
         Returns: undefined
       }
+      delete_retainer_agreement: {
+        Args: { p_firm_id: string; p_retainer_id: string }
+        Returns: undefined
+      }
       upsert_office: {
         Args: {
           p_firm_id: string
