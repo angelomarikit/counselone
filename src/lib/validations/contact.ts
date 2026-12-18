@@ -31,3 +31,10 @@ export const contactFormSchema = z.object({
 })
 
 export type ContactFormValues = z.infer<typeof contactFormSchema>
+
+export function parseContactHourlyRate(raw: string | undefined): number | null {
+  const trimmed = raw?.trim()
+  if (!trimmed) return null
+  const n = Number(trimmed)
+  return Number.isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : null
+}

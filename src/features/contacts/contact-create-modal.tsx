@@ -200,11 +200,39 @@ export function ContactCreateModal({
             </div>
           </ModalSection>
 
-          {form.watch('is_client') ? (
+          <ModalSection title="Matter & intake">
+            <button
+              type="button"
+              onClick={() => form.setValue('is_client', !isClient)}
+              className={cn(
+                'flex w-full items-start gap-3 rounded-xl border p-4 text-left transition-colors',
+                isClient
+                  ? 'border-muted-gold/50 bg-muted-gold/8'
+                  : 'border-border bg-warm-ivory/40 hover:border-border/90',
+              )}
+            >
+              <span
+                className={cn(
+                  'mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded border',
+                  isClient ? 'border-muted-gold bg-muted-gold text-midnight-navy' : 'border-border bg-surface',
+                )}
+                aria-hidden
+              >
+                {isClient ? '✓' : ''}
+              </span>
+              <div>
+                <p className="font-semibold text-midnight-navy">Mark as client</p>
+                <p className="mt-0.5 text-xs text-muted">
+                  Client contacts appear in intake conversion and matter party pickers by default.
+                </p>
+              </div>
+            </button>
+          </ModalSection>
+
+          <div className={cn(!isClient && 'sr-only')}>
             <ModalSection title="Billing settings">
               <p className="mb-3 text-xs text-muted">
-                Default rate and currency for draft billing when this contact is the matter client. Authorized users can
-                override the rate when preparing a statement.
+                Default rate flows into Billing → Draft billing when this contact is linked on a matter.
               </p>
               <div className="grid gap-4 sm:grid-cols-2">
                 <div>
@@ -242,7 +270,7 @@ export function ContactCreateModal({
                 </div>
               </div>
             </ModalSection>
-          ) : null}
+          </div>
 
           <ModalSection title="Contact persons">
             <p className="mb-3 text-xs text-muted">
@@ -341,35 +369,6 @@ export function ContactCreateModal({
                 <Plus className="h-4 w-4" /> Add contact person
               </Button>
             </div>
-          </ModalSection>
-
-          <ModalSection title="Matter & intake">
-            <button
-              type="button"
-              onClick={() => form.setValue('is_client', !isClient)}
-              className={cn(
-                'flex w-full items-start gap-3 rounded-xl border p-4 text-left transition-colors',
-                isClient
-                  ? 'border-muted-gold/50 bg-muted-gold/8'
-                  : 'border-border bg-warm-ivory/40 hover:border-border/90',
-              )}
-            >
-              <span
-                className={cn(
-                  'mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded border',
-                  isClient ? 'border-muted-gold bg-muted-gold text-midnight-navy' : 'border-border bg-surface',
-                )}
-                aria-hidden
-              >
-                {isClient ? '✓' : ''}
-              </span>
-              <div>
-                <p className="font-semibold text-midnight-navy">Mark as client</p>
-                <p className="mt-0.5 text-xs text-muted">
-                  Client contacts appear in intake conversion and matter party pickers by default.
-                </p>
-              </div>
-            </button>
           </ModalSection>
         </form>
 

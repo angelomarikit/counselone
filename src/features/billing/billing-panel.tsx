@@ -170,8 +170,14 @@ export function BillingPanel({
     queryKey: ['matter-client-billing', firmId, draftMatterId],
     enabled: Boolean(draftMatterId) && hasPermission('billing.create'),
     staleTime: 0,
+    refetchOnMount: 'always',
     queryFn: () => fetchMatterClientBillingDefaults(firmId, draftMatterId),
   })
+
+  useEffect(() => {
+    if (!firmId || !draftMatterId || !hasPermission('billing.create')) return
+    void queryClient.refetchQueries({ queryKey: ['matter-client-billing', firmId, draftMatterId] })
+  }, [draftMatterId, firmId, hasPermission, queryClient])
 
   const unbilledQuery = useQuery({
     queryKey: ['unbilled-time', firmId, draftMatterId, unbilledDateFrom, unbilledDateTo],

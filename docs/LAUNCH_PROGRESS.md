@@ -32,7 +32,7 @@ Update this file when a material milestone lands (migrations applied, email live
 
 ## Full firm billing + BIR — **~94%**
 
-Expense auto-approve (solo / MP / Firm Admin), unbilled delete, and manual billing expense checkboxes shipped in app + migration `20261217100000_expense_auto_approve_manual_billing.sql` (apply on Supabase for prod). **Client default hourly rate, unbilled time selection, and `p_time_entry_ids`** — app + `20261218160000_client_hourly_rate_time_billing.sql` (apply with `20261218130000`–`18150000` time/expense billing chain).
+Expense auto-approve (solo / MP / Firm Admin), unbilled delete, and manual billing expense checkboxes shipped in app + migration `20261217100000_expense_auto_approve_manual_billing.sql` (apply on Supabase for prod). **Client default hourly rate → draft billing** — contact save verifies `default_hourly_rate`; billing refetches on matter select; RPC refresh `20261218210000_refresh_client_billing_rpcs.sql` (push when ready; verify with `scripts/verify_client_hourly_rate.sql`).
 
 ---
 

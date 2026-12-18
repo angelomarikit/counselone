@@ -24,7 +24,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { DocumentLibrary } from '@/features/documents/document-library'
 import { Input } from '@/components/ui/input'
 import { ContactCreateModal } from '@/features/contacts/contact-create-modal'
-import { contactFormSchema, type ContactFormValues } from '@/lib/validations/contact'
+import { contactFormSchema, parseContactHourlyRate, type ContactFormValues } from '@/lib/validations/contact'
 import { clearSessionFormDraft, useSessionFormDraft } from '@/lib/use-session-form-draft'
 import { supabase } from '@/lib/supabase'
 
@@ -212,6 +212,7 @@ export function ContactsPage() {
       const fromPerson = personsForSave.find((p) => p.receives_invoices && p.email?.trim())
       if (fromPerson?.email?.trim()) billingEmail = fromPerson.email.trim()
     }
+    const enteredHourlyRate = parseContactHourlyRate(values.default_hourly_rate)
     const payload: Record<string, unknown> = {
       kind: values.kind,
       display_name: values.display_name.trim(),
@@ -222,14 +223,9 @@ export function ContactsPage() {
       is_client: values.is_client,
       notes: values.notes?.trim() || null,
     }
+    if (enteredHourlyRate != null) payload.default_hourly_rate = enteredHourlyRate
     if (values.is_client) {
       payload.billing_currency = values.billing_currency ?? null
-      payload.default_hourly_rate = (() => {
-        const raw = values.default_hourly_rate?.trim()
-        if (!raw) return null
-        const n = Number(raw)
-        return Number.isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : null
-      })()
     }
     let contactId = editId
     let insErr: { message: string } | null = null
@@ -248,6 +244,16 @@ export function ContactsPage() {
         )
         return
       }
+      if (
+        enteredHourlyRate != null &&
+        upd.data &&
+        (upd.data.default_hourly_rate == null || Number(upd.data.default_hourly_rate) !== enteredHourlyRate)
+      ) {
+        setError(
+          'Contact was updated but the hourly rate was not stored. Confirm migration 20261218160000_client_hourly_rate_time_billing.sql is applied on Supabase, then save the rate again.',
+        )
+        return
+      }
     } else {
       const res = await supabase
         .from('contacts')
@@ -256,10 +262,26 @@ export function ContactsPage() {
           firm_id: firmId,
           created_by: user.user?.id,
         })
-        .select('id')
+        .select('id, default_hourly_rate, billing_currency')
         .single()
       insErr = res.error
+      if (res.error?.message?.includes('default_hourly_rate')) {
+        setError(
+          'Could not save the hourly rate column. Apply migration 20261218160000_client_hourly_rate_time_billing.sql on Supabase.',
+        )
+        return
+      }
       contactId = res.data?.id ?? null
+      if (
+        contactId &&
+        enteredHourlyRate != null &&
+        (res.data?.default_hourly_rate == null || Number(res.data.default_hourly_rate) !== enteredHourlyRate)
+      ) {
+        setError(
+          'Contact was created but the hourly rate was not stored. Confirm migration 20261218160000_client_hourly_rate_time_billing.sql is applied on Supabase, then edit the contact and save the rate again.',
+        )
+        return
+      }
     }
     if (insErr || !contactId) {
       setError(formatUserError(insErr, 'Could not save this contact. Check the details and try again.'))
