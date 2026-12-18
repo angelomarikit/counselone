@@ -36,6 +36,8 @@ const docSchema = z.object({
       quantity_hours: money,
       unit_price: money,
       line_total: money,
+      time_entry_id: z.union([z.string(), z.null()]).optional(),
+      expense_id: z.union([z.string(), z.null()]).optional(),
     }),
   ),
   client: z

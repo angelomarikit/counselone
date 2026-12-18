@@ -1,5 +1,6 @@
 import type { FirmInvoiceDocument } from '@/features/finance/invoice-document'
 import { normalizeCurrencyCode } from '@/lib/currencies'
+import { invoiceLineTableCells, isBillableTimeInvoiceLine } from '@/lib/invoice-line-display'
 import { formatMoney } from '@/lib/money'
 import { formatMatterLabel } from '@/lib/matter-label'
 import { supabase } from '@/lib/supabase'
@@ -52,16 +53,32 @@ export function buildClientDocumentHtml(doc: FirmInvoiceDocument, kind: 'billing
   const amountPaid = Number(doc.invoice.amount_paid)
   const balance = Math.max(total - amountPaid, 0)
 
+  const hasTimeLines = doc.lines.some((l) =>
+    isBillableTimeInvoiceLine({
+      quantity_hours: Number(l.quantity_hours),
+      unit_price: Number(l.unit_price),
+      line_total: Number(l.line_total),
+      time_entry_id: l.time_entry_id,
+      expense_id: l.expense_id,
+    }),
+  )
+  const quantityHeader = hasTimeLines ? 'Minutes' : 'Qty'
+  const unitHeader = hasTimeLines ? 'Rate / hr' : 'Unit'
+
   const lineRows = doc.lines
     .map((l) => {
-      const qty = Number(l.quantity_hours)
-      const unit = Number(l.unit_price)
-      const lineTotal = Number(l.line_total)
+      const cells = invoiceLineTableCells({
+        quantity_hours: Number(l.quantity_hours),
+        unit_price: Number(l.unit_price),
+        line_total: Number(l.line_total),
+        time_entry_id: l.time_entry_id,
+        expense_id: l.expense_id,
+      })
       return `<tr>
         <td class="desc">${escapeHtml(l.description)}</td>
-        <td class="num">${escapeHtml(String(qty))}</td>
-        <td class="num">${escapeHtml(formatMoney(unit, cur))}</td>
-        <td class="num">${escapeHtml(formatMoney(lineTotal, cur))}</td>
+        <td class="num">${escapeHtml(cells.quantityDisplay)}</td>
+        <td class="num">${escapeHtml(formatMoney(Number(l.unit_price), cur))}</td>
+        <td class="num">${escapeHtml(formatMoney(cells.amount, cur))}</td>
       </tr>`
     })
     .join('')
@@ -244,8 +261,8 @@ export function buildClientDocumentHtml(doc: FirmInvoiceDocument, kind: 'billing
       <thead>
         <tr>
           <th>Description</th>
-          <th class="num">Qty</th>
-          <th class="num">Unit</th>
+          <th class="num">${escapeHtml(quantityHeader)}</th>
+          <th class="num">${escapeHtml(unitHeader)}</th>
           <th class="num">Amount</th>
         </tr>
       </thead>

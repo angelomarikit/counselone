@@ -996,12 +996,12 @@ export function BillingPanel({
                     />
                   <div className="rounded-lg border border-border/70 bg-warm-ivory/40 px-3 py-2 text-sm">
                     <p className="text-xs text-muted">
-                      {selectedDraftTimeEntryIds.length} time entries ({draftPreview.hours.toFixed(2)}h) ·{' '}
+                      {selectedDraftTimeEntryIds.length} time entries ({Math.round(draftPreview.hours * 60)} min) ·{' '}
                       {selectedDraftExpenseIds.length} expense(s) selected
                     </p>
                     <dl className="mt-1 space-y-0.5 tabular-nums">
                       <div className="flex justify-between">
-                        <dt className="text-muted">Time ({draftPreview.hours.toFixed(2)}h × rate)</dt>
+                        <dt className="text-muted">Time ({Math.round(draftPreview.hours * 60)} min @ rate / hr)</dt>
                         <dd>{formatMoney(draftPreview.timeAmount, draftPreview.cur)}</dd>
                       </div>
                       {draftPreview.expenseAmount > 0 ? (
@@ -1481,7 +1481,8 @@ function IncludeUnbilledTimeSection({
 }) {
   const effectiveRate = Number.isFinite(ratePerHour) && ratePerHour > 0 ? ratePerHour : 0
   const allSelected = rows.length > 0 && rows.every((t) => selectedIds.includes(t.id))
-  const selectedHours = rows.filter((t) => selectedIds.includes(t.id)).reduce((s, t) => s + t.duration_minutes, 0) / 60
+  const selectedMinutes = rows.filter((t) => selectedIds.includes(t.id)).reduce((s, t) => s + t.duration_minutes, 0)
+  const selectedHours = selectedMinutes / 60
   const selectedTotal =
     effectiveRate > 0 ? Math.round(selectedHours * effectiveRate * 100) / 100 : 0
 
@@ -1526,7 +1527,7 @@ function IncludeUnbilledTimeSection({
         </div>
         <div className="flex flex-col justify-end text-xs text-muted sm:col-span-2 lg:col-span-1">
           <span>
-            Selected: {selectedHours.toFixed(2)}h
+            Selected: {selectedMinutes} min
             {effectiveRate > 0 ? ` · ${formatMoney(selectedTotal, currency)}` : ' · set hourly rate above'}
           </span>
         </div>
@@ -1543,15 +1544,17 @@ function IncludeUnbilledTimeSection({
                 <th>Matter</th>
                 <th>Activity</th>
                 <th>Recorded by</th>
-                <th className="text-right">Hours</th>
-                <th className="text-right">Rate</th>
+                <th className="text-right">Minutes</th>
+                <th className="text-right">Rate / hr</th>
                 <th className="text-right">Total</th>
               </tr>
             </thead>
             <tbody>
               {rows.map((t) => {
-                const hours = t.duration_minutes / 60
-                const lineTotal = effectiveRate > 0 ? Math.round(hours * effectiveRate * 100) / 100 : 0
+                const lineTotal =
+                  effectiveRate > 0
+                    ? Math.round((t.duration_minutes / 60) * effectiveRate * 100) / 100
+                    : 0
                 const checked = selectedIds.includes(t.id)
                 return (
                   <tr key={t.id}>
@@ -1567,7 +1570,7 @@ function IncludeUnbilledTimeSection({
                     <td className="max-w-[12rem] truncate text-xs">{t.matterLabel}</td>
                     <td className="max-w-md">{t.description || 'Professional time'}</td>
                     <td className="whitespace-nowrap text-muted">{t.recorderName}</td>
-                    <td className="text-right tabular-nums">{hours.toFixed(2)}</td>
+                    <td className="text-right tabular-nums">{t.duration_minutes}</td>
                     <td className="text-right tabular-nums">
                       {effectiveRate > 0 ? formatMoney(effectiveRate, currency) : '—'}
                     </td>

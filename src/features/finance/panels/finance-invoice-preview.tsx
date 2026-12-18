@@ -1,6 +1,7 @@
 import { useFirm } from '@/features/firms/firm-provider'
 import type { FirmInvoiceDocument } from '@/features/finance/invoice-document'
 import { formatMatterLabel } from '@/lib/matter-label'
+import { invoiceLineTableCells, isBillableTimeInvoiceLine } from '@/lib/invoice-line-display'
 import { formatMoney } from '@/lib/money'
 import { cn } from '@/lib/utils'
 
@@ -26,15 +27,29 @@ export function FinanceInvoicePreview({
   const currency = document?.invoice.currency ?? firm?.default_currency ?? 'PHP'
 
   const lineItems = document?.lines.length
-    ? document.lines.map((l) => ({
-        desc: l.description,
-        qty: Number(l.quantity_hours),
-        unit: Number(l.unit_price),
-        total: Number(l.line_total),
-      }))
+    ? document.lines.map((l) => {
+        const cells = invoiceLineTableCells(l)
+        return {
+          desc: l.description,
+          isTime: isBillableTimeInvoiceLine(l),
+          quantityDisplay: cells.quantityDisplay,
+          unitPrice: Number(l.unit_price),
+          total: cells.amount,
+        }
+      })
     : [
-        { desc: 'No line items (select an invoice or create a draft)', qty: 0, unit: 0, total: 0 },
+        {
+          desc: 'No line items (select an invoice or create a draft)',
+          isTime: false,
+          quantityDisplay: '0',
+          unitPrice: 0,
+          total: 0,
+        },
       ]
+
+  const hasTimeLines = lineItems.some((l) => l.isTime)
+  const quantityHeader = hasTimeLines ? 'Minutes' : 'Qty'
+  const unitHeader = hasTimeLines ? 'Rate / hr' : 'Unit'
 
   const subtotal = document ? Number(document.invoice.subtotal) : 0
   const taxAmount = document ? Number(document.invoice.tax_amount) : 0
@@ -113,8 +128,8 @@ export function FinanceInvoicePreview({
         <thead>
           <tr className="border-b border-border text-left text-xs uppercase text-muted">
             <th className="py-2 pr-2">Description</th>
-            <th className="py-2 px-2 text-right">Qty</th>
-            <th className="py-2 px-2 text-right">Unit</th>
+            <th className="py-2 px-2 text-right">{quantityHeader}</th>
+            <th className="py-2 px-2 text-right">{unitHeader}</th>
             <th className="py-2 pl-2 text-right">Amount</th>
           </tr>
         </thead>
@@ -122,9 +137,9 @@ export function FinanceInvoicePreview({
           {lineItems.map((line) => (
             <tr key={line.desc} className="border-b border-border/50">
               <td className="py-3 pr-2">{line.desc}</td>
-              <td className="py-3 px-2 text-right tabular-nums">{line.qty}</td>
-              <td className="py-3 px-2 text-right tabular-nums">{formatMoney(line.unit, currency)}</td>
-              <td className="py-3 pl-2 text-right tabular-nums">{formatMoney(line.total || line.qty * line.unit, currency)}</td>
+              <td className="py-3 px-2 text-right tabular-nums">{line.quantityDisplay}</td>
+              <td className="py-3 px-2 text-right tabular-nums">{formatMoney(line.unitPrice, currency)}</td>
+              <td className="py-3 pl-2 text-right tabular-nums">{formatMoney(line.total, currency)}</td>
             </tr>
           ))}
         </tbody>
