@@ -188,24 +188,6 @@ export function ContactCreateModal({
                 </Label>
                 <Input id="phone" className="h-11" placeholder="+63 9XX XXX XXXX" {...form.register('phone')} />
               </div>
-              <div>
-                <Label htmlFor="billing_currency">Billing currency</Label>
-                <select
-                  id="billing_currency"
-                  className="h-11 w-full rounded-md border border-border bg-surface px-3 text-sm"
-                  value={form.watch('billing_currency') || ''}
-                  onChange={(e) =>
-                    form.setValue(
-                      'billing_currency',
-                      e.target.value === 'PHP' || e.target.value === 'USD' ? e.target.value : undefined,
-                    )
-                  }
-                >
-                  <option value="">Firm default</option>
-                  <option value="PHP">PHP — Philippine peso</option>
-                  <option value="USD">USD — US dollar</option>
-                </select>
-              </div>
               <div className="sm:col-span-2">
                 <Label htmlFor="notes">Internal notes</Label>
                 <textarea
@@ -217,6 +199,50 @@ export function ContactCreateModal({
               </div>
             </div>
           </ModalSection>
+
+          {form.watch('is_client') ? (
+            <ModalSection title="Billing settings">
+              <p className="mb-3 text-xs text-muted">
+                Default rate and currency for draft billing when this contact is the matter client. Authorized users can
+                override the rate when preparing a statement.
+              </p>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <Label htmlFor="default_hourly_rate">Default hourly billing rate</Label>
+                  <Input
+                    id="default_hourly_rate"
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    className="h-11"
+                    placeholder="e.g. 3000"
+                    {...form.register('default_hourly_rate')}
+                  />
+                  {form.formState.errors.default_hourly_rate ? (
+                    <p className="mt-1 text-xs text-deep-burgundy">{form.formState.errors.default_hourly_rate.message}</p>
+                  ) : null}
+                </div>
+                <div>
+                  <Label htmlFor="billing_currency">Billing currency</Label>
+                  <select
+                    id="billing_currency"
+                    className="h-11 w-full rounded-md border border-border bg-surface px-3 text-sm"
+                    value={form.watch('billing_currency') || ''}
+                    onChange={(e) =>
+                      form.setValue(
+                        'billing_currency',
+                        e.target.value === 'PHP' || e.target.value === 'USD' ? e.target.value : undefined,
+                      )
+                    }
+                  >
+                    <option value="">Firm default</option>
+                    <option value="PHP">PHP — Philippine peso</option>
+                    <option value="USD">USD — US dollar</option>
+                  </select>
+                </div>
+              </div>
+            </ModalSection>
+          ) : null}
 
           <ModalSection title="Contact persons">
             <p className="mb-3 text-xs text-muted">

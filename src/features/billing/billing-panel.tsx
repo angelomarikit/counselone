@@ -41,8 +41,9 @@ import { CurrencySelect } from '@/components/ui/currency-select'
 import { ManualBillingForm } from '@/features/billing/manual-billing-form'
 import { formatUserError } from '@/lib/user-messages'
 import { expenseBillingStatusLabel } from '@/features/expenses/expense-billing-status'
+import { timeBillingStatusLabel } from '@/features/billing/time-billing-status'
 import { enrichMatterRowsWithClientCompany, fetchMatterOptions } from '@/features/matters/matter-options'
-import { formatMatterBrief } from '@/lib/matter-label'
+import { formatMatterBrief, type MatterOption } from '@/lib/matter-label'
 import { supabase } from '@/lib/supabase'
 import { cn } from '@/lib/utils'
 import {
@@ -87,10 +88,15 @@ export function BillingPanel({
   const [busy, setBusy] = useState(false)
   const defaultCurrency = normalizeCurrencyCode(firm?.default_currency)
   const [currencyFilter, setCurrencyFilter] = useState(defaultCurrency)
+  const [draftClientContactId, setDraftClientContactId] = useState('')
   const [draftMatterId, setDraftMatterId] = useState('')
   const [draftRate, setDraftRate] = useState('')
   const [draftCurrency, setDraftCurrency] = useState(defaultCurrency)
   const [draftVat, setDraftVat] = useState(false)
+  const [unbilledDateFrom, setUnbilledDateFrom] = useState('')
+  const [unbilledDateTo, setUnbilledDateTo] = useState('')
+  const [unbilledMatterFilter, setUnbilledMatterFilter] = useState('')
+  const [selectedDraftTimeEntryIds, setSelectedDraftTimeEntryIds] = useState<string[]>([])
   const [selectedDraftExpenseIds, setSelectedDraftExpenseIds] = useState<string[]>([])
   const [paymentInvoiceId, setPaymentInvoiceId] = useState('')
   const [paymentAmount, setPaymentAmount] = useState('')
@@ -106,21 +112,89 @@ export function BillingPanel({
     queryFn: () => fetchMatterOptions(firmId, 300),
   })
 
+  const clientOptions = useMemo(() => {
+    const map = new Map<string, string>()
+    for (const m of mattersQuery.data ?? []) {
+      if (m.client_contact_id && m.clientCompanyName) map.set(m.client_contact_id, m.clientCompanyName)
+    }
+    return [...map.entries()]
+      .map(([id, name]) => ({ id, name }))
+      .sort((a, b) => a.name.localeCompare(b.name))
+  }, [mattersQuery.data])
+
+  const filteredMatters = useMemo(() => {
+    const all = mattersQuery.data ?? []
+    if (!draftClientContactId) return all
+    return all.filter((m) => m.client_contact_id === draftClientContactId)
+  }, [mattersQuery.data, draftClientContactId])
+
   const unbilledQuery = useQuery({
-    queryKey: ['unbilled-time', firmId, draftMatterId],
+    queryKey: ['unbilled-time', firmId, draftMatterId, unbilledDateFrom, unbilledDateTo],
     enabled: Boolean(draftMatterId) && hasPermission('billing.create'),
     queryFn: async () => {
-      const { data, error: qErr } = await supabase
+      let q = supabase
         .from('time_entries')
-        .select('id, amount, duration_minutes, description, currency')
+        .select('id, amount, duration_minutes, description, currency, entry_date, matter_id, user_id')
         .eq('firm_id', firmId)
         .eq('matter_id', draftMatterId)
         .eq('billable', true)
         .is('invoice_line_id', null)
+        .order('entry_date', { ascending: true })
+      if (unbilledDateFrom) q = q.gte('entry_date', unbilledDateFrom)
+      if (unbilledDateTo) q = q.lte('entry_date', unbilledDateTo)
+      const { data, error: qErr } = await q
       if (qErr) throw qErr
-      return data ?? []
+      const rows = data ?? []
+      const userIds = [...new Set(rows.map((r) => r.user_id))]
+      const nameMap = new Map<string, string>()
+      if (userIds.length) {
+        const { data: profiles } = await supabase.from('profiles').select('id, full_name').in('id', userIds)
+        for (const p of profiles ?? []) nameMap.set(p.id, p.full_name?.trim() || 'Staff')
+      }
+      const matter = (mattersQuery.data ?? []).find((m) => m.id === draftMatterId)
+      const matterLabel = formatMatterBrief(matter)
+      return rows.map((r) => ({
+        ...r,
+        recorderName: nameMap.get(r.user_id) ?? 'Staff',
+        matterLabel,
+      }))
     },
   })
+
+  useEffect(() => {
+    if (!draftMatterId) return
+    const matter = (mattersQuery.data ?? []).find((m) => m.id === draftMatterId)
+    if (matter?.client_contact_id) setDraftClientContactId(matter.client_contact_id)
+    const contactId = matter?.client_contact_id
+    if (!contactId) return
+    void (async () => {
+      const { data } = await supabase
+        .from('contacts')
+        .select('default_hourly_rate, billing_currency')
+        .eq('id', contactId)
+        .maybeSingle()
+      if (data?.default_hourly_rate != null && Number(data.default_hourly_rate) > 0) {
+        setDraftRate(String(data.default_hourly_rate))
+      }
+      const cur =
+        data?.billing_currency === 'USD' || data?.billing_currency === 'PHP'
+          ? data.billing_currency
+          : matter?.client_currency ?? matter?.billing_currency
+      if (cur) setDraftCurrency(normalizeCurrencyCode(cur))
+    })()
+  }, [draftMatterId, mattersQuery.data])
+
+  useEffect(() => {
+    setUnbilledMatterFilter(draftMatterId)
+  }, [draftMatterId])
+
+  useEffect(() => {
+    if (!draftMatterId) {
+      setSelectedDraftTimeEntryIds([])
+      return
+    }
+    setSelectedDraftTimeEntryIds((unbilledQuery.data ?? []).map((t) => t.id))
+  }, [draftMatterId, unbilledDateFrom, unbilledDateTo, unbilledQuery.dataUpdatedAt])
 
   const unbilledExpensesQuery = useQuery({
     queryKey: ['unbilled-expenses', firmId, draftMatterId],
@@ -161,7 +235,10 @@ export function BillingPanel({
   const draftPreview = useMemo(() => {
     const cur = normalizeCurrencyCode(draftCurrency)
     const rate = Number(draftRate)
-    const hours = (unbilledQuery.data ?? []).reduce((s, t) => s + Number(t.duration_minutes), 0) / 60
+    const selectedTime = new Set(selectedDraftTimeEntryIds)
+    const hours =
+      (unbilledQuery.data ?? []).filter((t) => selectedTime.has(t.id)).reduce((s, t) => s + Number(t.duration_minutes), 0) /
+      60
     const timeAmount = Number.isFinite(rate) && rate > 0 ? Math.round(hours * rate * 100) / 100 : 0
     const selected = new Set(selectedDraftExpenseIds)
     const expenseAmount = sumInCurrency(
@@ -173,7 +250,15 @@ export function BillingPanel({
     const subtotal = timeAmount + expenseAmount
     const vat = draftVat ? Math.round(subtotal * 0.12 * 100) / 100 : 0
     return { cur, hours, timeAmount, expenseAmount, subtotal, vat, total: subtotal + vat }
-  }, [unbilledQuery.data, unbilledExpensesQuery.data, selectedDraftExpenseIds, draftCurrency, draftRate, draftVat])
+  }, [
+    unbilledQuery.data,
+    unbilledExpensesQuery.data,
+    selectedDraftTimeEntryIds,
+    selectedDraftExpenseIds,
+    draftCurrency,
+    draftRate,
+    draftVat,
+  ])
 
   const invoicesQuery = useQuery({
     queryKey: ['invoices', firmId],
@@ -216,15 +301,17 @@ export function BillingPanel({
       setError('Select a matter for the draft billing.')
       return
     }
-    const hasTime = (unbilledQuery.data ?? []).length > 0
+    const hasTime = selectedDraftTimeEntryIds.length > 0
     const hasExpenses = selectedDraftExpenseIds.length > 0
     if (!hasTime && !hasExpenses) {
-      setError('No unbilled billable time or approved expenses for this matter.')
+      setError('Select at least one unbilled time entry or approved expense for this matter.')
       return
     }
     const rate = Number(draftRate)
     if (hasTime && (!Number.isFinite(rate) || rate <= 0)) {
-      setError('Enter the rate per hour to bill this time.')
+      setError(
+        'Enter an hourly rate, or set the client default hourly rate under Contacts → Edit client → Billing settings.',
+      )
       return
     }
     setBusy(true)
@@ -235,7 +322,8 @@ export function BillingPanel({
       p_currency: normalizeCurrencyCode(draftCurrency),
       p_rate_per_hour: rate > 0 ? rate : 1,
       p_vat_included: draftVat,
-      p_expense_ids: selectedDraftExpenseIds,
+      p_expense_ids: hasExpenses ? selectedDraftExpenseIds : [],
+      p_time_entry_ids: hasTime ? selectedDraftTimeEntryIds : [],
     })
     setBusy(false)
     if (cErr) setError(formatUserError(cErr, 'Could not create the draft billing.'))
@@ -247,6 +335,7 @@ export function BillingPanel({
       await queryClient.invalidateQueries({ queryKey: ['unbilled-time', firmId] })
       await queryClient.invalidateQueries({ queryKey: ['unbilled-expenses', firmId] })
       setSelectedDraftExpenseIds([])
+      setSelectedDraftTimeEntryIds([])
     }
   }
 
@@ -619,9 +708,29 @@ export function BillingPanel({
                   <Plus className="h-4 w-4 text-slate-teal" />
                   Draft billing from unbilled work
                 </p>
+                <Field label="Client">
+                  <Select
+                    value={draftClientContactId}
+                    onChange={(e) => {
+                      const id = e.target.value
+                      setDraftClientContactId(id)
+                      if (draftMatterId) {
+                        const m = (mattersQuery.data ?? []).find((x) => x.id === draftMatterId)
+                        if (m?.client_contact_id !== id) setDraftMatterId('')
+                      }
+                    }}
+                  >
+                    <option value="">All clients…</option>
+                    {clientOptions.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
                 <Field label="Matter">
                   <MatterSelect
-                    matters={mattersQuery.data ?? []}
+                    matters={filteredMatters}
                     value={draftMatterId}
                     onChange={(id) => {
                       setDraftMatterId(id)
@@ -656,6 +765,32 @@ export function BillingPanel({
                 </label>
                 {draftMatterId ? (
                   <div className="space-y-3">
+                    <IncludeUnbilledTimeSection
+                      rows={(unbilledQuery.data ?? []).filter(
+                        (t) => !unbilledMatterFilter || t.matter_id === unbilledMatterFilter,
+                      )}
+                      matterOptions={filteredMatters}
+                      matterFilter={unbilledMatterFilter}
+                      onMatterFilterChange={setUnbilledMatterFilter}
+                      dateFrom={unbilledDateFrom}
+                      dateTo={unbilledDateTo}
+                      onDateFromChange={setUnbilledDateFrom}
+                      onDateToChange={setUnbilledDateTo}
+                      ratePerHour={Number(draftRate)}
+                      currency={normalizeCurrencyCode(draftCurrency)}
+                      selectedIds={selectedDraftTimeEntryIds}
+                      onToggle={(id, checked) => {
+                        setSelectedDraftTimeEntryIds((prev) =>
+                          checked ? (prev.includes(id) ? prev : [...prev, id]) : prev.filter((x) => x !== id),
+                        )
+                      }}
+                      onSelectAll={(checked) => {
+                        const visible = (unbilledQuery.data ?? []).filter(
+                          (t) => !unbilledMatterFilter || t.matter_id === unbilledMatterFilter,
+                        )
+                        setSelectedDraftTimeEntryIds(checked ? visible.map((t) => t.id) : [])
+                      }}
+                    />
                     <IncludeExpensesSection
                       matterLabel={formatMatterBrief((mattersQuery.data ?? []).find((m) => m.id === draftMatterId))}
                       currency={normalizeCurrencyCode(draftCurrency)}
@@ -676,7 +811,7 @@ export function BillingPanel({
                     />
                   <div className="rounded-lg border border-border/70 bg-warm-ivory/40 px-3 py-2 text-sm">
                     <p className="text-xs text-muted">
-                      {unbilledQuery.data?.length ?? 0} time entries ({draftPreview.hours.toFixed(2)}h) ·{' '}
+                      {selectedDraftTimeEntryIds.length} time entries ({draftPreview.hours.toFixed(2)}h) ·{' '}
                       {selectedDraftExpenseIds.length} expense(s) selected
                     </p>
                     <dl className="mt-1 space-y-0.5 tabular-nums">
@@ -1118,6 +1253,155 @@ type UnbilledExpenseRow = {
   amount: number
   currency: string
   categoryName?: string | null
+}
+
+type UnbilledTimeRow = {
+  id: string
+  matter_id: string
+  entry_date: string
+  duration_minutes: number
+  description: string | null
+  recorderName: string
+  matterLabel: string
+}
+
+function IncludeUnbilledTimeSection({
+  rows,
+  matterOptions,
+  matterFilter,
+  onMatterFilterChange,
+  dateFrom,
+  dateTo,
+  onDateFromChange,
+  onDateToChange,
+  ratePerHour,
+  currency,
+  selectedIds,
+  onToggle,
+  onSelectAll,
+}: {
+  rows: UnbilledTimeRow[]
+  matterOptions: MatterOption[]
+  matterFilter: string
+  onMatterFilterChange: (id: string) => void
+  dateFrom: string
+  dateTo: string
+  onDateFromChange: (v: string) => void
+  onDateToChange: (v: string) => void
+  ratePerHour: number
+  currency: string
+  selectedIds: string[]
+  onToggle: (id: string, checked: boolean) => void
+  onSelectAll: (checked: boolean) => void
+}) {
+  const effectiveRate = Number.isFinite(ratePerHour) && ratePerHour > 0 ? ratePerHour : 0
+  const allSelected = rows.length > 0 && rows.every((t) => selectedIds.includes(t.id))
+  const selectedHours = rows.filter((t) => selectedIds.includes(t.id)).reduce((s, t) => s + t.duration_minutes, 0) / 60
+  const selectedTotal =
+    effectiveRate > 0 ? Math.round(selectedHours * effectiveRate * 100) / 100 : 0
+
+  if (!rows.length && !dateFrom && !dateTo) {
+    return <p className="text-xs text-muted">No unbilled billable time for this matter.</p>
+  }
+
+  return (
+    <div className="space-y-2 rounded-lg border border-border/70 bg-warm-ivory/25 p-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm font-medium text-midnight-navy">Unbilled time entries</p>
+        <label className="flex items-center gap-2 text-xs text-midnight-navy">
+          <input
+            type="checkbox"
+            className="size-4 accent-midnight-navy"
+            checked={allSelected}
+            disabled={!rows.length}
+            onChange={(e) => onSelectAll(e.target.checked)}
+          />
+          Select all eligible
+        </label>
+      </div>
+      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+        <div>
+          <Label className="text-[10px] uppercase tracking-wide text-muted">Matter</Label>
+          <Select className="mt-1 h-9" value={matterFilter} onChange={(e) => onMatterFilterChange(e.target.value)}>
+            <option value="">All matters in list</option>
+            {matterOptions.map((m) => (
+              <option key={m.id} value={m.id}>
+                {formatMatterBrief(m)}
+              </option>
+            ))}
+          </Select>
+        </div>
+        <div>
+          <Label className="text-[10px] uppercase tracking-wide text-muted">From date</Label>
+          <Input type="date" className="mt-1 h-9" value={dateFrom} onChange={(e) => onDateFromChange(e.target.value)} />
+        </div>
+        <div>
+          <Label className="text-[10px] uppercase tracking-wide text-muted">To date</Label>
+          <Input type="date" className="mt-1 h-9" value={dateTo} onChange={(e) => onDateToChange(e.target.value)} />
+        </div>
+        <div className="flex flex-col justify-end text-xs text-muted sm:col-span-2 lg:col-span-1">
+          <span>
+            Selected: {selectedHours.toFixed(2)}h
+            {effectiveRate > 0 ? ` · ${formatMoney(selectedTotal, currency)}` : ' · set hourly rate above'}
+          </span>
+        </div>
+      </div>
+      {!rows.length ? (
+        <p className="text-xs text-muted">No entries match the current filters.</p>
+      ) : (
+        <div className="overflow-x-auto rounded-md border border-border/60 bg-surface/80">
+          <table className="data-table text-sm">
+            <thead>
+              <tr>
+                <th className="w-10" aria-label="Select" />
+                <th>Date</th>
+                <th>Matter</th>
+                <th>Activity</th>
+                <th>Recorded by</th>
+                <th className="text-right">Hours</th>
+                <th className="text-right">Rate</th>
+                <th className="text-right">Total</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((t) => {
+                const hours = t.duration_minutes / 60
+                const lineTotal = effectiveRate > 0 ? Math.round(hours * effectiveRate * 100) / 100 : 0
+                const checked = selectedIds.includes(t.id)
+                return (
+                  <tr key={t.id}>
+                    <td>
+                      <input
+                        type="checkbox"
+                        className="size-4 accent-midnight-navy"
+                        checked={checked}
+                        onChange={(e) => onToggle(t.id, e.target.checked)}
+                      />
+                    </td>
+                    <td className="whitespace-nowrap">{t.entry_date}</td>
+                    <td className="max-w-[12rem] truncate text-xs">{t.matterLabel}</td>
+                    <td className="max-w-md">{t.description || 'Professional time'}</td>
+                    <td className="whitespace-nowrap text-muted">{t.recorderName}</td>
+                    <td className="text-right tabular-nums">{hours.toFixed(2)}</td>
+                    <td className="text-right tabular-nums">
+                      {effectiveRate > 0 ? formatMoney(effectiveRate, currency) : '—'}
+                    </td>
+                    <td className="text-right font-medium tabular-nums">
+                      {effectiveRate > 0 ? formatMoney(lineTotal, currency) : '—'}
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <p className="text-[10px] text-muted">
+        {timeBillingStatusLabel({ billable: true, invoice_line_id: null })} · Rate changes above apply to all selected
+        entries on this draft.
+      </p>
+    </div>
+  )
 }
 
 function IncludeExpensesSection({

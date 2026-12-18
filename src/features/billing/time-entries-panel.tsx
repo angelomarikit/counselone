@@ -15,12 +15,14 @@ import { EmptyState } from '@/components/layout/empty-state'
 import { useFirm } from '@/features/firms/firm-provider'
 import { normalizeCurrencyCode } from '@/lib/currencies'
 import { formatUserError } from '@/lib/user-messages'
+import { timeBillingStatusLabel } from '@/features/billing/time-billing-status'
 import { supabase } from '@/lib/supabase'
 import { cn } from '@/lib/utils'
 
 type TimeRow = {
   id: string
   matter_id: string
+  user_id: string
   entry_date: string
   duration_minutes: number
   description: string | null
@@ -29,6 +31,8 @@ type TimeRow = {
   currency: string
   rate_per_hour: number
   invoice_line_id: string | null
+  invoice_status?: string | null
+  recorderName?: string
   matters?: { reference_number: string; title: string; clientCompanyName?: string } | null
 }
 
@@ -60,7 +64,7 @@ export function TimeEntriesPanel({ firmId, matterId }: { firmId: string; matterI
       let q = supabase
         .from('time_entries')
         .select(
-          'id, matter_id, entry_date, duration_minutes, description, billable, amount, currency, rate_per_hour, invoice_line_id',
+          'id, matter_id, user_id, entry_date, duration_minutes, description, billable, amount, currency, rate_per_hour, invoice_line_id',
         )
         .eq('firm_id', firmId)
         .order('entry_date', { ascending: false })
@@ -88,7 +92,33 @@ export function TimeEntriesPanel({ firmId, matterId }: { firmId: string; matterI
           })
         }
       }
-      return raw.map((r) => ({ ...r, matters: map.get(r.matter_id) ?? null })) as TimeRow[]
+      const userIds = [...new Set(raw.map((r) => r.user_id))]
+      const nameMap = new Map<string, string>()
+      if (userIds.length) {
+        const { data: profiles } = await supabase.from('profiles').select('id, full_name').in('id', userIds)
+        for (const p of profiles ?? []) nameMap.set(p.id, p.full_name?.trim() || 'Staff')
+      }
+      const lineIds = [...new Set(raw.map((r) => r.invoice_line_id).filter((id): id is string => Boolean(id)))]
+      const invoiceStatusByLine = new Map<string, string>()
+      if (lineIds.length) {
+        const { data: lines } = await supabase.from('invoice_lines').select('id, invoice_id').in('id', lineIds)
+        const invIds = [...new Set((lines ?? []).map((l) => l.invoice_id))]
+        const invStatus = new Map<string, string>()
+        if (invIds.length) {
+          const { data: invoices } = await supabase.from('invoices').select('id, status').in('id', invIds)
+          for (const inv of invoices ?? []) invStatus.set(inv.id, inv.status)
+        }
+        for (const line of lines ?? []) {
+          const st = invStatus.get(line.invoice_id)
+          if (st) invoiceStatusByLine.set(line.id, st)
+        }
+      }
+      return raw.map((r) => ({
+        ...r,
+        matters: map.get(r.matter_id) ?? null,
+        recorderName: nameMap.get(r.user_id) ?? 'Staff',
+        invoice_status: r.invoice_line_id ? (invoiceStatusByLine.get(r.invoice_line_id) ?? null) : null,
+      })) as TimeRow[]
     },
   })
 
@@ -258,8 +288,8 @@ export function TimeEntriesPanel({ firmId, matterId }: { firmId: string; matterI
               </div>
             </div>
             <p className="mt-3 text-xs text-muted">
-              No currency or rate here — you set the rate per hour, currency and VAT when you create the invoice in
-              Billing.
+              Client and matter come from your selection. Billing rate and currency default from the client profile in
+              Billing when you prepare a statement.
             </p>
           </CardContent>
         </Card>
@@ -285,8 +315,9 @@ export function TimeEntriesPanel({ firmId, matterId }: { firmId: string; matterI
                     <th>Date</th>
                     {!matterId ? <th>Matter</th> : null}
                     <th>Description</th>
+                    <th>Recorded by</th>
                     <th className="text-right">Hours</th>
-                    <th>Status</th>
+                    <th>Billing status</th>
                     <th className="text-right">Actions</th>
                   </tr>
                 </thead>
@@ -298,15 +329,22 @@ export function TimeEntriesPanel({ firmId, matterId }: { firmId: string; matterI
                         <td className="max-w-sm text-sm text-midnight-navy">{formatMatterBrief(r.matters)}</td>
                       ) : null}
                       <td className="max-w-md text-midnight-navy">{r.description || 'Professional time'}</td>
+                      <td className="whitespace-nowrap text-sm text-muted">{r.recorderName}</td>
                       <td className="text-right tabular-nums">{(r.duration_minutes / 60).toFixed(2)}</td>
                       <td>
-                        {r.invoice_line_id ? (
-                          <Badge className="border-slate-teal/30 bg-slate-teal/10 text-slate-teal">Billed</Badge>
-                        ) : r.billable ? (
-                          <Badge>Unbilled</Badge>
-                        ) : (
-                          <Badge className="bg-warm-ivory text-muted">Non-billable</Badge>
-                        )}
+                        <Badge
+                          className={cn(
+                            !r.billable && 'bg-warm-ivory text-muted',
+                            r.billable && !r.invoice_line_id && 'border-amber-200/80 bg-amber-50 text-amber-900',
+                            r.invoice_line_id && 'border-slate-teal/30 bg-slate-teal/10 text-slate-teal',
+                          )}
+                        >
+                          {timeBillingStatusLabel({
+                            billable: r.billable,
+                            invoice_line_id: r.invoice_line_id,
+                            invoice_status: r.invoice_status,
+                          })}
+                        </Badge>
                       </td>
                       <td className="text-right">
                         {canDeleteEntry(r) ? (

@@ -151,7 +151,9 @@ export function ContactsPage() {
     setEditId(row.id)
     const { data, error: qErr } = await supabase
       .from('contacts')
-      .select('kind, display_name, email, phone, organization_name, job_title, is_client, notes, billing_currency')
+      .select(
+        'kind, display_name, email, phone, organization_name, job_title, is_client, notes, billing_currency, default_hourly_rate',
+      )
       .eq('id', row.id)
       .single()
     if (qErr || !data) {
@@ -181,6 +183,10 @@ export function ContactsPage() {
       is_client: Boolean(data.is_client),
       notes: data.notes ?? '',
       billing_currency: data.billing_currency === 'USD' ? 'USD' : data.billing_currency === 'PHP' ? 'PHP' : undefined,
+      default_hourly_rate:
+        data.default_hourly_rate != null && Number(data.default_hourly_rate) > 0
+          ? String(data.default_hourly_rate)
+          : undefined,
     })
     setShowCreate(true)
   }
@@ -216,6 +222,12 @@ export function ContactsPage() {
       is_client: values.is_client,
       notes: values.notes?.trim() || null,
       billing_currency: values.billing_currency ?? null,
+      default_hourly_rate: (() => {
+        const raw = values.default_hourly_rate?.trim()
+        if (!raw) return null
+        const n = Number(raw)
+        return Number.isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : null
+      })(),
     }
     let contactId = editId
     let insErr: { message: string } | null = null

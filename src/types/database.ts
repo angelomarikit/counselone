@@ -408,6 +408,7 @@ export interface Database {
           notes: string | null
           is_client: boolean
           billing_currency: string | null
+          default_hourly_rate: number | null
           archived_at: string | null
           created_by: string | null
           created_at: string
@@ -429,6 +430,7 @@ export interface Database {
           notes?: string | null
           is_client?: boolean
           billing_currency?: string | null
+          default_hourly_rate?: number | null
           created_by?: string | null
         }
         Update: {
@@ -445,6 +447,7 @@ export interface Database {
           notes?: string | null
           is_client?: boolean
           billing_currency?: string | null
+          default_hourly_rate?: number | null
           archived_at?: string | null
         }
         Relationships: []
@@ -2252,6 +2255,7 @@ export interface Database {
           p_vat_included?: boolean
           p_due_date?: string | null
           p_expense_ids?: string[] | null
+          p_time_entry_ids?: string[] | null
         }
         Returns: string
       }

@@ -21,6 +21,12 @@ export const contactFormSchema = z.object({
   is_client: z.boolean(),
   notes: z.string().optional(),
   billing_currency: z.enum(['PHP', 'USD']).optional(),
+  default_hourly_rate: z
+    .string()
+    .optional()
+    .refine((v) => !v?.trim() || (Number(v) > 0 && Number.isFinite(Number(v))), {
+      message: 'Enter a positive hourly rate or leave blank',
+    }),
   persons: z.array(contactPersonSchema).optional(),
 })
 
