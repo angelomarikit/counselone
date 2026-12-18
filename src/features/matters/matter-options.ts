@@ -41,6 +41,32 @@ async function loadPartyClientMap(firmId: string, matterIds: string[]): Promise<
   return map
 }
 
+/** Every client party contact on each matter (for billing client filter). */
+async function loadAllPartyClientIdsMap(firmId: string, matterIds: string[]): Promise<Map<string, string[]>> {
+  const map = new Map<string, string[]>()
+  if (!matterIds.length) return map
+  const { data, error } = await supabase
+    .from('matter_parties')
+    .select('matter_id, contact_id, created_at')
+    .eq('firm_id', firmId)
+    .eq('party_role', 'client')
+    .in('matter_id', matterIds)
+    .order('created_at', { ascending: true })
+  if (error) throw error
+  for (const row of data ?? []) {
+    const list = map.get(row.matter_id) ?? []
+    if (!list.includes(row.contact_id)) list.push(row.contact_id)
+    map.set(row.matter_id, list)
+  }
+  return map
+}
+
+export function matterMatchesClientContact(matter: MatterOption, clientContactId: string): boolean {
+  if (!clientContactId) return true
+  if (matter.client_contact_id === clientContactId) return true
+  return (matter.client_contact_ids ?? []).includes(clientContactId)
+}
+
 export async function enrichMatterRowsWithClientCompany<T extends MatterRow>(
   firmId: string,
   rows: T[],
@@ -71,18 +97,23 @@ export async function fetchMatterOptions(firmId: string, limit = 300): Promise<M
     .limit(limit)
   if (error) throw error
   const enriched = await enrichMatterRowsWithClientCompany(firmId, (data ?? []) as MatterRow[])
-  const partyMap = await loadPartyClientMap(
-    firmId,
-    enriched.map((m) => m.id),
-  )
+  const matterIds = enriched.map((m) => m.id)
+  const partyMap = await loadPartyClientMap(firmId, matterIds)
+  const allPartyIdsMap = await loadAllPartyClientIdsMap(firmId, matterIds)
 
-  const withResolvedClient = enriched.map((m) => ({
-    ...m,
-    client_contact_id: m.client_contact_id ?? partyMap.get(m.id) ?? null,
-  }))
+  const withResolvedClient = enriched.map((m) => {
+    const partyIds = allPartyIdsMap.get(m.id) ?? []
+    const resolvedPrimary = m.client_contact_id ?? partyMap.get(m.id) ?? null
+    const clientContactIds = [...new Set([resolvedPrimary, m.client_contact_id, ...partyIds].filter(Boolean))] as string[]
+    return {
+      ...m,
+      client_contact_id: resolvedPrimary,
+      client_contact_ids: clientContactIds,
+    }
+  })
 
   const clientIds = [
-    ...new Set(withResolvedClient.map((m) => m.client_contact_id).filter((id): id is string => Boolean(id))),
+    ...new Set(withResolvedClient.flatMap((m) => m.client_contact_ids ?? [])),
   ]
   const contactBilling = new Map<string, { currency: string | null; hourlyRate: number | null }>()
   if (clientIds.length) {
@@ -116,14 +147,19 @@ export async function fetchMatterOptions(firmId: string, limit = 300): Promise<M
     const company = m.clientCompanyName || matterClientCompanyName(contact)
     const billing = m.client_contact_id ? contactBilling.get(m.client_contact_id) : undefined
     const clientCurrency = billing?.currency ?? null
+  const hourlyFromAnyLinked =
+      (m.client_contact_ids ?? [])
+        .map((id) => contactBilling.get(id)?.hourlyRate)
+        .find((r) => r != null && r > 0) ?? billing?.hourlyRate ?? null
     return {
       id: m.id,
       reference_number: m.reference_number,
       title: m.title,
       client_contact_id: m.client_contact_id,
+      client_contact_ids: m.client_contact_ids,
       billing_currency: m.billing_currency,
       client_currency: clientCurrency,
-      client_default_hourly_rate: billing?.hourlyRate ?? null,
+      client_default_hourly_rate: hourlyFromAnyLinked,
       clientCompanyName: company,
       client_name: company || null,
     }
@@ -160,30 +196,33 @@ function mapMatterBillingDefaultsRow(row: MatterBillingDefaultsRow | null | unde
   }
 }
 
-/** Resolves matter → client (primary contact or first client party) and contacts.default_hourly_rate / billing_currency. */
-export async function fetchMatterClientBillingDefaults(
+async function loadContactsBillingBatch(
   firmId: string,
-  matterId: string,
-): Promise<MatterClientBillingDefaults> {
-  const { data, error } = await supabase.rpc('get_matter_client_billing_defaults', {
-    p_firm_id: firmId,
-    p_matter_id: matterId,
-  })
+  contactIds: string[],
+): Promise<Map<string, { rate: number | null; currency: string | null }>> {
+  const map = new Map<string, { rate: number | null; currency: string | null }>()
+  if (!contactIds.length) return map
+  const { data, error } = await supabase
+    .from('contacts')
+    .select('id, default_hourly_rate, billing_currency')
+    .eq('firm_id', firmId)
+    .in('id', contactIds)
   if (error) {
-    if (
-      error.message.includes('get_matter_client_billing_defaults') ||
-      error.message.includes('default_hourly_rate') ||
-      error.code === 'PGRST202'
-    ) {
-      return fetchMatterClientBillingDefaultsFallback(firmId, matterId)
+    if (error.message.includes('default_hourly_rate')) {
+      throw new Error(
+        'Database column contacts.default_hourly_rate is missing. Apply migration 20261218160000_client_hourly_rate_time_billing.sql on Supabase.',
+      )
     }
     throw error
   }
-  const row = (Array.isArray(data) ? data[0] : data) as MatterBillingDefaultsRow | undefined
-  return mapMatterBillingDefaultsRow(row)
+  for (const c of data ?? []) {
+    const rate = c.default_hourly_rate != null && Number(c.default_hourly_rate) > 0 ? Number(c.default_hourly_rate) : null
+    map.set(c.id, { rate, currency: c.billing_currency })
+  }
+  return map
 }
 
-async function fetchMatterClientBillingDefaultsFallback(
+async function resolveMatterClientBillingFromContacts(
   firmId: string,
   matterId: string,
 ): Promise<MatterClientBillingDefaults> {
@@ -198,13 +237,13 @@ async function fetchMatterClientBillingDefaultsFallback(
     return { clientContactId: null, defaultHourlyRate: null, billingCurrency: null, matterBillingCurrency: null }
   }
 
-  let clientContactId = matter.client_contact_id
-  if (!clientContactId) {
-    const partyMap = await loadPartyClientMap(firmId, [matterId])
-    clientContactId = partyMap.get(matterId) ?? null
-  }
+  const partyFirst = await loadPartyClientMap(firmId, [matterId])
+  const allParties = await loadAllPartyClientIdsMap(firmId, [matterId])
+  const partyIds = allParties.get(matterId) ?? []
+  const primaryClient = matter.client_contact_id ?? partyFirst.get(matterId) ?? partyIds[0] ?? null
 
-  if (!clientContactId) {
+  const scanOrder = [...new Set([matter.client_contact_id, primaryClient, ...partyIds].filter(Boolean))] as string[]
+  if (!scanOrder.length) {
     return {
       clientContactId: null,
       defaultHourlyRate: null,
@@ -213,20 +252,82 @@ async function fetchMatterClientBillingDefaultsFallback(
     }
   }
 
-  const { data: contact, error: cErr } = await supabase
-    .from('contacts')
-    .select('default_hourly_rate, billing_currency')
-    .eq('firm_id', firmId)
-    .eq('id', clientContactId)
-    .maybeSingle()
-  if (cErr) throw cErr
+  const billingByContact = await loadContactsBillingBatch(firmId, scanOrder)
+  let defaultHourlyRate: number | null = null
+  let billingCurrency: string | null = null
+  for (const id of scanOrder) {
+    const row = billingByContact.get(id)
+    if (row?.rate != null && row.rate > 0) {
+      defaultHourlyRate = row.rate
+      billingCurrency = row.currency
+      break
+    }
+  }
 
-  return mapMatterBillingDefaultsRow({
-    client_contact_id: clientContactId,
-    default_hourly_rate: contact?.default_hourly_rate ?? null,
-    billing_currency: contact?.billing_currency ?? null,
-    matter_billing_currency: matter.billing_currency,
-  })
+  if (defaultHourlyRate == null) {
+    const { data: auth } = await supabase.auth.getUser()
+    if (auth.user) {
+      const { data: resolved, error: rErr } = await supabase.rpc('resolve_billing_rate', {
+        p_firm_id: firmId,
+        p_user_id: auth.user.id,
+        p_matter_id: matterId,
+      })
+      if (!rErr && resolved) {
+        const rr = (Array.isArray(resolved) ? resolved[0] : resolved) as {
+          rate_per_hour?: number
+          currency?: string
+        }
+        if (rr?.rate_per_hour != null && Number(rr.rate_per_hour) > 0) {
+          defaultHourlyRate = Number(rr.rate_per_hour)
+          billingCurrency = rr.currency ?? billingCurrency
+        }
+      }
+    }
+  }
+
+  const cur =
+    billingCurrency === 'USD' || billingCurrency === 'PHP'
+      ? billingCurrency
+      : matter.billing_currency === 'USD' || matter.billing_currency === 'PHP'
+        ? matter.billing_currency
+        : null
+
+  return {
+    clientContactId: primaryClient,
+    defaultHourlyRate,
+    billingCurrency: cur,
+    matterBillingCurrency: matter.billing_currency,
+  }
+}
+
+/** Resolves matter → client and contacts.default_hourly_rate (all linked client parties). */
+export async function fetchMatterClientBillingDefaults(
+  firmId: string,
+  matterId: string,
+): Promise<MatterClientBillingDefaults> {
+  try {
+    const { data, error } = await supabase.rpc('get_matter_client_billing_defaults', {
+      p_firm_id: firmId,
+      p_matter_id: matterId,
+    })
+    if (!error) {
+      const row = (Array.isArray(data) ? data[0] : data) as MatterBillingDefaultsRow | undefined
+      const mapped = mapMatterBillingDefaultsRow(row)
+      if (mapped.defaultHourlyRate != null && mapped.defaultHourlyRate > 0) return mapped
+      if (mapped.clientContactId) {
+        const enriched = await resolveMatterClientBillingFromContacts(firmId, matterId)
+        return {
+          ...mapped,
+          defaultHourlyRate: enriched.defaultHourlyRate ?? mapped.defaultHourlyRate,
+          billingCurrency: enriched.billingCurrency ?? mapped.billingCurrency,
+        }
+      }
+      if (mapped.clientContactId || mapped.defaultHourlyRate != null) return mapped
+    }
+  } catch {
+    /* use direct resolution */
+  }
+  return resolveMatterClientBillingFromContacts(firmId, matterId)
 }
 
 export type MatterBrief = { reference_number: string; title: string; clientCompanyName: string }

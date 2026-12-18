@@ -17,6 +17,8 @@ export type MatterLabelFields = {
 export type MatterOption = MatterLabelFields & {
   id: string
   client_contact_id?: string | null
+  /** All client contact IDs (primary + client parties) for billing filters. */
+  client_contact_ids?: string[]
   billing_currency?: string | null
   client_currency?: string | null
   client_default_hourly_rate?: number | null

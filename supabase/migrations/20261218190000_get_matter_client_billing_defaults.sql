@@ -47,15 +47,36 @@ begin
   return query
   select
     v_client,
-    case
-      when c.default_hourly_rate is not null and c.default_hourly_rate > 0
-      then round(c.default_hourly_rate, 2)
-      else null
-    end,
-    public.normalize_currency_code(coalesce(c.billing_currency, v_matter_currency)::text)::char(3),
-    v_matter_currency
-  from public.contacts c
-  where c.id = v_client and c.firm_id = p_firm_id;
+    coalesce(
+      (
+        select case
+          when c0.default_hourly_rate is not null and c0.default_hourly_rate > 0
+          then round(c0.default_hourly_rate, 2)
+          else null
+        end
+        from public.contacts c0
+        where c0.id = v_client and c0.firm_id = p_firm_id
+      ),
+      (
+        select round(c1.default_hourly_rate, 2)
+        from public.matter_parties mp
+        join public.contacts c1 on c1.id = mp.contact_id and c1.firm_id = p_firm_id
+        where mp.firm_id = p_firm_id
+          and mp.matter_id = p_matter_id
+          and mp.party_role = 'client'
+          and c1.default_hourly_rate is not null
+          and c1.default_hourly_rate > 0
+        order by mp.created_at asc
+        limit 1
+      )
+    ),
+    public.normalize_currency_code(
+      coalesce(
+        (select c0.billing_currency from public.contacts c0 where c0.id = v_client and c0.firm_id = p_firm_id),
+        v_matter_currency
+      )::text
+    )::char(3),
+    v_matter_currency;
 end;
 $$;
 

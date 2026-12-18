@@ -212,7 +212,7 @@ export function ContactsPage() {
       const fromPerson = personsForSave.find((p) => p.receives_invoices && p.email?.trim())
       if (fromPerson?.email?.trim()) billingEmail = fromPerson.email.trim()
     }
-    const payload = {
+    const payload: Record<string, unknown> = {
       kind: values.kind,
       display_name: values.display_name.trim(),
       email: billingEmail,
@@ -221,20 +221,22 @@ export function ContactsPage() {
       job_title: values.job_title?.trim() || null,
       is_client: values.is_client,
       notes: values.notes?.trim() || null,
-      billing_currency: values.billing_currency ?? null,
-      default_hourly_rate: (() => {
+    }
+    if (values.is_client) {
+      payload.billing_currency = values.billing_currency ?? null
+      payload.default_hourly_rate = (() => {
         const raw = values.default_hourly_rate?.trim()
         if (!raw) return null
         const n = Number(raw)
         return Number.isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : null
-      })(),
+      })()
     }
     let contactId = editId
     let insErr: { message: string } | null = null
     if (editId) {
       const upd = await supabase
         .from('contacts')
-        .update(payload)
+        .update(payload as import('@/types/database').Database['public']['Tables']['contacts']['Update'])
         .eq('id', editId)
         .eq('firm_id', firmId)
         .select('id, default_hourly_rate, billing_currency')
@@ -249,7 +251,11 @@ export function ContactsPage() {
     } else {
       const res = await supabase
         .from('contacts')
-        .insert({ ...payload, firm_id: firmId, created_by: user.user?.id })
+        .insert({
+          ...(payload as import('@/types/database').Database['public']['Tables']['contacts']['Insert']),
+          firm_id: firmId,
+          created_by: user.user?.id,
+        })
         .select('id')
         .single()
       insErr = res.error

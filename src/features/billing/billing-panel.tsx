@@ -47,6 +47,7 @@ import {
   enrichMatterRowsWithClientCompany,
   fetchMatterClientBillingDefaults,
   fetchMatterOptions,
+  matterMatchesClientContact,
 } from '@/features/matters/matter-options'
 import { formatMatterBrief, type MatterOption } from '@/lib/matter-label'
 import { supabase } from '@/lib/supabase'
@@ -111,6 +112,8 @@ export function BillingPanel({
   const [composeBillingRef, setComposeBillingRef] = useState<string | null>(null)
   const [composeEmailKind, setComposeEmailKind] = useState<BillingComposeEmailKind>('billing_statement')
   const rateOverrideMatterIdRef = useRef<string | null>(null)
+  const [draftRateOverride, setDraftRateOverride] = useState(false)
+  const clientFilterManualRef = useRef(false)
 
   const mattersQuery = useQuery({
     queryKey: ['billing-matter-options', firmId],
@@ -148,10 +151,19 @@ export function BillingPanel({
       .sort((a, b) => a.name.localeCompare(b.name))
   }, [billingClientsQuery.data, mattersQuery.data, draftClientContactId])
 
-  const filteredMatters = useMemo(() => {
+  const mattersForSelect = useMemo(() => {
     const all = mattersQuery.data ?? []
-    if (!draftClientContactId) return all
-    return all.filter((m) => m.client_contact_id === draftClientContactId)
+    if (!draftClientContactId || !clientFilterManualRef.current) return all
+    const matched = all.filter((m) => matterMatchesClientContact(m, draftClientContactId))
+    if (matched.length > 0) return matched
+    return all
+  }, [mattersQuery.data, draftClientContactId])
+
+  const clientFilterShowsFallback = useMemo(() => {
+    if (!draftClientContactId || !clientFilterManualRef.current) return false
+    const all = mattersQuery.data ?? []
+    const matched = all.filter((m) => matterMatchesClientContact(m, draftClientContactId))
+    return matched.length === 0 && all.length > 0
   }, [mattersQuery.data, draftClientContactId])
 
   const clientBillingQuery = useQuery({
@@ -203,6 +215,7 @@ export function BillingPanel({
     }
     if (rateOverrideMatterIdRef.current !== draftMatterId) {
       rateOverrideMatterIdRef.current = null
+      setDraftRateOverride(false)
     }
   }, [draftMatterId])
 
@@ -212,7 +225,7 @@ export function BillingPanel({
     if (clientBillingQuery.isFetching) return
 
     const d = clientBillingQuery.data
-    if (d?.clientContactId) setDraftClientContactId(d.clientContactId)
+    if (d?.clientContactId && !clientFilterManualRef.current) setDraftClientContactId(d.clientContactId)
 
     if (clientBillingQuery.isError) return
 
@@ -240,6 +253,15 @@ export function BillingPanel({
   const resolvedClientContactId =
     draftClientContactId || clientBillingQuery.data?.clientContactId || ''
 
+  const serverStandardRate = useMemo(() => {
+    const fromQuery = clientBillingQuery.data?.defaultHourlyRate
+    if (fromQuery != null && fromQuery > 0) return fromQuery
+    const matter = (mattersQuery.data ?? []).find((m) => m.id === draftMatterId)
+    const fromMatter = matter?.client_default_hourly_rate
+    if (fromMatter != null && fromMatter > 0) return fromMatter
+    return null
+  }, [clientBillingQuery.data?.defaultHourlyRate, mattersQuery.data, draftMatterId])
+
   const draftBillingRateStatus = useMemo(() => {
     if (!draftMatterId) return { kind: 'idle' as const }
     if (clientBillingQuery.isLoading || (clientBillingQuery.isFetching && !clientBillingQuery.isFetched)) {
@@ -251,8 +273,8 @@ export function BillingPanel({
     if (!clientBillingQuery.isSuccess) return { kind: 'loading' as const }
     const d = clientBillingQuery.data
     if (!d?.clientContactId) return { kind: 'no_client' as const }
-    const manual = rateOverrideMatterIdRef.current === draftMatterId ? Number(draftRate) : 0
-    const stored = d.defaultHourlyRate ?? 0
+    const manual = draftRateOverride ? Number(draftRate) : 0
+    const stored = serverStandardRate ?? d.defaultHourlyRate ?? 0
     const effective = manual > 0 ? manual : stored
     if (effective <= 0) return { kind: 'no_rate' as const }
     return { kind: 'ready' as const, rate: effective }
@@ -266,16 +288,23 @@ export function BillingPanel({
     clientBillingQuery.isSuccess,
     clientBillingQuery.error,
     clientBillingQuery.data,
+    draftRateOverride,
+    serverStandardRate,
   ])
 
+  const rateInputValue = useMemo(() => {
+    if (draftRateOverride && draftRate.trim()) return draftRate
+    if (draftRate.trim()) return draftRate
+    if (serverStandardRate != null) return String(serverStandardRate)
+    return ''
+  }, [draftRateOverride, draftRate, serverStandardRate])
+
   const effectiveDraftRate = useMemo(() => {
-    if (draftBillingRateStatus.kind === 'ready') return draftBillingRateStatus.rate
-    const n = Number(draftRate)
-    if (Number.isFinite(n) && n > 0) return n
-    const fromQuery = clientBillingQuery.data?.defaultHourlyRate
-    if (fromQuery != null && fromQuery > 0) return fromQuery
+    const fromInput = Number(rateInputValue)
+    if (Number.isFinite(fromInput) && fromInput > 0) return fromInput
+    if (serverStandardRate != null && serverStandardRate > 0) return serverStandardRate
     return 0
-  }, [draftBillingRateStatus, draftRate, clientBillingQuery.data?.defaultHourlyRate])
+  }, [rateInputValue, serverStandardRate])
 
   useEffect(() => {
     setUnbilledMatterFilter(draftMatterId)
@@ -811,10 +840,15 @@ export function BillingPanel({
                     disabled={billingClientsQuery.isLoading && !clientOptions.length}
                     onChange={(e) => {
                       const id = e.target.value
+                      clientFilterManualRef.current = Boolean(id)
                       setDraftClientContactId(id)
+                      if (!id) {
+                        clientFilterManualRef.current = false
+                        return
+                      }
                       if (draftMatterId) {
                         const m = (mattersQuery.data ?? []).find((x) => x.id === draftMatterId)
-                        if (id && m?.client_contact_id !== id) setDraftMatterId('')
+                        if (m && !matterMatchesClientContact(m, id)) setDraftMatterId('')
                       }
                     }}
                   >
@@ -836,11 +870,25 @@ export function BillingPanel({
                     </p>
                   ) : null}
                 </Field>
+                {mattersQuery.isError ? (
+                  <Alert variant="error" className="text-sm">
+                    Could not load matters: {(mattersQuery.error as Error).message}
+                  </Alert>
+                ) : null}
+                {clientFilterShowsFallback ? (
+                  <p className="text-xs text-muted">
+                    No matters are linked to this client in CounselOne. Showing all firm matters so you can still
+                    select one.
+                  </p>
+                ) : null}
                 <Field label="Matter">
                   <MatterSelect
-                    matters={filteredMatters}
+                    matters={mattersForSelect}
                     value={draftMatterId}
-                    onChange={(id) => setDraftMatterId(id)}
+                    onChange={(id) => {
+                      clientFilterManualRef.current = false
+                      setDraftMatterId(id)
+                    }}
                   />
                 </Field>
                 <div className="grid gap-3 sm:grid-cols-2">
@@ -850,9 +898,10 @@ export function BillingPanel({
                       min="0.01"
                       step="0.01"
                       placeholder="e.g. 2500"
-                      value={draftRate}
+                      value={rateInputValue}
                       onChange={(e) => {
                         rateOverrideMatterIdRef.current = draftMatterId || null
+                        setDraftRateOverride(true)
                         setDraftRate(e.target.value)
                       }}
                     />
@@ -899,7 +948,7 @@ export function BillingPanel({
                       rows={(unbilledQuery.data ?? []).filter(
                         (t) => !unbilledMatterFilter || t.matter_id === unbilledMatterFilter,
                       )}
-                      matterOptions={filteredMatters}
+                      matterOptions={mattersForSelect}
                       matterFilter={unbilledMatterFilter}
                       onMatterFilterChange={setUnbilledMatterFilter}
                       dateFrom={unbilledDateFrom}

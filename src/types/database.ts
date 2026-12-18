@@ -2255,6 +2255,10 @@ export interface Database {
           matter_billing_currency: string | null
         }[]
       }
+      resolve_billing_rate: {
+        Args: { p_firm_id: string; p_user_id: string; p_matter_id: string }
+        Returns: { rate_per_hour: number; currency: string }[]
+      }
       create_draft_invoice_priced_time: {
         Args: {
           p_firm_id: string
