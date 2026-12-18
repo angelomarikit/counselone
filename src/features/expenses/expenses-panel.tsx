@@ -20,6 +20,10 @@ import { supabase } from '@/lib/supabase'
 import { cn } from '@/lib/utils'
 import { MatterSelect } from '@/components/ui/matter-select'
 import {
+  expenseApprovalStatusLabel,
+  expenseBillingStatusLabel,
+} from '@/features/expenses/expense-billing-status'
+import {
   canAutoApproveExpensesOnCreate,
   canDeleteExpenseRow,
 } from '@/features/expenses/expense-workflow-access'
@@ -51,13 +55,8 @@ type ExpenseRow = {
   receipt_reference: string | null
   matters?: { reference_number: string; title: string; clientCompanyName?: string } | null
   category_id: string | null
-}
-
-const STATUS_LABEL: Record<ExpenseStatus, string> = {
-  draft: 'Draft',
-  submitted: 'Submitted',
-  approved: 'Approved',
-  rejected: 'Rejected',
+  invoice_status?: string | null
+  categoryName?: string | null
 }
 
 const FILTER_OPTIONS: { value: FilterKey; label: string }[] = [
@@ -69,7 +68,7 @@ const FILTER_OPTIONS: { value: FilterKey; label: string }[] = [
 
 export function ExpensesPanel({ firmId, matterId }: { firmId: string; matterId?: string }) {
   const queryClient = useQueryClient()
-  const { hasPermission, firm, canAccessExpenseApproval, roleCodes } = useFirm()
+  const { hasPermission, firm, roleCodes } = useFirm()
 
   const activeMembersQuery = useQuery({
     queryKey: ['firm-active-member-count', firmId],
@@ -157,7 +156,31 @@ export function ExpensesPanel({ firmId, matterId }: { firmId: string; matterId?:
           })
         }
       }
-      return raw.map((r) => ({ ...r, matters: map.get(r.matter_id) ?? null })) as ExpenseRow[]
+      const lineIds = [...new Set(raw.map((r) => r.invoice_line_id).filter(Boolean))] as string[]
+      const invoiceStatusByLine = new Map<string, string>()
+      if (lineIds.length) {
+        const { data: lines } = await supabase
+          .from('invoice_lines')
+          .select('id, invoices(status)')
+          .in('id', lineIds)
+        for (const line of lines ?? []) {
+          const inv = line.invoices as { status?: string } | { status?: string }[] | null
+          const status = Array.isArray(inv) ? inv[0]?.status : inv?.status
+          if (status) invoiceStatusByLine.set(line.id, status)
+        }
+      }
+      const catIds = [...new Set(raw.map((r) => r.category_id).filter(Boolean))] as string[]
+      const catMap = new Map<string, string>()
+      if (catIds.length) {
+        const { data: cats } = await supabase.from('expense_categories').select('id, name').in('id', catIds)
+        for (const c of cats ?? []) catMap.set(c.id, c.name)
+      }
+      return raw.map((r) => ({
+        ...r,
+        matters: map.get(r.matter_id) ?? null,
+        invoice_status: r.invoice_line_id ? (invoiceStatusByLine.get(r.invoice_line_id) ?? null) : null,
+        categoryName: r.category_id ? (catMap.get(r.category_id) ?? null) : null,
+      })) as ExpenseRow[]
     },
   })
 
@@ -444,13 +467,21 @@ export function ExpensesPanel({ firmId, matterId }: { firmId: string; matterId?:
                   />
                 </Field>
               ) : null}
-              <Field label="Description">
+              <Field label="Expense title">
                 <Input
                   placeholder="e.g. Court filing fee"
                   value={form.description}
                   onChange={(e) => setForm((s) => ({ ...s, description: e.target.value }))}
                 />
               </Field>
+              {!matterId && form.matter_id ? (
+                <p className="text-xs text-muted">
+                  Client:{' '}
+                  <span className="font-medium text-midnight-navy">
+                    {(mattersQuery.data ?? []).find((m) => m.id === form.matter_id)?.clientCompanyName || '—'}
+                  </span>
+                </p>
+              ) : null}
               <Field label="Vendor (optional)">
                 <Input value={form.vendor} onChange={(e) => setForm((s) => ({ ...s, vendor: e.target.value }))} />
               </Field>
@@ -602,7 +633,8 @@ export function ExpensesPanel({ firmId, matterId }: { firmId: string; matterId?:
                     <th>Date</th>
                     {!matterId ? <th>Matter</th> : null}
                     <th>Description</th>
-                    <th>Status</th>
+                    <th>Approval</th>
+                    <th>Billing status</th>
                     <th className="text-right">Amount</th>
                     <th className="text-right">Actions</th>
                   </tr>
@@ -642,12 +674,18 @@ export function ExpensesPanel({ firmId, matterId }: { firmId: string; matterId?:
                       </td>
                       <td>
                         <div className="flex flex-col items-start gap-1">
-                          <Badge className={statusClass(r.status)}>{STATUS_LABEL[r.status]}</Badge>
-                          {r.invoice_line_id ? (
-                            <Badge className="border-slate-teal/30 bg-slate-teal/10 text-slate-teal">Invoiced</Badge>
-                          ) : null}
+                          <Badge className={statusClass(r.status)}>{expenseApprovalStatusLabel(r.status)}</Badge>
                           {r.paid_on ? <span className="text-xs text-muted">Paid {r.paid_on}</span> : null}
                         </div>
+                      </td>
+                      <td className="text-sm text-muted">
+                        {expenseBillingStatusLabel({
+                          billable: r.billable,
+                          status: r.status,
+                          invoice_line_id: r.invoice_line_id,
+                          paid_on: r.paid_on,
+                          invoice_status: r.invoice_status,
+                        })}
                       </td>
                       <td className="text-right text-base font-semibold tabular-nums">{formatMoney(Number(r.amount), r.currency)}</td>
                       <td className="text-right">
@@ -670,7 +708,7 @@ export function ExpensesPanel({ firmId, matterId }: { firmId: string; matterId?:
                               Submit
                             </Button>
                           ) : null}
-                          {r.status === 'submitted' && canAccessExpenseApproval && hasPermission('expense.approve') ? (
+                          {r.status === 'submitted' && hasPermission('expense.approve') ? (
                             <>
                               <Button type="button" size="sm" onClick={() => void review(r.id, true)}>
                                 Approve

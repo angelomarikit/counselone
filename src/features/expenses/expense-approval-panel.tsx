@@ -7,6 +7,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/layout/empty-state'
 import { useFirm } from '@/features/firms/firm-provider'
+import { expenseApprovalStatusLabel, expenseBillingStatusLabel } from '@/features/expenses/expense-billing-status'
 import { formatMoney } from '@/lib/money'
 import { enrichMatterRowsWithClientCompany } from '@/features/matters/matter-options'
 import { formatMatterBrief } from '@/lib/matter-label'
@@ -25,25 +26,29 @@ type PendingRow = {
   amount: number
   currency: string
   billable: boolean
+  status: string
   receipt_reference: string | null
   created_at: string
+  category_id: string | null
   matters?: { reference_number: string; title: string; clientCompanyName: string } | null
+  categoryName?: string | null
 }
 
 export function ExpenseApprovalPanel({ firmId }: { firmId: string }) {
   const queryClient = useQueryClient()
-  const { hasPermission, canAccessExpenseApproval } = useFirm()
+  const { hasPermission } = useFirm()
+  const canApprove = hasPermission('expense.approve')
   const [error, setError] = useState<string | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
 
   const pendingQuery = useQuery({
     queryKey: ['expense-approval-queue', firmId],
-    enabled: hasPermission('expense.approve') && canAccessExpenseApproval,
+    enabled: hasPermission('expense.read'),
     queryFn: async () => {
       const { data, error: qErr } = await supabase
         .from('expenses')
         .select(
-          'id, matter_id, expense_date, vendor, description, amount, currency, billable, receipt_reference, created_at',
+          'id, matter_id, expense_date, vendor, description, amount, currency, billable, status, receipt_reference, created_at, category_id',
         )
         .eq('firm_id', firmId)
         .eq('status', 'submitted')
@@ -71,7 +76,17 @@ export function ExpenseApprovalPanel({ firmId }: { firmId: string }) {
           })
         }
       }
-      return raw.map((r) => ({ ...r, matters: map.get(r.matter_id) ?? null })) as PendingRow[]
+      const catIds = [...new Set(raw.map((r) => r.category_id).filter(Boolean))] as string[]
+      const catMap = new Map<string, string>()
+      if (catIds.length) {
+        const { data: cats } = await supabase.from('expense_categories').select('id, name').in('id', catIds)
+        for (const c of cats ?? []) catMap.set(c.id, c.name)
+      }
+      return raw.map((r) => ({
+        ...r,
+        matters: map.get(r.matter_id) ?? null,
+        categoryName: r.category_id ? (catMap.get(r.category_id) ?? null) : null,
+      })) as PendingRow[]
     },
   })
 
@@ -107,16 +122,8 @@ export function ExpenseApprovalPanel({ firmId }: { firmId: string }) {
     }
   }
 
-  if (!canAccessExpenseApproval) {
-    return (
-      <Alert variant="warning">
-        Expense approval is limited to <strong>Managing Partner</strong> and <strong>Firm Administrator</strong> roles.
-      </Alert>
-    )
-  }
-
-  if (!hasPermission('expense.approve')) {
-    return <Alert variant="warning">You do not have permission to approve expenses.</Alert>
+  if (!hasPermission('expense.read')) {
+    return <Alert variant="warning">You do not have permission to view the expense approval queue.</Alert>
   }
 
   const rows = pendingQuery.data ?? []
@@ -125,11 +132,17 @@ export function ExpenseApprovalPanel({ firmId }: { firmId: string }) {
     <div className="workspace-full space-y-4">
       {error ? <Alert variant="error">{error}</Alert> : null}
       {pendingQuery.error ? <Alert variant="error">{(pendingQuery.error as Error).message}</Alert> : null}
+      {!canApprove ? (
+        <Alert variant="info">
+          You can view pending expenses here. Approval and rejection require the <strong>expense.approve</strong>{' '}
+          permission.
+        </Alert>
+      ) : null}
 
       <div className="workflow-pipeline flex w-full items-center rounded-[var(--radius-panel)] border border-dashed border-border/90 bg-surface/60 px-4 py-3">
-        <span className="workflow-pipeline__step text-muted">Submitted</span>
+        <span className="workflow-pipeline__step text-muted">Pending</span>
         <ArrowRight className="h-3 w-3 shrink-0 text-muted-gold" aria-hidden />
-        <span className="workflow-pipeline__step font-medium text-midnight-navy">Your review</span>
+        <span className="workflow-pipeline__step font-medium text-midnight-navy">Review</span>
         <ArrowRight className="h-3 w-3 shrink-0 text-muted-gold" aria-hidden />
         <span className="workflow-pipeline__step">Approved → billing</span>
         <Link
@@ -155,8 +168,8 @@ export function ExpenseApprovalPanel({ firmId }: { firmId: string }) {
           <div className="border-t border-dashed border-border/60 bg-warm-ivory/30 p-10">
             <EmptyState
               icon={Receipt}
-              title="Nothing to approve"
-              description="When team members submit expenses from the register, they appear here for your decision."
+              title="Nothing pending"
+              description="When team members submit expenses from the register, they appear here for review."
             />
           </div>
         ) : (
@@ -167,9 +180,12 @@ export function ExpenseApprovalPanel({ firmId }: { firmId: string }) {
                   <th>Date</th>
                   <th>Matter</th>
                   <th>Description</th>
+                  <th>Category</th>
+                  <th>Approval</th>
+                  <th>Billing</th>
                   <th>Receipts</th>
                   <th className="text-right">Amount</th>
-                  <th className="text-right">Decision</th>
+                  {canApprove ? <th className="text-right">Decision</th> : null}
                 </tr>
               </thead>
               <tbody>
@@ -185,9 +201,20 @@ export function ExpenseApprovalPanel({ firmId }: { firmId: string }) {
                       {r.receipt_reference ? (
                         <span className="block text-xs text-muted">Receipt no. {r.receipt_reference}</span>
                       ) : null}
-                      {!r.billable ? (
-                        <Badge className="mt-1 border-border bg-warm-ivory text-muted">Internal</Badge>
-                      ) : null}
+                    </td>
+                    <td className="text-sm text-muted">{r.categoryName ?? '—'}</td>
+                    <td>
+                      <Badge className="border-warning/30 bg-warning/10 text-warning">
+                        {expenseApprovalStatusLabel(r.status)}
+                      </Badge>
+                    </td>
+                    <td className="text-xs text-muted">
+                      {expenseBillingStatusLabel({
+                        billable: r.billable,
+                        status: r.status,
+                        invoice_line_id: null,
+                        paid_on: null,
+                      })}
                     </td>
                     <td>
                       {(attachmentsByExpense.get(r.id) ?? []).length ? (
@@ -212,27 +239,29 @@ export function ExpenseApprovalPanel({ firmId }: { firmId: string }) {
                     <td className="text-right text-base font-semibold tabular-nums">
                       {formatMoney(Number(r.amount), r.currency)}
                     </td>
-                    <td className="text-right">
-                      <div className="flex flex-wrap justify-end gap-1">
-                        <Button
-                          type="button"
-                          size="sm"
-                          loading={busyId === r.id}
-                          onClick={() => void review(r.id, true)}
-                        >
-                          Approve
-                        </Button>
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="ghost"
-                          disabled={busyId === r.id}
-                          onClick={() => void review(r.id, false)}
-                        >
-                          Reject
-                        </Button>
-                      </div>
-                    </td>
+                    {canApprove ? (
+                      <td className="text-right">
+                        <div className="flex flex-wrap justify-end gap-1">
+                          <Button
+                            type="button"
+                            size="sm"
+                            loading={busyId === r.id}
+                            onClick={() => void review(r.id, true)}
+                          >
+                            Approve
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="ghost"
+                            disabled={busyId === r.id}
+                            onClick={() => void review(r.id, false)}
+                          >
+                            Reject
+                          </Button>
+                        </div>
+                      </td>
+                    ) : null}
                   </tr>
                 ))}
               </tbody>

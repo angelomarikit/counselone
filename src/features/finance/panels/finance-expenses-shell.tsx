@@ -7,7 +7,7 @@ import { supabase } from '@/lib/supabase'
 import { formatMoney } from '@/lib/money'
 
 export function FinanceExpensesShell({ firmId }: { firmId: string }) {
-  const { canAccessExpenseApproval, hasPermission } = useFirm()
+  const { hasPermission } = useFirm()
   const unbilledQuery = useQuery({
     queryKey: ['firm-unbilled-billing-summary', firmId],
     queryFn: async () => {
@@ -26,7 +26,7 @@ export function FinanceExpensesShell({ firmId }: { firmId: string }) {
 
   const pendingApprovalQuery = useQuery({
     queryKey: ['expense-approval-count', firmId],
-    enabled: canAccessExpenseApproval && hasPermission('expense.approve'),
+    enabled: hasPermission('expense.read'),
     queryFn: async () => {
       const { count, error } = await supabase
         .from('expenses')
@@ -42,7 +42,7 @@ export function FinanceExpensesShell({ firmId }: { firmId: string }) {
 
   return (
     <>
-      {canAccessExpenseApproval && hasPermission('expense.approve') && pendingApproval > 0 ? (
+      {hasPermission('expense.read') && pendingApproval > 0 ? (
         <Alert variant="warning" className="mb-4">
           <strong>{pendingApproval}</strong> expense{pendingApproval === 1 ? '' : 's'} waiting for approval.{' '}
           <Link to={`/app/${firmId}/expenses/approval`} className="font-medium text-slate-teal underline">

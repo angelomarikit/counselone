@@ -2,7 +2,6 @@ import { createContext, useContext, useMemo } from 'react'
 import { useParams } from 'react-router-dom'
 import { useFirmPermissions, useUserFirms } from '@/features/firms/use-firm-context'
 import { useFirmRoleCodes } from '@/features/firms/use-firm-role-codes'
-import { canAccessExpenseApproval } from '@/features/expenses/expense-approval-access'
 import type { Firm } from '@/types/database'
 
 interface FirmContextValue {
@@ -12,7 +11,6 @@ interface FirmContextValue {
   isLoading: boolean
   hasPermission: (code: string) => boolean
   roleCodes: string[]
-  canAccessExpenseApproval: boolean
 }
 
 const FirmContext = createContext<FirmContextValue | undefined>(undefined)
@@ -36,7 +34,6 @@ export function FirmProvider({ children }: { children: React.ReactNode }) {
       firm,
       permissions,
       roleCodes,
-      canAccessExpenseApproval: canAccessExpenseApproval(roleCodes),
       isLoading: initialFirmLoad || initialPermissionsLoad || initialRolesLoad,
       hasPermission: (code: string) => permissions.includes(code),
     }

@@ -1,6 +1,6 @@
-import { type ReactNode, useMemo, useState } from 'react'
+import { type ReactNode, useEffect, useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { BadgeDollarSign, FileText, Mail, Plus, Wallet } from 'lucide-react'
+import { BadgeDollarSign, FileText, Mail, Plus, Trash2, Wallet } from 'lucide-react'
 import { Alert } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -40,6 +40,7 @@ import { createBillingStatementPdfAttachment, createInvoicePdfAttachment } from 
 import { CurrencySelect } from '@/components/ui/currency-select'
 import { ManualBillingForm } from '@/features/billing/manual-billing-form'
 import { formatUserError } from '@/lib/user-messages'
+import { expenseBillingStatusLabel } from '@/features/expenses/expense-billing-status'
 import { enrichMatterRowsWithClientCompany, fetchMatterOptions } from '@/features/matters/matter-options'
 import { formatMatterBrief } from '@/lib/matter-label'
 import { supabase } from '@/lib/supabase'
@@ -90,6 +91,7 @@ export function BillingPanel({
   const [draftRate, setDraftRate] = useState('')
   const [draftCurrency, setDraftCurrency] = useState(defaultCurrency)
   const [draftVat, setDraftVat] = useState(false)
+  const [selectedDraftExpenseIds, setSelectedDraftExpenseIds] = useState<string[]>([])
   const [paymentInvoiceId, setPaymentInvoiceId] = useState('')
   const [paymentAmount, setPaymentAmount] = useState('')
   const [recipientInvoiceId, setRecipientInvoiceId] = useState<string | null>(null)
@@ -126,27 +128,52 @@ export function BillingPanel({
     queryFn: async () => {
       const { data, error: qErr } = await supabase
         .from('expenses')
-        .select('id, amount, description, currency')
+        .select('id, amount, description, currency, expense_date, vendor, category_id')
         .eq('firm_id', firmId)
         .eq('matter_id', draftMatterId)
         .eq('billable', true)
         .eq('status', 'approved')
         .is('invoice_line_id', null)
+        .order('expense_date', { ascending: true })
       if (qErr) throw qErr
-      return data ?? []
+      const rows = data ?? []
+      const catIds = [...new Set(rows.map((r) => r.category_id).filter(Boolean))] as string[]
+      const catMap = new Map<string, string>()
+      if (catIds.length) {
+        const { data: cats } = await supabase.from('expense_categories').select('id, name').in('id', catIds)
+        for (const c of cats ?? []) catMap.set(c.id, c.name)
+      }
+      return rows.map((r) => ({
+        ...r,
+        categoryName: r.category_id ? (catMap.get(r.category_id) ?? null) : null,
+      }))
     },
   })
+
+  useEffect(() => {
+    const cur = normalizeCurrencyCode(draftCurrency)
+    const rows = unbilledExpensesQuery.data ?? []
+    setSelectedDraftExpenseIds(
+      rows.filter((e) => normalizeCurrencyCode(e.currency) === cur).map((e) => e.id),
+    )
+  }, [draftMatterId, draftCurrency, unbilledExpensesQuery.data])
 
   const draftPreview = useMemo(() => {
     const cur = normalizeCurrencyCode(draftCurrency)
     const rate = Number(draftRate)
     const hours = (unbilledQuery.data ?? []).reduce((s, t) => s + Number(t.duration_minutes), 0) / 60
     const timeAmount = Number.isFinite(rate) && rate > 0 ? Math.round(hours * rate * 100) / 100 : 0
-    const expenseAmount = sumInCurrency(unbilledExpensesQuery.data ?? [], cur, (e) => Number(e.amount), (e) => e.currency)
+    const selected = new Set(selectedDraftExpenseIds)
+    const expenseAmount = sumInCurrency(
+      (unbilledExpensesQuery.data ?? []).filter((e) => selected.has(e.id)),
+      cur,
+      (e) => Number(e.amount),
+      (e) => e.currency,
+    )
     const subtotal = timeAmount + expenseAmount
     const vat = draftVat ? Math.round(subtotal * 0.12 * 100) / 100 : 0
     return { cur, hours, timeAmount, expenseAmount, subtotal, vat, total: subtotal + vat }
-  }, [unbilledQuery.data, unbilledExpensesQuery.data, draftCurrency, draftRate, draftVat])
+  }, [unbilledQuery.data, unbilledExpensesQuery.data, selectedDraftExpenseIds, draftCurrency, draftRate, draftVat])
 
   const invoicesQuery = useQuery({
     queryKey: ['invoices', firmId],
@@ -190,7 +217,7 @@ export function BillingPanel({
       return
     }
     const hasTime = (unbilledQuery.data ?? []).length > 0
-    const hasExpenses = (unbilledExpensesQuery.data ?? []).length > 0
+    const hasExpenses = selectedDraftExpenseIds.length > 0
     if (!hasTime && !hasExpenses) {
       setError('No unbilled billable time or approved expenses for this matter.')
       return
@@ -208,11 +235,32 @@ export function BillingPanel({
       p_currency: normalizeCurrencyCode(draftCurrency),
       p_rate_per_hour: rate > 0 ? rate : 1,
       p_vat_included: draftVat,
+      p_expense_ids: selectedDraftExpenseIds,
     })
     setBusy(false)
     if (cErr) setError(formatUserError(cErr, 'Could not create the draft billing.'))
     else {
       setDraftRate('')
+      await queryClient.invalidateQueries({ queryKey: ['invoices', firmId] })
+      await queryClient.invalidateQueries({ queryKey: ['time-entries', firmId] })
+      await queryClient.invalidateQueries({ queryKey: ['expenses', firmId] })
+      await queryClient.invalidateQueries({ queryKey: ['unbilled-time', firmId] })
+      await queryClient.invalidateQueries({ queryKey: ['unbilled-expenses', firmId] })
+      setSelectedDraftExpenseIds([])
+    }
+  }
+
+  const discardDraft = async (invoiceId: string) => {
+    if (!window.confirm('Delete this draft billing statement? Linked time and expenses will be unbilled again.')) return
+    setBusy(true)
+    setError(null)
+    const { error: dErr } = await supabase.rpc('delete_draft_billing_statement', {
+      p_firm_id: firmId,
+      p_invoice_id: invoiceId,
+    })
+    setBusy(false)
+    if (dErr) setError(formatUserError(dErr, 'Could not delete this draft.'))
+    else {
       await queryClient.invalidateQueries({ queryKey: ['invoices', firmId] })
       await queryClient.invalidateQueries({ queryKey: ['time-entries', firmId] })
       await queryClient.invalidateQueries({ queryKey: ['expenses', firmId] })
@@ -607,10 +655,29 @@ export function BillingPanel({
                   Include 12% VAT
                 </label>
                 {draftMatterId ? (
+                  <div className="space-y-3">
+                    <IncludeExpensesSection
+                      matterLabel={formatMatterBrief((mattersQuery.data ?? []).find((m) => m.id === draftMatterId))}
+                      currency={normalizeCurrencyCode(draftCurrency)}
+                      rows={unbilledExpensesQuery.data ?? []}
+                      selectedIds={selectedDraftExpenseIds}
+                      onToggle={(id, checked) => {
+                        setSelectedDraftExpenseIds((prev) =>
+                          checked ? (prev.includes(id) ? prev : [...prev, id]) : prev.filter((x) => x !== id),
+                        )
+                      }}
+                      onSelectAll={(checked) => {
+                        const cur = normalizeCurrencyCode(draftCurrency)
+                        const eligible = (unbilledExpensesQuery.data ?? []).filter(
+                          (e) => normalizeCurrencyCode(e.currency) === cur,
+                        )
+                        setSelectedDraftExpenseIds(checked ? eligible.map((e) => e.id) : [])
+                      }}
+                    />
                   <div className="rounded-lg border border-border/70 bg-warm-ivory/40 px-3 py-2 text-sm">
                     <p className="text-xs text-muted">
                       {unbilledQuery.data?.length ?? 0} time entries ({draftPreview.hours.toFixed(2)}h) ·{' '}
-                      {unbilledExpensesQuery.data?.length ?? 0} expenses
+                      {selectedDraftExpenseIds.length} expense(s) selected
                     </p>
                     <dl className="mt-1 space-y-0.5 tabular-nums">
                       <div className="flex justify-between">
@@ -635,12 +702,10 @@ export function BillingPanel({
                       </div>
                     </dl>
                   </div>
+                  </div>
                 ) : (
                   <p className="text-xs text-muted">Select a matter to load unbilled time and approved expenses.</p>
                 )}
-                <p className="text-xs text-muted">
-                  To choose specific expenses only, use <strong>Manual billing</strong> below.
-                </p>
                 <Button type="button" className="w-full" loading={busy} onClick={() => void createDraft()}>
                   Create draft billing
                 </Button>
@@ -812,15 +877,26 @@ export function BillingPanel({
                         <td className="text-right">
                           <div className="flex flex-wrap justify-end gap-2">
                             {inv.status === 'draft' && hasPermission('billing.create') ? (
-                              <label className="flex items-center gap-1.5 text-xs text-midnight-navy">
-                                <input
-                                  type="checkbox"
-                                  className="size-4 accent-midnight-navy"
-                                  checked={Number(inv.tax_amount) > 0}
-                                  onChange={(e) => void toggleDraftVat(inv.id, e.target.checked)}
-                                />
-                                VAT 12%
-                              </label>
+                              <>
+                                <label className="flex items-center gap-1.5 text-xs text-midnight-navy">
+                                  <input
+                                    type="checkbox"
+                                    className="size-4 accent-midnight-navy"
+                                    checked={Number(inv.tax_amount) > 0}
+                                    onChange={(e) => void toggleDraftVat(inv.id, e.target.checked)}
+                                  />
+                                  VAT 12%
+                                </label>
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="ghost"
+                                  loading={busy}
+                                  onClick={() => void discardDraft(inv.id)}
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" /> Delete draft
+                                </Button>
+                              </>
                             ) : null}
                             {inv.status === 'draft' && hasPermission('billing.issue') ? (
                               <Button
@@ -1030,6 +1106,100 @@ function StatCard({
     >
       <p className="text-xs font-medium uppercase tracking-wide text-muted">{label}</p>
       <p className="mt-1 text-2xl font-semibold tracking-tight text-midnight-navy tabular-nums">{value}</p>
+    </div>
+  )
+}
+
+type UnbilledExpenseRow = {
+  id: string
+  description: string
+  vendor: string | null
+  expense_date: string
+  amount: number
+  currency: string
+  categoryName?: string | null
+}
+
+function IncludeExpensesSection({
+  matterLabel,
+  currency,
+  rows,
+  selectedIds,
+  onToggle,
+  onSelectAll,
+}: {
+  matterLabel: string
+  currency: string
+  rows: UnbilledExpenseRow[]
+  selectedIds: string[]
+  onToggle: (id: string, checked: boolean) => void
+  onSelectAll: (checked: boolean) => void
+}) {
+  const eligible = rows.filter((e) => normalizeCurrencyCode(e.currency) === currency)
+  const allSelected = eligible.length > 0 && eligible.every((e) => selectedIds.includes(e.id))
+  if (!rows.length) {
+    return (
+      <p className="text-xs text-muted">No approved unbilled expenses for this matter.</p>
+    )
+  }
+  return (
+    <div className="space-y-2 rounded-lg border border-border/70 bg-warm-ivory/25 p-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm font-medium text-midnight-navy">Include expenses &amp; disbursements</p>
+        <label className="flex items-center gap-2 text-xs text-midnight-navy">
+          <input
+            type="checkbox"
+            className="size-4 accent-midnight-navy"
+            checked={allSelected}
+            onChange={(e) => onSelectAll(e.target.checked)}
+          />
+          Select all eligible
+        </label>
+      </div>
+      <ul className="divide-y divide-border/60 rounded-md border border-border/60 bg-surface/80">
+        {rows.map((e) => {
+          const expenseCur = normalizeCurrencyCode(e.currency)
+          const currencyMatch = expenseCur === currency
+          const checked = selectedIds.includes(e.id)
+          return (
+            <li key={e.id} className="grid gap-2 px-3 py-2 text-sm sm:grid-cols-[1fr_auto]">
+              <label className={`flex min-w-0 cursor-pointer items-start gap-2 ${currencyMatch ? '' : 'opacity-60'}`}>
+                <input
+                  type="checkbox"
+                  className="mt-0.5 size-4 accent-midnight-navy"
+                  checked={checked && currencyMatch}
+                  disabled={!currencyMatch}
+                  onChange={(ev) => onToggle(e.id, ev.target.checked)}
+                />
+                <span className="min-w-0">
+                  <span className="font-medium text-midnight-navy">{e.description}</span>
+                  {e.vendor ? <span className="block text-xs text-muted">{e.vendor}</span> : null}
+                  <span className="mt-0.5 block text-xs text-muted">
+                    {matterLabel} · {e.expense_date}
+                    {e.categoryName ? ` · ${e.categoryName}` : ''}
+                  </span>
+                  <span className="block text-[10px] uppercase tracking-wide text-muted">
+                    {expenseBillingStatusLabel({
+                      billable: true,
+                      status: 'approved',
+                      invoice_line_id: null,
+                      paid_on: null,
+                    })}
+                  </span>
+                  {!currencyMatch ? (
+                    <span className="block text-xs text-amber-800/90">
+                      Currency {expenseCur} — switch billing currency to include
+                    </span>
+                  ) : null}
+                </span>
+              </label>
+              <span className="shrink-0 self-center font-semibold tabular-nums text-midnight-navy">
+                {formatMoney(Number(e.amount), expenseCur)}
+              </span>
+            </li>
+          )
+        })}
+      </ul>
     </div>
   )
 }

@@ -2251,8 +2251,13 @@ export interface Database {
           p_rate_per_hour: number
           p_vat_included?: boolean
           p_due_date?: string | null
+          p_expense_ids?: string[] | null
         }
         Returns: string
+      }
+      delete_draft_billing_statement: {
+        Args: { p_firm_id: string; p_invoice_id: string }
+        Returns: undefined
       }
       create_draft_invoice_manual: {
         Args: {

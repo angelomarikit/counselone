@@ -175,8 +175,7 @@ export const NAV_GROUPS: NavGroup[] = [
         label: 'Expense approval',
         path: 'expenses/approval',
         icon: ClipboardList,
-        permission: 'expense.approve',
-        rolesAny: ['managing_partner', 'firm_admin'],
+        permission: 'expense.read',
         phaseAvailable: 6,
       },
       {

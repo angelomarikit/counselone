@@ -8,7 +8,9 @@ import { CurrencySelect } from '@/components/ui/currency-select'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { MatterSelect } from '@/components/ui/matter-select'
+import { expenseBillingStatusLabel } from '@/features/expenses/expense-billing-status'
 import { fetchMatterOptions } from '@/features/matters/matter-options'
+import { formatMatterBrief } from '@/lib/matter-label'
 import { normalizeCurrencyCode } from '@/lib/currencies'
 import { sumInCurrency } from '@/lib/currency-aggregate'
 import { formatMoney } from '@/lib/money'
@@ -74,7 +76,7 @@ export function ManualBillingForm({
     queryFn: async () => {
       const { data, error: qErr } = await supabase
         .from('expenses')
-        .select('id, expense_date, vendor, description, amount, currency')
+        .select('id, expense_date, vendor, description, amount, currency, category_id')
         .eq('firm_id', firmId)
         .eq('matter_id', matterId)
         .eq('billable', true)
@@ -82,7 +84,17 @@ export function ManualBillingForm({
         .is('invoice_line_id', null)
         .order('expense_date', { ascending: true })
       if (qErr) throw qErr
-      return data ?? []
+      const rows = data ?? []
+      const catIds = [...new Set(rows.map((r) => r.category_id).filter(Boolean))] as string[]
+      const catMap = new Map<string, string>()
+      if (catIds.length) {
+        const { data: cats } = await supabase.from('expense_categories').select('id, name').in('id', catIds)
+        for (const c of cats ?? []) catMap.set(c.id, c.name)
+      }
+      return rows.map((r) => ({
+        ...r,
+        categoryName: r.category_id ? (catMap.get(r.category_id) ?? null) : null,
+      }))
     },
   })
 
@@ -293,8 +305,8 @@ export function ManualBillingForm({
         {matterId ? (
           <div className="space-y-2 rounded-lg border border-border/70 bg-warm-ivory/25 p-4">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <p className="text-sm font-medium text-midnight-navy">Billable expenses</p>
-              <p className="text-xs text-muted">Approved, not yet on a statement · same currency as billing</p>
+              <p className="text-sm font-medium text-midnight-navy">Include expenses &amp; disbursements</p>
+              <p className="text-xs text-muted">Approved, unbilled · same currency as billing</p>
             </div>
             {unbilledExpensesQuery.isLoading ? (
               <p className="text-sm text-muted">Loading expenses…</p>
@@ -306,6 +318,8 @@ export function ManualBillingForm({
                   const expenseCur = normalizeCurrencyCode(e.currency)
                   const currencyMatch = expenseCur === cur
                   const checked = selectedExpenseIds.includes(e.id)
+                  const matter = (mattersQuery.data ?? []).find((m) => m.id === matterId)
+                  const matterLabel = matter ? formatMatterBrief(matter) : '—'
                   return (
                     <li key={e.id} className="flex flex-wrap items-center gap-3 px-3 py-2 text-sm">
                       <label
@@ -321,7 +335,18 @@ export function ManualBillingForm({
                         <span className="min-w-0">
                           <span className="font-medium text-midnight-navy">{e.description}</span>
                           {e.vendor ? <span className="block text-xs text-muted">{e.vendor}</span> : null}
-                          <span className="block text-xs text-muted">{e.expense_date}</span>
+                          <span className="block text-xs text-muted">
+                            {matterLabel} · {e.expense_date}
+                            {'categoryName' in e && e.categoryName ? ` · ${e.categoryName}` : ''}
+                          </span>
+                          <span className="block text-[10px] uppercase tracking-wide text-muted">
+                            {expenseBillingStatusLabel({
+                              billable: true,
+                              status: 'approved',
+                              invoice_line_id: null,
+                              paid_on: null,
+                            })}
+                          </span>
                           {!currencyMatch ? (
                             <span className="block text-xs text-amber-800/90">Currency {expenseCur} — switch billing currency to include</span>
                           ) : null}

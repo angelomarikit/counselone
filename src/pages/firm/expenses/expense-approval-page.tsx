@@ -1,4 +1,4 @@
-import { Link, useParams } from 'react-router-dom'
+import { useParams } from 'react-router-dom'
 import { PageHeader } from '@/components/layout/page-header'
 import { ExpenseApprovalPanel } from '@/features/expenses/expense-approval-panel'
 import { useFirm } from '@/features/firms/firm-provider'
@@ -6,31 +6,18 @@ import { Alert } from '@/components/ui/alert'
 
 export function ExpenseApprovalPage() {
   const { firmId } = useParams<{ firmId: string }>()
-  const { canAccessExpenseApproval, hasPermission, isLoading } = useFirm()
+  const { hasPermission, isLoading } = useFirm()
 
   if (!firmId) return null
 
-  if (!isLoading && !canAccessExpenseApproval) {
+  if (!isLoading && !hasPermission('expense.read')) {
     return (
       <>
         <PageHeader title="Expense approval" description="Review submitted firm expenses before they can be billed." />
         <Alert variant="warning">
-          This page is only available to <strong>Managing Partner</strong> and <strong>Firm Administrator</strong>{' '}
-          roles. Open the{' '}
-          <Link to={`/app/${firmId}/expenses`} className="font-medium text-slate-teal underline">
-            expense register
-          </Link>{' '}
-          if you need to record costs.
+          You do not have permission to view expenses. Ask your firm administrator to grant{' '}
+          <strong>expense.read</strong>.
         </Alert>
-      </>
-    )
-  }
-
-  if (!isLoading && !hasPermission('expense.approve')) {
-    return (
-      <>
-        <PageHeader title="Expense approval" />
-        <Alert variant="warning">You do not have permission to approve expenses.</Alert>
       </>
     )
   }
@@ -39,7 +26,11 @@ export function ExpenseApprovalPage() {
     <>
       <PageHeader
         title="Expense approval"
-        description="Managing Partner and Firm Administrator review queue — approve or reject submitted expenses before pay & invoice."
+        description={
+          hasPermission('expense.approve')
+            ? 'Review pending expenses — approve or reject before pay and billing.'
+            : 'View the firm expense approval queue. Only users with approve permission can record decisions.'
+        }
       />
       <ExpenseApprovalPanel firmId={firmId} />
     </>
