@@ -271,11 +271,11 @@ export function RetainersPanel({ firmId }: { firmId: string }) {
       <div
         className={cn(
           'flex min-w-0 flex-col gap-6',
-          showSidebar && 'xl:grid xl:grid-cols-[minmax(300px,360px)_1fr]',
+          showSidebar && 'xl:grid xl:grid-cols-[minmax(0,1fr)_minmax(300px,380px)] xl:items-start xl:gap-8',
         )}
       >
         {showSidebar ? (
-          <aside className="composer-aside composer-aside--retainers order-2 min-w-0 space-y-4 xl:sticky xl:top-4 xl:order-2 xl:self-start">
+          <aside className="composer-aside composer-aside--retainers order-2 min-w-0 space-y-4 xl:order-2 xl:sticky xl:top-4 xl:max-h-[calc(100vh-6rem)] xl:overflow-y-auto xl:self-start">
             <div className="flex items-center gap-3">
               <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-slate-teal/15 text-midnight-navy">
                 <FileText className="h-5 w-5" />
@@ -377,7 +377,12 @@ export function RetainersPanel({ firmId }: { firmId: string }) {
           </aside>
         ) : null}
 
-        <section className={cn('ledger-frame order-1 flex min-h-[360px] min-w-0 flex-col', showSidebar && 'xl:order-1')}>
+        <section
+          className={cn(
+            'ledger-frame order-1 flex min-h-[360px] min-w-0 flex-col',
+            showSidebar && 'xl:order-1 xl:min-w-0',
+          )}
+        >
           <div className="ledger-frame__bar">
             <span className="font-display text-base font-semibold">Agreements</span>
             <Badge className="border-white/20 bg-white/10 font-normal text-[#f4f2ed]">{filteredRows.length} shown</Badge>
@@ -434,7 +439,7 @@ export function RetainersPanel({ firmId }: { firmId: string }) {
             <p className="p-8 text-center text-sm text-muted">No agreements match this filter.</p>
           ) : (
             <>
-              <div className="grid grid-cols-1 gap-3 border-b border-border/60 p-3 sm:p-4 md:grid-cols-2 xl:grid-cols-3">
+              <div className="grid grid-cols-1 gap-3 border-b border-border/60 p-3 sm:grid-cols-2 sm:p-4 2xl:grid-cols-3">
                 {filteredRows.map((r) => {
                   const active = selectedRetainerId === r.id
                   const b = balanceById.get(r.id)
@@ -443,48 +448,24 @@ export function RetainersPanel({ firmId }: { firmId: string }) {
                   const remaining = b ? num(b.remaining_hours) : allowance
                   const pct = allowance > 0 ? Math.min(100, (used / allowance) * 100) : 0
                   return (
-                    <button
+                    <RetainerAgreementCard
                       key={r.id}
-                      type="button"
-                      className={cn('retainer-agreement-card', active && 'retainer-agreement-card--active')}
-                      onClick={() => setSelectedRetainerId(r.id)}
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0 text-left">
-                          <p className="truncate text-sm font-semibold text-slate-teal">{formatMatterBrief(r.matters)}</p>
-                          <p className="truncate text-sm font-medium text-midnight-navy">{r.title}</p>
-                        </div>
-                        <Badge
-                          className={cn(
-                            'shrink-0 capitalize',
-                            r.status === 'active'
-                              ? 'border-success/30 bg-success/10 text-success'
-                              : 'border-border bg-warm-ivory text-muted',
-                          )}
-                        >
-                          {r.status}
-                        </Badge>
-                      </div>
-                      <UtilizationBar pct={pct} />
-                      <UtilizationMeta used={used} allowance={allowance} remaining={remaining} />
-                      <p className="text-xs text-muted">
-                        {b ? `${num(b.rollover_in_hours).toFixed(2)}h rollover in · ` : ''}
-                        {rolloverLabel(num(r.rollover_months))}
-                      </p>
-                      {b && num(b.expiring_hours) > 0 ? (
-                        <p className="text-xs font-medium text-warning">
-                          {num(b.expiring_hours).toFixed(2)}h expire at end of this month
-                        </p>
-                      ) : null}
-                      {r.fee_amount != null ? (
-                        <p className="text-xs text-muted">Fee {formatMoney(Number(r.fee_amount), r.currency)} / month</p>
-                      ) : null}
-                      {r.overage_hourly_rate != null && Number(r.overage_hourly_rate) > 0 ? (
-                        <p className="text-xs text-muted">
-                          Overage {formatMoney(Number(r.overage_hourly_rate), r.currency)} / hr
-                        </p>
-                      ) : null}
-                    </button>
+                      active={active}
+                      matterLabel={formatMatterBrief(r.matters)}
+                      title={r.title}
+                      status={r.status}
+                      pct={pct}
+                      used={used}
+                      allowance={allowance}
+                      remaining={remaining}
+                      rolloverInHours={b ? num(b.rollover_in_hours) : 0}
+                      rolloverMonths={num(r.rollover_months)}
+                      expiringHours={b ? num(b.expiring_hours) : 0}
+                      feeAmount={r.fee_amount}
+                      overageRate={r.overage_hourly_rate}
+                      currency={r.currency}
+                      onSelect={() => setSelectedRetainerId(r.id)}
+                    />
                   )
                 })}
               </div>
@@ -768,6 +749,97 @@ function Metric({ label, value, highlight }: { label: string; value: string; hig
   )
 }
 
+function RetainerAgreementCard({
+  active,
+  matterLabel,
+  title,
+  status,
+  pct,
+  used,
+  allowance,
+  remaining,
+  rolloverInHours,
+  rolloverMonths,
+  expiringHours,
+  feeAmount,
+  overageRate,
+  currency,
+  onSelect,
+}: {
+  active: boolean
+  matterLabel: string
+  title: string
+  status: string
+  pct: number
+  used: number
+  allowance: number
+  remaining: number
+  rolloverInHours: number
+  rolloverMonths: number
+  expiringHours: number
+  feeAmount: number | null
+  overageRate: number | null
+  currency: string
+  onSelect: () => void
+}) {
+  const hasFee = feeAmount != null && Number(feeAmount) > 0
+  const hasOverage = overageRate != null && Number(overageRate) > 0
+
+  return (
+    <button
+      type="button"
+      className={cn('retainer-agreement-card', active && 'retainer-agreement-card--active')}
+      onClick={onSelect}
+    >
+      <div className="flex flex-wrap items-center gap-2">
+        <Badge
+          className={cn(
+            'shrink-0 capitalize',
+            status === 'active'
+              ? 'border-success/30 bg-success/10 text-success'
+              : 'border-border bg-warm-ivory text-muted',
+          )}
+        >
+          {status}
+        </Badge>
+        <span className="text-[10px] font-medium uppercase tracking-wide text-muted">{currency}</span>
+      </div>
+
+      <div className="min-w-0 text-left">
+        <p className="line-clamp-2 text-xs font-medium leading-snug text-slate-teal">{matterLabel}</p>
+        <p className="mt-1 line-clamp-2 text-sm font-semibold leading-snug text-midnight-navy">{title}</p>
+      </div>
+
+      <UtilizationBar pct={pct} />
+      <UtilizationMeta used={used} allowance={allowance} remaining={remaining} />
+
+      <div className="space-y-1 border-t border-border/50 pt-2 text-left text-xs text-muted">
+        <p>
+          {rolloverInHours > 0 ? `${rolloverInHours.toFixed(1)}h rollover in · ` : ''}
+          {rolloverLabel(rolloverMonths)}
+        </p>
+        {expiringHours > 0 ? (
+          <p className="font-medium text-warning">{expiringHours.toFixed(1)}h expire end of month</p>
+        ) : null}
+        {hasFee || hasOverage ? (
+          <div className="flex flex-wrap gap-1.5 pt-0.5">
+            {hasFee ? (
+              <span className="rounded-md bg-warm-ivory/80 px-2 py-0.5 tabular-nums text-midnight-navy">
+                Fee {formatMoney(Number(feeAmount), currency)}/mo
+              </span>
+            ) : null}
+            {hasOverage ? (
+              <span className="rounded-md bg-warm-ivory/80 px-2 py-0.5 tabular-nums text-midnight-navy">
+                Overage {formatMoney(Number(overageRate), currency)}/hr
+              </span>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
+    </button>
+  )
+}
+
 function UtilizationBar({ pct }: { pct: number }) {
   return (
     <div className="space-y-1">
@@ -783,15 +855,26 @@ function UtilizationBar({ pct }: { pct: number }) {
 
 function UtilizationMeta({ used, allowance, remaining }: { used: number; allowance: number; remaining: number }) {
   return (
-    <p className="text-xs tabular-nums text-midnight-navy sm:text-sm">
-      <span className="font-semibold">{used.toFixed(2)}</span>
-      <span className="text-muted"> / {allowance.toFixed(2)}h</span>
-      <span className="hidden text-muted sm:inline"> this month</span>
-      <span className="mx-1 text-muted">·</span>
-      <span className={cn('font-medium', remaining <= 0 ? 'text-warning' : 'text-slate-teal')}>
-        {remaining.toFixed(2)}h left
-      </span>
-    </p>
+    <div className="grid grid-cols-2 gap-2 text-xs tabular-nums sm:text-sm">
+      <div className="rounded-md bg-warm-ivory/60 px-2 py-1.5">
+        <p className="text-[10px] font-medium uppercase text-muted">Used</p>
+        <p className="font-semibold text-midnight-navy">
+          {used.toFixed(1)}
+          <span className="font-normal text-muted"> / {allowance.toFixed(1)}h</span>
+        </p>
+      </div>
+      <div
+        className={cn(
+          'rounded-md px-2 py-1.5',
+          remaining <= 0 ? 'bg-warning/10' : 'bg-slate-teal/8',
+        )}
+      >
+        <p className="text-[10px] font-medium uppercase text-muted">Left</p>
+        <p className={cn('font-semibold', remaining <= 0 ? 'text-warning' : 'text-slate-teal')}>
+          {remaining.toFixed(1)}h
+        </p>
+      </div>
+    </div>
   )
 }
 
