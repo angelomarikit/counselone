@@ -7,7 +7,8 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { CurrencySelect } from '@/components/ui/currency-select'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Select } from '@/components/ui/select'
+import { MatterSelect } from '@/components/ui/matter-select'
+import { fetchMatterOptions } from '@/features/matters/matter-options'
 import { normalizeCurrencyCode } from '@/lib/currencies'
 import { sumInCurrency } from '@/lib/currency-aggregate'
 import { formatMoney } from '@/lib/money'
@@ -55,35 +56,13 @@ export function ManualBillingForm({
 
   const mattersQuery = useQuery({
     queryKey: ['manual-billing-matters', firmId],
-    queryFn: async () => {
-      const { data: matters } = await supabase
-        .from('matters')
-        .select('id, reference_number, title, billing_currency, client_contact_id')
-        .eq('firm_id', firmId)
-        .order('reference_number', { ascending: false })
-        .limit(300)
-      const rows = matters ?? []
-      const clientIds = [...new Set(rows.map((m) => m.client_contact_id).filter((x): x is string => Boolean(x)))]
-      const names = new Map<string, { name: string; currency: string | null }>()
-      if (clientIds.length) {
-        const { data: contacts } = await supabase
-          .from('contacts')
-          .select('id, display_name, billing_currency')
-          .in('id', clientIds)
-        for (const c of contacts ?? []) names.set(c.id, { name: c.display_name, currency: c.billing_currency })
-      }
-      return rows.map((m) => ({
-        ...m,
-        client_name: m.client_contact_id ? (names.get(m.client_contact_id)?.name ?? null) : null,
-        client_currency: m.client_contact_id ? (names.get(m.client_contact_id)?.currency ?? null) : null,
-      }))
-    },
+    queryFn: () => fetchMatterOptions(firmId, 300),
   })
 
   useEffect(() => {
     if (!matterId) return
     const m = (mattersQuery.data ?? []).find((x) => x.id === matterId)
-    const cur = m?.billing_currency ?? m?.client_currency
+    const cur = m?.billing_currency ?? m?.client_currency ?? undefined
     if (cur) setCurrency(normalizeCurrencyCode(cur))
   }, [matterId, mattersQuery.data])
 
@@ -232,15 +211,11 @@ export function ManualBillingForm({
         <div className="grid gap-4 lg:grid-cols-3">
           <div className="lg:col-span-2">
             <FieldLabel>Client / matter</FieldLabel>
-            <Select value={matterId} onChange={(e) => setMatterId(e.target.value)}>
-              <option value="">Select matter…</option>
-              {(mattersQuery.data ?? []).map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.client_name ? `${m.client_name} — ` : ''}
-                  {m.reference_number} · {m.title}
-                </option>
-              ))}
-            </Select>
+            <MatterSelect
+              matters={mattersQuery.data ?? []}
+              value={matterId}
+              onChange={setMatterId}
+            />
           </div>
           <div>
             <FieldLabel>Currency</FieldLabel>

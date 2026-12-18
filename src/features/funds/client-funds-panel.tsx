@@ -15,6 +15,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { MatterSelect } from '@/components/ui/matter-select'
 import { Select } from '@/components/ui/select'
 import { EmptyState } from '@/components/layout/empty-state'
 import { CurrencyFilter } from '@/components/ui/currency-filter'
@@ -22,6 +23,8 @@ import { useFirm } from '@/features/firms/firm-provider'
 import { normalizeCurrencyCode } from '@/lib/currencies'
 import { uniqueCurrencyCodes } from '@/lib/currency-aggregate'
 import { formatMoney } from '@/lib/money'
+import { enrichMatterRowsWithClientCompany, fetchMatterOptions } from '@/features/matters/matter-options'
+import { formatMatterBrief } from '@/lib/matter-label'
 import { supabase } from '@/lib/supabase'
 import { cn } from '@/lib/utils'
 
@@ -33,7 +36,7 @@ type AccountRow = {
   label: string
   balance: number
   currency: string
-  matters?: { reference_number: string; title: string } | null
+  matters?: { reference_number: string; title: string; clientCompanyName: string } | null
 }
 
 type LedgerRow = {
@@ -83,10 +86,25 @@ export function ClientFundsPanel({ firmId }: { firmId: string }) {
       if (qErr) throw qErr
       const raw = data ?? []
       const ids = [...new Set(raw.map((r) => r.matter_id))]
-      const map = new Map<string, { reference_number: string; title: string }>()
+      const map = new Map<string, { reference_number: string; title: string; clientCompanyName: string }>()
       if (ids.length) {
-        const { data: matters } = await supabase.from('matters').select('id, reference_number, title').in('id', ids)
-        for (const m of matters ?? []) map.set(m.id, m)
+        const { data: matters } = await supabase
+          .from('matters')
+          .select('id, reference_number, title, client_contact_id')
+          .in('id', ids)
+        const enriched = await enrichMatterRowsWithClientCompany(firmId, (matters ?? []) as {
+          id: string
+          reference_number: string
+          title: string
+          client_contact_id: string | null
+        }[])
+        for (const m of enriched) {
+          map.set(m.id, {
+            reference_number: m.reference_number,
+            title: m.title,
+            clientCompanyName: m.clientCompanyName,
+          })
+        }
       }
       return raw.map((r) => ({ ...r, matters: map.get(r.matter_id) ?? null })) as AccountRow[]
     },
@@ -111,10 +129,7 @@ export function ClientFundsPanel({ firmId }: { firmId: string }) {
   const mattersQuery = useQuery({
     queryKey: ['fund-matter-options', firmId],
     enabled: hasPermission('trust.manage'),
-    queryFn: async () => {
-      const { data } = await supabase.from('matters').select('id, reference_number, title').eq('firm_id', firmId).limit(100)
-      return data ?? []
-    },
+    queryFn: () => fetchMatterOptions(firmId, 100),
   })
 
   const invoicesQuery = useQuery({
@@ -273,7 +288,7 @@ export function ClientFundsPanel({ firmId }: { firmId: string }) {
             {selectedAccount ? (
               <div className="rounded-xl border border-white/10 bg-white/5 px-4 py-3 backdrop-blur-sm">
                 <p className="text-[10px] uppercase tracking-wider text-white/60">Selected</p>
-                <p className="font-medium text-[#f4f2ed]">{selectedAccount.matters?.reference_number}</p>
+                <p className="font-medium text-[#f4f2ed]">{formatMatterBrief(selectedAccount.matters)}</p>
                 <p className="text-lg font-semibold tabular-nums">{formatMoney(Number(selectedAccount.balance), selectedAccount.currency)}</p>
               </div>
             ) : null}
@@ -309,14 +324,11 @@ export function ClientFundsPanel({ firmId }: { firmId: string }) {
 
           {hasPermission('trust.manage') ? (
             <FormSection title="Open account">
-              <Select value={openAccountMatterId} onChange={(e) => setOpenAccountMatterId(e.target.value)}>
-                <option value="">Choose matter…</option>
-                {(mattersQuery.data ?? []).map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.reference_number} — {m.title}
-                  </option>
-                ))}
-              </Select>
+              <MatterSelect
+                matters={mattersQuery.data ?? []}
+                value={openAccountMatterId}
+                onChange={setOpenAccountMatterId}
+              />
               <Button type="button" className="mt-2 w-full" loading={busy} onClick={() => void openAccount()}>
                 <Plus className="h-4 w-4" /> Open trust account
               </Button>
@@ -420,14 +432,12 @@ export function ClientFundsPanel({ firmId }: { firmId: string }) {
               />
               {hasPermission('trust.manage') ? (
                 <div className="mt-6 flex w-full max-w-md flex-col gap-2 sm:flex-row">
-                  <Select value={openAccountMatterId} onChange={(e) => setOpenAccountMatterId(e.target.value)}>
-                    <option value="">Choose matter…</option>
-                    {(mattersQuery.data ?? []).map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.reference_number}
-                      </option>
-                    ))}
-                  </Select>
+                  <MatterSelect
+                    matters={mattersQuery.data ?? []}
+                    value={openAccountMatterId}
+                    onChange={setOpenAccountMatterId}
+                    showSearch={false}
+                  />
                   <Button type="button" loading={busy} onClick={() => void openAccount()}>
                     Open account
                   </Button>
@@ -448,8 +458,8 @@ export function ClientFundsPanel({ firmId }: { firmId: string }) {
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0 text-left">
-                          <p className="font-semibold text-slate-teal">{a.matters?.reference_number ?? 'Matter'}</p>
-                          <p className="truncate text-xs text-muted">{a.matters?.title ?? a.label}</p>
+                          <p className="truncate text-sm font-semibold text-slate-teal">{formatMatterBrief(a.matters)}</p>
+                          {a.label?.trim() ? <p className="truncate text-xs text-muted">{a.label}</p> : null}
                         </div>
                         {active ? (
                           <Badge className="shrink-0 border-muted-gold/40 bg-muted-gold/15 text-midnight-navy">Active</Badge>

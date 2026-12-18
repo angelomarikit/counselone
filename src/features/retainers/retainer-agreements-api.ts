@@ -1,3 +1,4 @@
+import { enrichMatterRowsWithClientCompany } from '@/features/matters/matter-options'
 import { supabase } from '@/lib/supabase'
 
 export type RetainerAgreementListRow = {
@@ -14,7 +15,7 @@ export type RetainerAgreementListRow = {
   start_date: string
   end_date: string | null
   status: string
-  matters?: { reference_number: string; title: string } | null
+  matters?: { reference_number: string; title: string; clientCompanyName: string } | null
 }
 
 export type RetainerBalanceRow = {
@@ -42,10 +43,25 @@ export async function fetchRetainerAgreements(firmId: string): Promise<RetainerA
   if (error) throw error
   const raw = data ?? []
   const ids = [...new Set(raw.map((r) => r.matter_id))]
-  const map = new Map<string, { reference_number: string; title: string }>()
+  const map = new Map<string, { reference_number: string; title: string; clientCompanyName: string }>()
   if (ids.length) {
-    const { data: matters } = await supabase.from('matters').select('id, reference_number, title').in('id', ids)
-    for (const m of matters ?? []) map.set(m.id, m)
+    const { data: matters } = await supabase
+      .from('matters')
+      .select('id, reference_number, title, client_contact_id')
+      .in('id', ids)
+    const enriched = await enrichMatterRowsWithClientCompany(firmId, (matters ?? []) as {
+      id: string
+      reference_number: string
+      title: string
+      client_contact_id: string | null
+    }[])
+    for (const m of enriched) {
+      map.set(m.id, {
+        reference_number: m.reference_number,
+        title: m.title,
+        clientCompanyName: m.clientCompanyName,
+      })
+    }
   }
   return raw.map((r) => ({ ...r, matters: map.get(r.matter_id) ?? null })) as RetainerAgreementListRow[]
 }

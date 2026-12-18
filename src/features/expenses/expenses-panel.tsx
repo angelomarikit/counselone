@@ -18,10 +18,13 @@ import { formatMoney } from '@/lib/money'
 import { formatUserError } from '@/lib/user-messages'
 import { supabase } from '@/lib/supabase'
 import { cn } from '@/lib/utils'
+import { MatterSelect } from '@/components/ui/matter-select'
 import {
   canAutoApproveExpensesOnCreate,
   canDeleteExpenseRow,
 } from '@/features/expenses/expense-workflow-access'
+import { enrichMatterRowsWithClientCompany, fetchMatterOptions } from '@/features/matters/matter-options'
+import { formatMatterBrief } from '@/lib/matter-label'
 import {
   downloadExpenseReceipt,
   expenseReceiptAcceptAttr,
@@ -46,7 +49,7 @@ type ExpenseRow = {
   paid_on: string | null
   invoice_line_id: string | null
   receipt_reference: string | null
-  matters?: { reference_number: string; title: string } | null
+  matters?: { reference_number: string; title: string; clientCompanyName?: string } | null
   category_id: string | null
 }
 
@@ -116,16 +119,7 @@ export function ExpensesPanel({ firmId, matterId }: { firmId: string; matterId?:
   const mattersQuery = useQuery({
     queryKey: ['expense-matter-options', firmId],
     enabled: hasPermission('expense.create') && !matterId,
-    queryFn: async () => {
-      const { data, error: qErr } = await supabase
-        .from('matters')
-        .select('id, reference_number, title')
-        .eq('firm_id', firmId)
-        .order('updated_at', { ascending: false })
-        .limit(100)
-      if (qErr) throw qErr
-      return data ?? []
-    },
+    queryFn: () => fetchMatterOptions(firmId, 200),
   })
 
   const expensesQuery = useQuery({
@@ -145,10 +139,23 @@ export function ExpensesPanel({ firmId, matterId }: { firmId: string; matterId?:
       if (qErr) throw qErr
       const raw = data ?? []
       const ids = [...new Set(raw.map((r) => r.matter_id))]
-      const map = new Map<string, { reference_number: string; title: string }>()
+      const map = new Map<string, { reference_number: string; title: string; clientCompanyName: string }>()
       if (ids.length) {
-        const { data: matters } = await supabase.from('matters').select('id, reference_number, title').in('id', ids)
-        for (const m of matters ?? []) map.set(m.id, m)
+        const { data: matters } = await supabase
+          .from('matters')
+          .select('id, reference_number, title, client_contact_id')
+          .in('id', ids)
+        const enriched = await enrichMatterRowsWithClientCompany(
+          firmId,
+          (matters ?? []) as { id: string; reference_number: string; title: string; client_contact_id: string | null }[],
+        )
+        for (const m of enriched) {
+          map.set(m.id, {
+            reference_number: m.reference_number,
+            title: m.title,
+            clientCompanyName: m.clientCompanyName,
+          })
+        }
       }
       return raw.map((r) => ({ ...r, matters: map.get(r.matter_id) ?? null })) as ExpenseRow[]
     },
@@ -430,14 +437,11 @@ export function ExpensesPanel({ firmId, matterId }: { firmId: string; matterId?:
             <FormSection title="Matter &amp; narrative">
               {!matterId ? (
                 <Field label="Matter">
-                  <Select value={form.matter_id} onChange={(e) => setForm((s) => ({ ...s, matter_id: e.target.value }))}>
-                    <option value="">Select matter…</option>
-                    {(mattersQuery.data ?? []).map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.reference_number} — {m.title}
-                      </option>
-                    ))}
-                  </Select>
+                  <MatterSelect
+                    matters={mattersQuery.data ?? []}
+                    value={form.matter_id}
+                    onChange={(id) => setForm((s) => ({ ...s, matter_id: id }))}
+                  />
                 </Field>
               ) : null}
               <Field label="Description">
@@ -609,7 +613,7 @@ export function ExpensesPanel({ firmId, matterId }: { firmId: string; matterId?:
                       <td className="whitespace-nowrap font-medium tabular-nums text-midnight-navy">{r.expense_date}</td>
                       {!matterId ? (
                         <td>
-                          <span className="font-medium text-slate-teal">{r.matters?.reference_number ?? '—'}</span>
+                          <span className="font-medium text-slate-teal">{formatMatterBrief(r.matters)}</span>
                         </td>
                       ) : null}
                       <td>

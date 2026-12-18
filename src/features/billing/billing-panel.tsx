@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { MatterSelect } from '@/components/ui/matter-select'
 import { Select } from '@/components/ui/select'
 import { EmptyState } from '@/components/layout/empty-state'
 import { useFirm } from '@/features/firms/firm-provider'
@@ -39,6 +40,8 @@ import { createBillingStatementPdfAttachment, createInvoicePdfAttachment } from 
 import { CurrencySelect } from '@/components/ui/currency-select'
 import { ManualBillingForm } from '@/features/billing/manual-billing-form'
 import { formatUserError } from '@/lib/user-messages'
+import { enrichMatterRowsWithClientCompany, fetchMatterOptions } from '@/features/matters/matter-options'
+import { formatMatterBrief } from '@/lib/matter-label'
 import { supabase } from '@/lib/supabase'
 import { cn } from '@/lib/utils'
 import {
@@ -64,7 +67,7 @@ type InvoiceRow = {
   billing_fx_rate?: number | null
   billing_fx_locked_on?: string | null
   due_date?: string | null
-  matters?: { reference_number: string; title: string } | null
+  matters?: { reference_number: string; title: string; clientCompanyName?: string } | null
 }
 
 export function BillingPanel({
@@ -98,14 +101,7 @@ export function BillingPanel({
   const mattersQuery = useQuery({
     queryKey: ['billing-matter-options', firmId],
     enabled: hasPermission('billing.create'),
-    queryFn: async () => {
-      const { data } = await supabase
-        .from('matters')
-        .select('id, reference_number, title, billing_currency, client_contact_id')
-        .eq('firm_id', firmId)
-        .limit(100)
-      return data ?? []
-    },
+    queryFn: () => fetchMatterOptions(firmId, 300),
   })
 
   const unbilledQuery = useQuery({
@@ -166,10 +162,23 @@ export function BillingPanel({
       if (qErr) throw qErr
       const raw = data ?? []
       const ids = [...new Set(raw.map((i) => i.matter_id))]
-      const map = new Map<string, { reference_number: string; title: string }>()
+      const map = new Map<string, { reference_number: string; title: string; clientCompanyName: string }>()
       if (ids.length) {
-        const { data: matters } = await supabase.from('matters').select('id, reference_number, title').in('id', ids)
-        for (const m of matters ?? []) map.set(m.id, m)
+        const { data: matters } = await supabase
+          .from('matters')
+          .select('id, reference_number, title, client_contact_id')
+          .in('id', ids)
+        const enriched = await enrichMatterRowsWithClientCompany(
+          firmId,
+          (matters ?? []) as { id: string; reference_number: string; title: string; client_contact_id: string | null }[],
+        )
+        for (const m of enriched) {
+          map.set(m.id, {
+            reference_number: m.reference_number,
+            title: m.title,
+            clientCompanyName: m.clientCompanyName,
+          })
+        }
       }
       return raw.map((i) => ({ ...i, matters: map.get(i.matter_id) ?? null })) as InvoiceRow[]
     },
@@ -563,22 +572,15 @@ export function BillingPanel({
                   Draft billing from unbilled work
                 </p>
                 <Field label="Matter">
-                  <Select
+                  <MatterSelect
+                    matters={mattersQuery.data ?? []}
                     value={draftMatterId}
-                    onChange={(e) => {
-                      const id = e.target.value
+                    onChange={(id) => {
                       setDraftMatterId(id)
                       const m = (mattersQuery.data ?? []).find((x) => x.id === id)
                       if (m?.billing_currency) setDraftCurrency(normalizeCurrencyCode(m.billing_currency))
                     }}
-                  >
-                    <option value="">Select matter…</option>
-                    {(mattersQuery.data ?? []).map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.reference_number} — {m.title}
-                      </option>
-                    ))}
-                  </Select>
+                  />
                 </Field>
                 <div className="grid gap-3 sm:grid-cols-2">
                   <Field label="Rate per hour">
@@ -769,11 +771,8 @@ export function BillingPanel({
                             </span>
                           ) : null}
                         </td>
-                        <td>
-                          <span className="font-medium text-slate-teal">{inv.matters?.reference_number ?? '—'}</span>
-                          {inv.matters?.title ? (
-                            <span className="mt-0.5 block max-w-xs truncate text-xs text-muted">{inv.matters.title}</span>
-                          ) : null}
+                        <td className="max-w-xs text-sm text-midnight-navy">
+                          {formatMatterBrief(inv.matters)}
                         </td>
                         <td>
                           <Badge className={statusBadgeClass(inv.status)}>

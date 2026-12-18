@@ -1,6 +1,7 @@
 import type { FirmInvoiceDocument } from '@/features/finance/invoice-document'
 import { normalizeCurrencyCode } from '@/lib/currencies'
 import { formatMoney } from '@/lib/money'
+import { formatMatterLabel } from '@/lib/matter-label'
 import { supabase } from '@/lib/supabase'
 
 function escapeHtml(s: string): string {
@@ -37,7 +38,13 @@ export function buildClientDocumentHtml(doc: FirmInvoiceDocument, kind: 'billing
 
   const clientName = doc.client?.display_name ?? '—'
   const clientAddr = doc.client?.address?.trim() || '—'
-  const matterLabel = doc.matter ? `${doc.matter.reference_number} — ${doc.matter.title}` : '—'
+  const matterLabel = doc.matter
+    ? formatMatterLabel({
+        reference_number: doc.matter.reference_number,
+        title: doc.matter.title,
+        clientCompanyName: doc.client?.display_name ?? '',
+      })
+    : '—'
 
   const subtotal = Number(doc.invoice.subtotal)
   const taxAmount = Number(doc.invoice.tax_amount)

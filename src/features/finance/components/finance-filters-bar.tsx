@@ -4,6 +4,8 @@ import { useQuery } from '@tanstack/react-query'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
+import { fetchMatterOptions } from '@/features/matters/matter-options'
+import { formatMatterLabel } from '@/lib/matter-label'
 import { supabase } from '@/lib/supabase'
 
 export type FinanceFiltersValue = {
@@ -48,16 +50,7 @@ export function FinanceFiltersBar({
   const mattersQuery = useQuery({
     queryKey: ['finance-filter-matters', firmId],
     enabled: Boolean(firmId),
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from('matters')
-        .select('id, reference_number, title')
-        .eq('firm_id', firmId!)
-        .order('created_at', { ascending: false })
-        .limit(200)
-      if (error) throw error
-      return data ?? []
-    },
+    queryFn: () => fetchMatterOptions(firmId!, 200),
   })
 
   const hasAnyFilter = Boolean(draft.dateFrom || draft.dateTo || draft.clientName || draft.matterRef)
@@ -108,7 +101,7 @@ export function FinanceFiltersBar({
             <option value="">All matters</option>
             {(mattersQuery.data ?? []).map((m) => (
               <option key={m.id} value={m.reference_number}>
-                {m.reference_number} — {m.title}
+                {formatMatterLabel(m)}
               </option>
             ))}
           </Select>

@@ -11,6 +11,7 @@ import {
 } from '@/features/retainers/retainer-agreements-api'
 import { normalizeCurrencyCode } from '@/lib/currencies'
 import { formatMoney } from '@/lib/money'
+import { formatMatterBrief } from '@/lib/matter-label'
 import { formatUserError } from '@/lib/user-messages'
 
 export function FirmRecurringBillingPanel({ firmId }: { firmId: string }) {
@@ -37,7 +38,7 @@ export function FirmRecurringBillingPanel({ firmId }: { firmId: string }) {
         return {
           id: r.id,
           title: r.title,
-          matter: r.matters ? `${r.matters.reference_number} — ${r.matters.title}` : '—',
+          matter: formatMatterBrief(r.matters),
           status: r.status,
           currency: normalizeCurrencyCode(r.currency),
           fee_amount: r.fee_amount,

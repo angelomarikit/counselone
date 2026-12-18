@@ -5,7 +5,6 @@ import { Plus, Search } from 'lucide-react'
 import { flexRender } from '@tanstack/react-table'
 import {
   getCoreRowModel,
-  getFilteredRowModel,
   getPaginationRowModel,
   legacyCreateColumnHelper,
   useLegacyTable,
@@ -18,6 +17,8 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { MatterCreateForm } from '@/features/matters/matter-create-form'
+import { enrichMatterRowsWithClientCompany } from '@/features/matters/matter-options'
+import { formatMatterLabel, matterMatchesSearch } from '@/lib/matter-label'
 import { supabase } from '@/lib/supabase'
 
 type MatterRow = {
@@ -29,6 +30,7 @@ type MatterRow = {
   docket_number: string | null
   opened_on: string | null
   client_contact_id: string | null
+  clientCompanyName: string
 }
 
 const columnHelper = legacyCreateColumnHelper<MatterRow>()
@@ -66,14 +68,32 @@ export function MattersPage() {
         .eq('firm_id', firmId!)
         .order('created_at', { ascending: false })
       if (qErr) throw qErr
-      return (data ?? []) as MatterRow[]
+      const enriched = await enrichMatterRowsWithClientCompany(
+        firmId!,
+        (data ?? []) as {
+          id: string
+          reference_number: string
+          title: string
+          client_contact_id: string | null
+          status: string
+          matter_category: string
+          docket_number: string | null
+          opened_on: string | null
+        }[],
+      )
+      return enriched as MatterRow[]
     },
   })
 
   const columns = useMemo(
     () => [
-      columnHelper.accessor('reference_number', { header: 'Matter number' }),
-      columnHelper.accessor('title', { header: 'Matter name' }),
+      columnHelper.display({
+        id: 'matter',
+        header: 'Matter',
+        cell: ({ row }) => (
+          <span className="font-medium text-midnight-navy">{formatMatterLabel(row.original)}</span>
+        ),
+      }),
       columnHelper.accessor('status', {
         header: 'Status',
         cell: (c) => <span className="capitalize">{String(c.getValue()).replaceAll('_', ' ')}</span>,
@@ -104,16 +124,15 @@ export function MattersPage() {
   const filtered = useMemo(() => {
     let rows = query.data ?? []
     if (statusFilter !== 'all') rows = rows.filter((m) => m.status === statusFilter)
+    const q = globalFilter.trim()
+    if (q) rows = rows.filter((m) => matterMatchesSearch(m, q))
     return rows
-  }, [query.data, statusFilter])
+  }, [query.data, statusFilter, globalFilter])
 
   const table = useLegacyTable({
     data: filtered,
     columns: columns as LegacyColumnDef<MatterRow>[],
-    state: { globalFilter },
-    onGlobalFilterChange: setGlobalFilter,
     getCoreRowModel: getCoreRowModel(),
-    getFilteredRowModel: getFilteredRowModel(),
     getPaginationRowModel: getPaginationRowModel(),
     initialState: { pagination: { pageSize: 15, pageIndex: 0 } },
   })
@@ -152,7 +171,7 @@ export function MattersPage() {
               <Search className="absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted" />
               <Input
                 className="h-10 pl-9"
-                placeholder="Search matter number, name, docket…"
+                placeholder="Search matter number, title, or client…"
                 value={globalFilter}
                 onChange={(e) => setGlobalFilter(e.target.value)}
               />

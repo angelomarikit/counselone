@@ -6,7 +6,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Select } from '@/components/ui/select'
+import { MatterSelect } from '@/components/ui/matter-select'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { EmptyState } from '@/components/layout/empty-state'
 import { CurrencySelect } from '@/components/ui/currency-select'
@@ -16,6 +16,8 @@ import { normalizeCurrencyCode } from '@/lib/currencies'
 import { sumInCurrency, uniqueCurrencyCodes } from '@/lib/currency-aggregate'
 import { formatMoney } from '@/lib/money'
 import { formatUserError } from '@/lib/user-messages'
+import { buildMatterBriefMap, fetchMatterOptions } from '@/features/matters/matter-options'
+import { formatMatterBrief } from '@/lib/matter-label'
 import { supabase } from '@/lib/supabase'
 import { cn } from '@/lib/utils'
 
@@ -31,7 +33,7 @@ type CashbookRow = {
   description: string
   reference: string | null
   source_type: string | null
-  matters?: { reference_number: string } | null
+  matters?: { reference_number: string; title: string; clientCompanyName: string } | null
 }
 
 const KIND_LABEL: Record<CashbookKind, string> = {
@@ -75,10 +77,7 @@ export function CashbookPanel({ firmId }: { firmId: string }) {
   const mattersQuery = useQuery({
     queryKey: ['cashbook-matter-options', firmId],
     enabled: hasPermission('cashbook.create'),
-    queryFn: async () => {
-      const { data } = await supabase.from('matters').select('id, reference_number').eq('firm_id', firmId).limit(100)
-      return data ?? []
-    },
+    queryFn: () => fetchMatterOptions(firmId, 100),
   })
 
   const entriesQuery = useQuery({
@@ -94,11 +93,8 @@ export function CashbookPanel({ firmId }: { firmId: string }) {
       if (qErr) throw qErr
       const raw = data ?? []
       const ids = [...new Set(raw.map((r) => r.matter_id).filter(Boolean))] as string[]
-      const map = new Map<string, { reference_number: string }>()
-      if (ids.length) {
-        const { data: matters } = await supabase.from('matters').select('id, reference_number').in('id', ids)
-        for (const m of matters ?? []) map.set(m.id, m)
-      }
+      const briefMap = ids.length ? await buildMatterBriefMap(firmId, ids) : new Map()
+      const map = briefMap
       return raw.map((r) => ({
         ...r,
         matters: r.matter_id ? map.get(r.matter_id) ?? null : null,
@@ -272,14 +268,12 @@ export function CashbookPanel({ firmId }: { firmId: string }) {
                 />
               </Field>
               <Field label="Link to matter (optional)">
-                <Select value={form.matter_id} onChange={(e) => setForm((s) => ({ ...s, matter_id: e.target.value }))}>
-                  <option value="">Firm-wide</option>
-                  {(mattersQuery.data ?? []).map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.reference_number}
-                    </option>
-                  ))}
-                </Select>
+                <MatterSelect
+                  matters={mattersQuery.data ?? []}
+                  value={form.matter_id}
+                  placeholder="Firm-wide"
+                  onChange={(matterId) => setForm((s) => ({ ...s, matter_id: matterId }))}
+                />
               </Field>
             </FormSection>
 
@@ -371,7 +365,7 @@ export function CashbookPanel({ firmId }: { firmId: string }) {
                         <span className="text-midnight-navy">{r.description}</span>
                         {r.reference ? <span className="mt-0.5 block text-xs text-muted">Ref: {r.reference}</span> : null}
                       </td>
-                      <td className="font-medium text-slate-teal">{r.matters?.reference_number ?? '—'}</td>
+                      <td className="max-w-xs text-sm font-medium text-slate-teal">{formatMatterBrief(r.matters)}</td>
                       <td>
                         <SourceTag source={r.source_type} />
                       </td>

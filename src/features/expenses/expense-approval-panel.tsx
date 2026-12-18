@@ -8,6 +8,8 @@ import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/layout/empty-state'
 import { useFirm } from '@/features/firms/firm-provider'
 import { formatMoney } from '@/lib/money'
+import { enrichMatterRowsWithClientCompany } from '@/features/matters/matter-options'
+import { formatMatterBrief } from '@/lib/matter-label'
 import { supabase } from '@/lib/supabase'
 import {
   downloadExpenseReceipt,
@@ -25,7 +27,7 @@ type PendingRow = {
   billable: boolean
   receipt_reference: string | null
   created_at: string
-  matters?: { reference_number: string; title: string } | null
+  matters?: { reference_number: string; title: string; clientCompanyName: string } | null
 }
 
 export function ExpenseApprovalPanel({ firmId }: { firmId: string }) {
@@ -49,10 +51,25 @@ export function ExpenseApprovalPanel({ firmId }: { firmId: string }) {
       if (qErr) throw qErr
       const raw = data ?? []
       const ids = [...new Set(raw.map((r) => r.matter_id))]
-      const map = new Map<string, { reference_number: string; title: string }>()
+      const map = new Map<string, { reference_number: string; title: string; clientCompanyName: string }>()
       if (ids.length) {
-        const { data: matters } = await supabase.from('matters').select('id, reference_number, title').in('id', ids)
-        for (const m of matters ?? []) map.set(m.id, m)
+        const { data: matters } = await supabase
+          .from('matters')
+          .select('id, reference_number, title, client_contact_id')
+          .in('id', ids)
+        const enriched = await enrichMatterRowsWithClientCompany(firmId, (matters ?? []) as {
+          id: string
+          reference_number: string
+          title: string
+          client_contact_id: string | null
+        }[])
+        for (const m of enriched) {
+          map.set(m.id, {
+            reference_number: m.reference_number,
+            title: m.title,
+            clientCompanyName: m.clientCompanyName,
+          })
+        }
       }
       return raw.map((r) => ({ ...r, matters: map.get(r.matter_id) ?? null })) as PendingRow[]
     },
@@ -159,9 +176,8 @@ export function ExpenseApprovalPanel({ firmId }: { firmId: string }) {
                 {rows.map((r) => (
                   <tr key={r.id} className="bg-muted-gold/[0.04]">
                     <td className="whitespace-nowrap font-medium tabular-nums">{r.expense_date}</td>
-                    <td>
-                      <span className="font-medium text-slate-teal">{r.matters?.reference_number ?? '—'}</span>
-                      <span className="mt-0.5 block text-xs text-muted">{r.matters?.title ?? ''}</span>
+                    <td className="max-w-xs text-sm">
+                      <span className="font-medium text-slate-teal">{formatMatterBrief(r.matters)}</span>
                     </td>
                     <td>
                       <span className="text-midnight-navy">{r.description}</span>

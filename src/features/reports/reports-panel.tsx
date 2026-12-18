@@ -23,6 +23,8 @@ import { useFirm } from '@/features/firms/firm-provider'
 import { normalizeCurrencyCode } from '@/lib/currencies'
 import { uniqueCurrencyCodes } from '@/lib/currency-aggregate'
 import { formatMoney } from '@/lib/money'
+import { enrichMatterRowsWithClientCompany } from '@/features/matters/matter-options'
+import { formatMatterBrief, formatMatterLabel, matterMatchesSearch } from '@/lib/matter-label'
 import { supabase } from '@/lib/supabase'
 import { cn } from '@/lib/utils'
 
@@ -51,6 +53,7 @@ type MatterRow = {
   id: string
   reference_number: string
   title: string
+  clientCompanyName: string
   unbilledTime: number
   unbilledExpenses: number
   outstanding: number
@@ -76,12 +79,18 @@ export function ReportsPanel({ firmId }: { firmId: string }) {
     enabled: hasPermission('report.read'),
     queryFn: async (): Promise<ReportPayload> => {
       const currency = normalizeCurrencyCode(currencyFilter)
-      const { data: matters, error: mErr } = await supabase
+      const { data: matterRows, error: mErr } = await supabase
         .from('matters')
-        .select('id, reference_number, title')
+        .select('id, reference_number, title, client_contact_id')
         .eq('firm_id', firmId)
         .limit(200)
       if (mErr) throw mErr
+      const matters = await enrichMatterRowsWithClientCompany(firmId, (matterRows ?? []) as {
+        id: string
+        reference_number: string
+        title: string
+        client_contact_id: string | null
+      }[])
 
       const { data: timeRows } = await supabase
         .from('time_entries')
@@ -130,10 +139,11 @@ export function ReportsPanel({ firmId }: { firmId: string }) {
         }
       }
 
-      const rows: MatterRow[] = (matters ?? []).map((m) => ({
+      const rows: MatterRow[] = matters.map((m) => ({
         id: m.id,
         reference_number: m.reference_number,
         title: m.title,
+        clientCompanyName: m.clientCompanyName,
         unbilledTime: timeByMatter.get(m.id) ?? 0,
         unbilledExpenses: expByMatter.get(m.id) ?? 0,
         outstanding: outByMatter.get(m.id) ?? 0,
@@ -191,7 +201,7 @@ export function ReportsPanel({ firmId }: { firmId: string }) {
     const rows = reportRows
     return rows
       .map((r) => ({
-        matter: r.reference_number,
+        matter: formatMatterLabel(r),
         wip: r.unbilledTime + r.unbilledExpenses,
         outstanding: r.outstanding,
         total: r.unbilledTime + r.unbilledExpenses + r.outstanding,
@@ -204,9 +214,7 @@ export function ReportsPanel({ firmId }: { firmId: string }) {
     let rows = reportRows
     const q = search.trim().toLowerCase()
     if (q) {
-      rows = rows.filter(
-        (r) => r.reference_number.toLowerCase().includes(q) || r.title.toLowerCase().includes(q),
-      )
+      rows = rows.filter((r) => matterMatchesSearch(r, q))
     }
     if (openOnly) {
       rows = rows.filter((r) => r.unbilledTime + r.unbilledExpenses + r.outstanding > 0)
@@ -415,7 +423,7 @@ export function ReportsPanel({ firmId }: { firmId: string }) {
             <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden />
             <Input
               className="pl-9"
-              placeholder="Search matter ref or title…"
+              placeholder="Search matter, title, or client…"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
@@ -459,8 +467,7 @@ export function ReportsPanel({ firmId }: { firmId: string }) {
                   return (
                     <tr key={r.id}>
                       <td>
-                        <span className="font-medium text-slate-teal">{r.reference_number}</span>
-                        <span className="mt-0.5 block max-w-xs truncate text-xs text-muted">{r.title}</span>
+                        <span className="font-medium text-slate-teal">{formatMatterBrief(r)}</span>
                         {open > 0 ? (
                           <span className="mt-1 inline-block text-[10px] font-medium uppercase tracking-wide text-muted">
                             Open {formatMoney(open, r.currency)}

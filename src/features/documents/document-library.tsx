@@ -12,10 +12,13 @@ import { SaveSuccessModal } from '@/components/ui/save-success-modal'
 import { SAVE_SUCCESS, formatUserError } from '@/lib/user-messages'
 import { useFirm } from '@/features/firms/firm-provider'
 import { downloadDocument, uploadDocumentFile } from '@/features/documents/use-document-upload'
+import { MatterSelect } from '@/components/ui/matter-select'
+import { enrichMatterRowsWithClientCompany } from '@/features/matters/matter-options'
+import { formatMatterBrief } from '@/lib/matter-label'
 import { supabase } from '@/lib/supabase'
 import { formatDateTime } from '@/lib/utils'
 
-type MatterBrief = { reference_number: string; title: string } | null
+type MatterBrief = { reference_number: string; title: string; clientCompanyName: string } | null
 
 type DocRow = {
   id: string
@@ -89,7 +92,7 @@ export function DocumentLibrary({
       const contact = resolvedContactId!
       const { data: primary, error: pErr } = await supabase
         .from('matters')
-        .select('id, reference_number, title')
+        .select('id, reference_number, title, client_contact_id')
         .eq('firm_id', firmId)
         .eq('client_contact_id', contact)
         .order('reference_number')
@@ -101,19 +104,23 @@ export function DocumentLibrary({
         .eq('contact_id', contact)
         .eq('party_role', 'client')
       if (mpErr) throw mpErr
-      const map = new Map<string, { id: string; reference_number: string; title: string }>()
+      const map = new Map<
+        string,
+        { id: string; reference_number: string; title: string; client_contact_id: string | null }
+      >()
       for (const m of primary ?? []) map.set(m.id, m)
       const extraIds = (partyRows ?? []).map((r) => r.matter_id).filter((id) => !map.has(id))
       if (extraIds.length) {
         const { data: partyMatters, error: pmErr } = await supabase
           .from('matters')
-          .select('id, reference_number, title')
+          .select('id, reference_number, title, client_contact_id')
           .eq('firm_id', firmId)
           .in('id', extraIds)
         if (pmErr) throw pmErr
         for (const m of partyMatters ?? []) map.set(m.id, m)
       }
-      return [...map.values()].sort((a, b) => a.reference_number.localeCompare(b.reference_number))
+      const enriched = await enrichMatterRowsWithClientCompany(firmId, [...map.values()])
+      return enriched.sort((a, b) => a.reference_number.localeCompare(b.reference_number))
     },
   })
 
@@ -172,10 +179,23 @@ export function DocumentLibrary({
       if (matterIds.length) {
         const { data: matterRows } = await supabase
           .from('matters')
-          .select('id, reference_number, title')
+          .select('id, reference_number, title, client_contact_id')
           .in('id', matterIds)
-        for (const m of matterRows ?? []) {
-          matterMap.set(m.id, { reference_number: m.reference_number, title: m.title })
+        const enriched = await enrichMatterRowsWithClientCompany(
+          firmId,
+          (matterRows ?? []) as {
+            id: string
+            reference_number: string
+            title: string
+            client_contact_id: string | null
+          }[],
+        )
+        for (const m of enriched) {
+          matterMap.set(m.id, {
+            reference_number: m.reference_number,
+            title: m.title,
+            clientCompanyName: m.clientCompanyName,
+          })
         }
       }
       return docs.map((d) => ({
@@ -443,38 +463,36 @@ export function DocumentLibrary({
                   </div>
                   <div>
                     <Label htmlFor="upload-matter">Matter (optional)</Label>
-                    <Select
+                    <MatterSelect
                       id="upload-matter"
+                      matters={(clientMattersQuery.data ?? []).map((m) => ({
+                        id: m.id,
+                        reference_number: m.reference_number,
+                        title: m.title,
+                        clientCompanyName: m.clientCompanyName,
+                      }))}
                       value={uploadMatterId}
                       disabled={!resolvedContactId}
-                      onChange={(e) => setUploadMatterId(e.target.value)}
-                    >
-                      <option value="">
-                        {resolvedContactId ? 'Client files (no matter yet)' : 'Select a client first'}
-                      </option>
-                      {(clientMattersQuery.data ?? []).map((m) => (
-                        <option key={m.id} value={m.id}>
-                          {m.reference_number} — {m.title}
-                        </option>
-                      ))}
-                    </Select>
+                      placeholder={resolvedContactId ? 'Client files (no matter yet)' : 'Select a client first'}
+                      onChange={setUploadMatterId}
+                    />
                   </div>
                 </div>
               ) : contactId && !matterId ? (
                 <div className="sm:col-span-2">
                   <Label htmlFor="upload-matter-client">Matter for next upload (optional)</Label>
-                  <Select
+                  <MatterSelect
                     id="upload-matter-client"
+                    matters={(clientMattersQuery.data ?? []).map((m) => ({
+                      id: m.id,
+                      reference_number: m.reference_number,
+                      title: m.title,
+                      clientCompanyName: m.clientCompanyName,
+                    }))}
                     value={uploadMatterId}
-                    onChange={(e) => setUploadMatterId(e.target.value)}
-                  >
-                    <option value="">No matter — link later</option>
-                    {(clientMattersQuery.data ?? []).map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.reference_number} — {m.title}
-                      </option>
-                    ))}
-                  </Select>
+                    placeholder="No matter — link later"
+                    onChange={setUploadMatterId}
+                  />
                 </div>
               ) : null}
               <div>
@@ -565,7 +583,7 @@ export function DocumentLibrary({
                           {doc.matters ? (
                             <>
                               {' '}
-                              · Matter {doc.matters.reference_number}
+                              · Matter {formatMatterBrief(doc.matters)}
                             </>
                           ) : contactId ? (
                             <> · No matter linked</>
@@ -577,20 +595,22 @@ export function DocumentLibrary({
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
                       {contactId && !doc.isSearch && hasPermission('document.edit') ? (
-                        <Select
-                          className="h-9 min-w-[12rem] text-xs"
+                        <MatterSelect
+                          className="min-w-[12rem]"
+                          selectClassName="h-9 text-xs"
+                          matters={(clientMattersQuery.data ?? []).map((m) => ({
+                            id: m.id,
+                            reference_number: m.reference_number,
+                            title: m.title,
+                            clientCompanyName: m.clientCompanyName,
+                          }))}
                           value={doc.matter_id ?? ''}
-                          onChange={(e) =>
-                            void linkDocumentMatter(doc.id, e.target.value ? e.target.value : null)
+                          placeholder="Tag matter…"
+                          showSearch={false}
+                          onChange={(matterId) =>
+                            void linkDocumentMatter(doc.id, matterId ? matterId : null)
                           }
-                        >
-                          <option value="">Tag matter…</option>
-                          {(clientMattersQuery.data ?? []).map((m) => (
-                            <option key={m.id} value={m.id}>
-                              {m.reference_number}
-                            </option>
-                          ))}
-                        </Select>
+                        />
                       ) : null}
                       {!doc.isSearch && hasPermission('document.edit') ? (
                         <Button

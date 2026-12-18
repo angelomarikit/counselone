@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { MatterSelect } from '@/components/ui/matter-select'
 import { Select } from '@/components/ui/select'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { EmptyState } from '@/components/layout/empty-state'
@@ -14,6 +15,8 @@ import { SaveSuccessModal } from '@/components/ui/save-success-modal'
 import { SAVE_SUCCESS, formatUserError } from '@/lib/user-messages'
 import { useFirm } from '@/features/firms/firm-provider'
 import { useFirmMemberOptions } from '@/features/tasks/use-firm-member-options'
+import { enrichMatterRowsWithClientCompany, fetchMatterOptions } from '@/features/matters/matter-options'
+import { formatMatterBrief } from '@/lib/matter-label'
 import { supabase } from '@/lib/supabase'
 import { cn, formatDateTime } from '@/lib/utils'
 
@@ -25,7 +28,7 @@ type TaskRow = {
   due_at: string | null
   assignee_id: string | null
   matter_id: string
-  matters?: { reference_number: string; title: string } | null
+  matters?: { reference_number: string; title: string; clientCompanyName: string } | null
 }
 
 const STATUSES = ['todo', 'in_progress', 'blocked', 'done', 'cancelled'] as const
@@ -81,16 +84,7 @@ export function TaskPanel({
   const mattersQuery = useQuery({
     queryKey: ['task-matter-options', firmId],
     enabled: hasPermission('task.create') && !matterId && hasPermission('matter.read'),
-    queryFn: async () => {
-      const { data, error: qErr } = await supabase
-        .from('matters')
-        .select('id, reference_number, title')
-        .eq('firm_id', firmId)
-        .order('updated_at', { ascending: false })
-        .limit(100)
-      if (qErr) throw qErr
-      return data ?? []
-    },
+    queryFn: () => fetchMatterOptions(firmId, 100),
   })
 
   const tasksQuery = useQuery({
@@ -107,13 +101,25 @@ export function TaskPanel({
       if (qErr) throw qErr
       const raw = data ?? []
       const matterIds = [...new Set(raw.map((t) => t.matter_id))]
-      const matterMap = new Map<string, { reference_number: string; title: string }>()
+      const matterMap = new Map<string, { reference_number: string; title: string; clientCompanyName: string }>()
       if (matterIds.length) {
         const { data: matters } = await supabase
           .from('matters')
-          .select('id, reference_number, title')
+          .select('id, reference_number, title, client_contact_id')
           .in('id', matterIds)
-        for (const m of matters ?? []) matterMap.set(m.id, m)
+        const enriched = await enrichMatterRowsWithClientCompany(firmId, (matters ?? []) as {
+          id: string
+          reference_number: string
+          title: string
+          client_contact_id: string | null
+        }[])
+        for (const m of enriched) {
+          matterMap.set(m.id, {
+            reference_number: m.reference_number,
+            title: m.title,
+            clientCompanyName: m.clientCompanyName,
+          })
+        }
       }
       let rows: TaskRow[] = raw.map((t) => ({
         ...t,
@@ -235,17 +241,11 @@ export function TaskPanel({
               {!matterId ? (
                 <div>
                   <Label>Matter</Label>
-                  <Select
+                  <MatterSelect
+                    matters={mattersQuery.data ?? []}
                     value={form.matter_id}
-                    onChange={(e) => setForm((s) => ({ ...s, matter_id: e.target.value }))}
-                  >
-                    <option value="">Select matter…</option>
-                    {(mattersQuery.data ?? []).map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.reference_number} — {m.title}
-                      </option>
-                    ))}
-                  </Select>
+                    onChange={(matterId) => setForm((s) => ({ ...s, matter_id: matterId }))}
+                  />
                 </div>
               ) : null}
               <div>
@@ -332,7 +332,7 @@ export function TaskPanel({
                       <p className="font-medium text-midnight-navy">{t.title}</p>
                       <p className="mt-0.5 text-xs text-muted">
                         {showMatterColumn && t.matters ? (
-                          <span className="text-slate-teal">{t.matters.reference_number}</span>
+                          <span className="text-slate-teal">{formatMatterBrief(t.matters)}</span>
                         ) : null}
                         {showMatterColumn && t.matters ? ' · ' : ''}
                         {t.due_at ? formatDateTime(t.due_at) : 'No due date'}

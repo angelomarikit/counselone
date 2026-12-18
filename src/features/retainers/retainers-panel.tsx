@@ -6,6 +6,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { MatterSelect } from '@/components/ui/matter-select'
 import { Select } from '@/components/ui/select'
 import { EmptyState } from '@/components/layout/empty-state'
 import { CurrencyFilter } from '@/components/ui/currency-filter'
@@ -20,6 +21,8 @@ import {
   type RetainerAgreementListRow,
   type RetainerBalanceRow,
 } from '@/features/retainers/retainer-agreements-api'
+import { fetchMatterOptions } from '@/features/matters/matter-options'
+import { formatMatterBrief } from '@/lib/matter-label'
 import { supabase } from '@/lib/supabase'
 import { cn } from '@/lib/utils'
 
@@ -92,15 +95,7 @@ export function RetainersPanel({ firmId }: { firmId: string }) {
   const mattersQuery = useQuery({
     queryKey: ['retainer-matter-options', firmId],
     enabled: hasPermission('retainer.create'),
-    queryFn: async () => {
-      const { data } = await supabase
-        .from('matters')
-        .select('id, reference_number, title')
-        .eq('firm_id', firmId)
-        .order('reference_number', { ascending: false })
-        .limit(300)
-      return data ?? []
-    },
+    queryFn: () => fetchMatterOptions(firmId, 300),
   })
 
   const rows = retainersQuery.data ?? []
@@ -282,14 +277,11 @@ export function RetainersPanel({ firmId }: { firmId: string }) {
 
             <FormSection title="Agreement">
               <Field label="Matter (client)">
-                <Select value={form.matter_id} onChange={(e) => setForm((s) => ({ ...s, matter_id: e.target.value }))}>
-                  <option value="">Choose matter…</option>
-                  {(mattersQuery.data ?? []).map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.reference_number} — {m.title}
-                    </option>
-                  ))}
-                </Select>
+                <MatterSelect
+                  matters={mattersQuery.data ?? []}
+                  value={form.matter_id}
+                  onChange={(matterId) => setForm((s) => ({ ...s, matter_id: matterId }))}
+                />
               </Field>
               <Field label="Title">
                 <Input
@@ -434,7 +426,7 @@ export function RetainersPanel({ firmId }: { firmId: string }) {
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0 text-left">
-                          <p className="font-semibold text-slate-teal">{r.matters?.reference_number ?? 'Matter'}</p>
+                          <p className="truncate text-sm font-semibold text-slate-teal">{formatMatterBrief(r.matters)}</p>
                           <p className="truncate text-sm font-medium text-midnight-navy">{r.title}</p>
                         </div>
                         <Badge

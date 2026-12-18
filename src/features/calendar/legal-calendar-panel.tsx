@@ -38,6 +38,9 @@ import {
   type CalendarUrgency,
   type CalendarView,
 } from '@/features/calendar/legal-calendar-utils'
+import { MatterSelect } from '@/components/ui/matter-select'
+import { enrichMatterRowsWithClientCompany, fetchMatterOptions } from '@/features/matters/matter-options'
+import { formatMatterLabel } from '@/lib/matter-label'
 import { supabase } from '@/lib/supabase'
 import { cn, formatDateTime } from '@/lib/utils'
 import type { Database } from '@/types/database'
@@ -166,16 +169,7 @@ export function LegalCalendarPanel({ firmId }: { firmId: string }) {
   const mattersQuery = useQuery({
     queryKey: ['calendar-matter-options', firmId],
     enabled: hasPermission('calendar.read'),
-    queryFn: async () => {
-      const { data, error: qErr } = await supabase
-        .from('matters')
-        .select('id, reference_number, title, client_contact_id')
-        .eq('firm_id', firmId)
-        .order('updated_at', { ascending: false })
-        .limit(200)
-      if (qErr) throw qErr
-      return data ?? []
-    },
+    queryFn: () => fetchMatterOptions(firmId, 200),
   })
 
   const addFormClientMattersQuery = useQuery({
@@ -185,7 +179,7 @@ export function LegalCalendarPanel({ firmId }: { firmId: string }) {
       const contact = form.client_contact_id
       const { data: primary, error: pErr } = await supabase
         .from('matters')
-        .select('id, reference_number, title')
+        .select('id, reference_number, title, client_contact_id')
         .eq('firm_id', firmId)
         .eq('client_contact_id', contact)
         .order('reference_number')
@@ -197,31 +191,41 @@ export function LegalCalendarPanel({ firmId }: { firmId: string }) {
         .eq('contact_id', contact)
         .eq('party_role', 'client')
       if (mpErr) throw mpErr
-      const map = new Map<string, { id: string; reference_number: string; title: string }>()
+      const map = new Map<
+        string,
+        { id: string; reference_number: string; title: string; client_contact_id: string | null }
+      >()
       for (const m of primary ?? []) map.set(m.id, m)
       const extraIds = (partyRows ?? []).map((r) => r.matter_id).filter((id) => !map.has(id))
       if (extraIds.length) {
         const { data: partyMatters, error: pmErr } = await supabase
           .from('matters')
-          .select('id, reference_number, title')
+          .select('id, reference_number, title, client_contact_id')
           .eq('firm_id', firmId)
           .in('id', extraIds)
         if (pmErr) throw pmErr
         for (const m of partyMatters ?? []) map.set(m.id, m)
       }
-      return [...map.values()].sort((a, b) => a.reference_number.localeCompare(b.reference_number))
+      const enriched = await enrichMatterRowsWithClientCompany(firmId, [...map.values()])
+      return enriched.sort((a, b) => a.reference_number.localeCompare(b.reference_number))
     },
   })
 
   const mattersForAddForm = useMemo(() => {
     if (!form.client_contact_id) return mattersQuery.data ?? []
-    return addFormClientMattersQuery.data ?? []
+    return (addFormClientMattersQuery.data ?? []).map((m) => ({
+      id: m.id,
+      reference_number: m.reference_number,
+      title: m.title,
+      client_contact_id: m.client_contact_id,
+      clientCompanyName: m.clientCompanyName,
+    }))
   }, [form.client_contact_id, mattersQuery.data, addFormClientMattersQuery.data])
 
   const matterLabelMap = useMemo(() => {
     const m = new Map<string, string>()
     for (const row of mattersQuery.data ?? []) {
-      m.set(row.id, `${row.reference_number} — ${row.title}`)
+      m.set(row.id, formatMatterLabel(row))
     }
     return m
   }, [mattersQuery.data])
@@ -619,7 +623,7 @@ export function LegalCalendarPanel({ firmId }: { firmId: string }) {
                 <option value="">All cases</option>
                 {(mattersQuery.data ?? []).map((m) => (
                   <option key={m.id} value={m.id}>
-                    {m.reference_number}
+                    {formatMatterLabel(m)}
                   </option>
                 ))}
               </Select>
@@ -698,7 +702,7 @@ export function LegalCalendarPanel({ firmId }: { firmId: string }) {
                             <p className="font-medium text-midnight-navy">{i.title}</p>
                             <p className="text-xs text-muted">
                               {formatDateTime(i.starts_at)} · {KIND_LABEL[i.kind] ?? i.kind}
-                              {i.matter_label ? ` · ${i.matter_label.split(' — ')[0]}` : ''}
+                              {i.matter_label ? ` · ${i.matter_label}` : ''}
                               {itemMetaExtra(i)}
                             </p>
                           </div>
@@ -804,20 +808,13 @@ export function LegalCalendarPanel({ firmId }: { firmId: string }) {
               </div>
               <div>
                 <Label>Matter (optional)</Label>
-                <Select
+                <MatterSelect
+                  matters={mattersForAddForm}
                   value={form.matter_id}
                   disabled={Boolean(form.client_contact_id && addFormClientMattersQuery.isLoading)}
-                  onChange={(e) => onMatterPick(e.target.value)}
-                >
-                  <option value="">
-                    {form.client_contact_id ? 'No matter (client-wide)' : 'Firm-wide'}
-                  </option>
-                  {mattersForAddForm.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.reference_number} — {m.title}
-                    </option>
-                  ))}
-                </Select>
+                  placeholder={form.client_contact_id ? 'No matter (client-wide)' : 'Firm-wide'}
+                  onChange={onMatterPick}
+                />
               </div>
               {(teamQuery.data ?? []).length ? (
                 <div>

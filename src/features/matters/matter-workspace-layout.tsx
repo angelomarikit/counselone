@@ -14,6 +14,8 @@ import { MatterDeadlinesTab } from '@/pages/firm/matters/tabs/matter-deadlines-t
 import { MatterPartiesTab } from '@/pages/firm/matters/tabs/matter-parties-tab'
 import { MatterTasksTab } from '@/pages/firm/matters/tabs/matter-tasks-tab'
 import { MatterFinancialsTab } from '@/pages/firm/matters/tabs/matter-financials-tab'
+import { enrichMatterRowsWithClientCompany } from '@/features/matters/matter-options'
+import { formatMatterLabel } from '@/lib/matter-label'
 import { supabase } from '@/lib/supabase'
 import { cn } from '@/lib/utils'
 import type { Database } from '@/types/database'
@@ -46,7 +48,16 @@ export function MatterWorkspaceLayout() {
       if (data.firm_id !== firmId) {
         throw new Error('Matter not in this workspace')
       }
-      return data as MatterRecord
+      const row = data as MatterRecord
+      const [enriched] = await enrichMatterRowsWithClientCompany(firmId!, [
+        {
+          id: row.id,
+          reference_number: row.reference_number,
+          title: row.title,
+          client_contact_id: row.client_contact_id,
+        },
+      ])
+      return { ...row, clientCompanyName: enriched?.clientCompanyName ?? '' }
     },
   })
 
@@ -81,11 +92,15 @@ export function MatterWorkspaceLayout() {
   return (
     <>
       <PageHeader
-        title={matter.title}
+        title={formatMatterLabel({
+          reference_number: matter.reference_number,
+          title: matter.title,
+          clientCompanyName: (matter as MatterRecord & { clientCompanyName?: string }).clientCompanyName,
+        })}
         description={
           matter.matter_category === 'litigation' && matter.docket_number
-            ? `Matter ${matter.reference_number} · Docket ${matter.docket_number}`
-            : `Matter ${matter.reference_number}`
+            ? `Docket ${matter.docket_number}`
+            : undefined
         }
         actions={
           <div className="flex flex-wrap items-center gap-2">

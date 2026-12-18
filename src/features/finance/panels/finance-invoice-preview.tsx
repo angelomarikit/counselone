@@ -1,5 +1,6 @@
 import { useFirm } from '@/features/firms/firm-provider'
 import type { FirmInvoiceDocument } from '@/features/finance/invoice-document'
+import { formatMatterLabel } from '@/lib/matter-label'
 import { formatMoney } from '@/lib/money'
 import { cn } from '@/lib/utils'
 
@@ -44,7 +45,11 @@ export function FinanceInvoicePreview({
   const clientName = document?.client?.display_name ?? 'Client name'
   const clientAddr = document?.client?.address ?? 'Client address'
   const matterLabel = document?.matter
-    ? `${document.matter.reference_number} — ${document.matter.title}`
+    ? formatMatterLabel({
+        reference_number: document.matter.reference_number,
+        title: document.matter.title,
+        clientCompanyName: document.client?.display_name ?? '',
+      })
     : 'Matter reference — description'
 
   return (

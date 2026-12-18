@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { FileText, Gavel, Search, User, X } from 'lucide-react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useFirm } from '@/features/firms/firm-provider'
+import { enrichMatterRowsWithClientCompany } from '@/features/matters/matter-options'
+import { formatMatterLabel } from '@/lib/matter-label'
 import { supabase } from '@/lib/supabase'
 import { cn } from '@/lib/utils'
 
@@ -9,6 +11,14 @@ type SearchHit =
   | { type: 'matter'; id: string; label: string; meta?: string }
   | { type: 'contact'; id: string; label: string; meta?: string }
   | { type: 'document'; id: string; label: string; meta?: string; matterId: string | null }
+
+type MatterSearchRow = {
+  id: string
+  reference_number: string
+  title: string
+  docket_number: string | null
+  client_contact_id: string | null
+}
 
 export function GlobalSearch({ firmId, className }: { firmId: string; className?: string }) {
   const navigate = useNavigate()
@@ -40,37 +50,88 @@ export function GlobalSearch({ firmId, className }: { firmId: string; className?
 
       try {
         if (hasPermission('matter.read')) {
-          const [byTitle, byRef, byDocket] = await Promise.all([
+          const [byTitle, byRef, byDocket, byClientName, byClientOrg] = await Promise.all([
             supabase
               .from('matters')
-              .select('id, reference_number, title, docket_number')
+              .select('id, reference_number, title, docket_number, client_contact_id')
               .eq('firm_id', firmId)
               .ilike('title', like)
               .limit(5),
             supabase
               .from('matters')
-              .select('id, reference_number, title, docket_number')
+              .select('id, reference_number, title, docket_number, client_contact_id')
               .eq('firm_id', firmId)
               .ilike('reference_number', like)
               .limit(5),
             supabase
               .from('matters')
-              .select('id, reference_number, title, docket_number')
+              .select('id, reference_number, title, docket_number, client_contact_id')
               .eq('firm_id', firmId)
               .ilike('docket_number', like)
               .limit(5),
+            supabase
+              .from('contacts')
+              .select('id')
+              .eq('firm_id', firmId)
+              .is('archived_at', null)
+              .ilike('display_name', like)
+              .limit(8),
+            supabase
+              .from('contacts')
+              .select('id')
+              .eq('firm_id', firmId)
+              .is('archived_at', null)
+              .ilike('organization_name', like)
+              .limit(8),
           ])
-          const mErr = byTitle.error ?? byRef.error ?? byDocket.error
+          const mErr =
+            byTitle.error ?? byRef.error ?? byDocket.error ?? byClientName.error ?? byClientOrg.error
           if (mErr) throw mErr
+
+          const contactHitIds = [
+            ...new Set([...(byClientName.data ?? []), ...(byClientOrg.data ?? [])].map((c) => c.id)),
+          ]
+          let byClientMatter: MatterSearchRow[] = []
+          if (contactHitIds.length) {
+            const { data: clientMatters, error: cmErr } = await supabase
+              .from('matters')
+              .select('id, reference_number, title, docket_number, client_contact_id')
+              .eq('firm_id', firmId)
+              .in('client_contact_id', contactHitIds)
+              .limit(8)
+            if (cmErr) throw cmErr
+            byClientMatter = (clientMatters ?? []) as MatterSearchRow[]
+          }
+
+          const rawMatters = [
+            ...(byTitle.data ?? []),
+            ...(byRef.data ?? []),
+            ...(byDocket.data ?? []),
+            ...byClientMatter,
+          ] as MatterSearchRow[]
+          const uniqueMatters: MatterSearchRow[] = []
+          const seenMatter = new Set<string>()
+          for (const row of rawMatters) {
+            if (seenMatter.has(row.id)) continue
+            seenMatter.add(row.id)
+            uniqueMatters.push(row)
+          }
+
+          const enriched = uniqueMatters.length
+            ? await enrichMatterRowsWithClientCompany(firmId, uniqueMatters)
+            : []
+
           const seen = new Set<string>()
-          for (const row of [...(byTitle.data ?? []), ...(byRef.data ?? []), ...(byDocket.data ?? [])]) {
+          for (const row of enriched) {
             if (seen.has(row.id)) continue
             seen.add(row.id)
+            const label = formatMatterLabel(row)
+            const docket = uniqueMatters.find((m) => m.id === row.id)?.docket_number
             next.push({
               type: 'matter',
               id: row.id,
-              label: row.title,
-              meta: [row.reference_number, row.docket_number].filter(Boolean).join(' · ') || undefined,
+              label,
+              meta: docket?.trim() ? `Docket ${docket}` : undefined,
             })
             if (seen.size >= 8) break
           }

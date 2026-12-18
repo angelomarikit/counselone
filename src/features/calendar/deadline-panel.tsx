@@ -7,9 +7,12 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { MatterSelect } from '@/components/ui/matter-select'
 import { Select } from '@/components/ui/select'
 import { EmptyState } from '@/components/layout/empty-state'
 import { useFirm } from '@/features/firms/firm-provider'
+import { enrichMatterRowsWithClientCompany, fetchMatterOptions } from '@/features/matters/matter-options'
+import { formatMatterBrief } from '@/lib/matter-label'
 import { supabase } from '@/lib/supabase'
 import type { Database } from '@/types/database'
 import { cn, formatDateTime } from '@/lib/utils'
@@ -32,7 +35,7 @@ type EventRow = {
   ends_at: string | null
   all_day: boolean
   matter_id: string | null
-  matters?: { reference_number: string; title: string } | null
+  matters?: { reference_number: string; title: string; clientCompanyName: string } | null
 }
 
 function kindAccent(kind: string) {
@@ -86,16 +89,7 @@ export function DeadlinePanel({
   const mattersQuery = useQuery({
     queryKey: ['calendar-matter-options', firmId],
     enabled: hasPermission('calendar.create') && !matterId && hasPermission('matter.read'),
-    queryFn: async () => {
-      const { data, error: qErr } = await supabase
-        .from('matters')
-        .select('id, reference_number, title')
-        .eq('firm_id', firmId)
-        .order('updated_at', { ascending: false })
-        .limit(100)
-      if (qErr) throw qErr
-      return data ?? []
-    },
+    queryFn: () => fetchMatterOptions(firmId, 100),
   })
 
   const eventsQuery = useQuery({
@@ -113,13 +107,25 @@ export function DeadlinePanel({
       if (qErr) throw qErr
       const raw = data ?? []
       const matterIds = [...new Set(raw.map((e) => e.matter_id).filter(Boolean) as string[])]
-      const matterMap = new Map<string, { reference_number: string; title: string }>()
+      const matterMap = new Map<string, { reference_number: string; title: string; clientCompanyName: string }>()
       if (matterIds.length) {
         const { data: matters } = await supabase
           .from('matters')
-          .select('id, reference_number, title')
+          .select('id, reference_number, title, client_contact_id')
           .in('id', matterIds)
-        for (const m of matters ?? []) matterMap.set(m.id, m)
+        const enriched = await enrichMatterRowsWithClientCompany(firmId, (matters ?? []) as {
+          id: string
+          reference_number: string
+          title: string
+          client_contact_id: string | null
+        }[])
+        for (const m of enriched) {
+          matterMap.set(m.id, {
+            reference_number: m.reference_number,
+            title: m.title,
+            clientCompanyName: m.clientCompanyName,
+          })
+        }
       }
       return raw.map((e) => ({
         ...e,
@@ -190,17 +196,12 @@ export function DeadlinePanel({
               {!matterId ? (
                 <div>
                   <Label>Matter</Label>
-                  <Select
+                  <MatterSelect
+                    matters={mattersQuery.data ?? []}
                     value={form.matter_id}
-                    onChange={(e) => setForm((s) => ({ ...s, matter_id: e.target.value }))}
-                  >
-                    <option value="">Firm-wide</option>
-                    {(mattersQuery.data ?? []).map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.reference_number} — {m.title}
-                      </option>
-                    ))}
-                  </Select>
+                    placeholder="Firm-wide"
+                    onChange={(matterId) => setForm((s) => ({ ...s, matter_id: matterId }))}
+                  />
                 </div>
               ) : null}
               <div>
@@ -285,7 +286,7 @@ export function DeadlinePanel({
                               <p className="mt-0.5 text-xs text-muted">
                                 {formatDateTime(e.starts_at)}
                                 {showMatterColumn && e.matters ? (
-                                  <span> · {e.matters.reference_number}</span>
+                                  <span> · {formatMatterBrief(e.matters)}</span>
                                 ) : !e.matter_id ? (
                                   <span> · Firm-wide</span>
                                 ) : null}

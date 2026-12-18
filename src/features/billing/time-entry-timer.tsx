@@ -3,7 +3,8 @@ import { Play, Square, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Select } from '@/components/ui/select'
+import { MatterSelect } from '@/components/ui/matter-select'
+import type { MatterOption } from '@/lib/matter-label'
 
 type TimerState = {
   matterId: string
@@ -39,7 +40,7 @@ export function TimeEntryTimer({
 }: {
   /** Keeps a running timer alive across page refreshes and navigation. */
   storageKey: string
-  matters: { id: string; reference_number: string; title: string; client_name?: string | null }[]
+  matters: MatterOption[]
   fixedMatterId?: string
   loading?: boolean
   onSave: (payload: {
@@ -112,15 +113,12 @@ export function TimeEntryTimer({
         {fixedMatterId ? null : (
           <div className="space-y-1">
             <Label className="text-xs text-muted">Client / matter</Label>
-            <Select value={matterId} disabled={running} onChange={(e) => patch({ matterId: e.target.value })}>
-              <option value="">Select matter…</option>
-              {matters.map((mm) => (
-                <option key={mm.id} value={mm.id}>
-                  {mm.client_name ? `${mm.client_name} — ` : ''}
-                  {mm.reference_number} · {mm.title}
-                </option>
-              ))}
-            </Select>
+            <MatterSelect
+              matters={matters}
+              value={matterId}
+              disabled={running}
+              onChange={(id) => patch({ matterId: id })}
+            />
           </div>
         )}
         <div className={fixedMatterId ? 'space-y-1 sm:col-span-2' : 'space-y-1'}>

@@ -8,7 +8,9 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Select } from '@/components/ui/select'
+import { MatterSelect } from '@/components/ui/matter-select'
+import { enrichMatterRowsWithClientCompany, fetchMatterOptions } from '@/features/matters/matter-options'
+import { formatMatterBrief } from '@/lib/matter-label'
 import { EmptyState } from '@/components/layout/empty-state'
 import { useFirm } from '@/features/firms/firm-provider'
 import { normalizeCurrencyCode } from '@/lib/currencies'
@@ -27,7 +29,7 @@ type TimeRow = {
   currency: string
   rate_per_hour: number
   invoice_line_id: string | null
-  matters?: { reference_number: string; title: string } | null
+  matters?: { reference_number: string; title: string; clientCompanyName?: string } | null
 }
 
 export function TimeEntriesPanel({ firmId, matterId }: { firmId: string; matterId?: string }) {
@@ -47,28 +49,7 @@ export function TimeEntriesPanel({ firmId, matterId }: { firmId: string; matterI
   const mattersQuery = useQuery({
     queryKey: ['time-matter-options', firmId],
     enabled: hasPermission('time.create'),
-    queryFn: async () => {
-      const { data, error: qErr } = await supabase
-        .from('matters')
-        .select('id, reference_number, title, client_contact_id')
-        .eq('firm_id', firmId)
-        .order('updated_at', { ascending: false })
-        .limit(300)
-      if (qErr) throw qErr
-      const rows = data ?? []
-      const clientIds = [...new Set(rows.map((m) => m.client_contact_id).filter((x): x is string => Boolean(x)))]
-      const names = new Map<string, string>()
-      if (clientIds.length) {
-        const { data: contacts } = await supabase.from('contacts').select('id, display_name').in('id', clientIds)
-        for (const c of contacts ?? []) names.set(c.id, c.display_name)
-      }
-      return rows.map((m) => ({
-        id: m.id,
-        reference_number: m.reference_number,
-        title: m.title,
-        client_name: m.client_contact_id ? (names.get(m.client_contact_id) ?? null) : null,
-      }))
-    },
+    queryFn: () => fetchMatterOptions(firmId, 300),
   })
 
   const entriesQuery = useQuery({
@@ -88,10 +69,23 @@ export function TimeEntriesPanel({ firmId, matterId }: { firmId: string; matterI
       if (qErr) throw qErr
       const raw = data ?? []
       const ids = [...new Set(raw.map((r) => r.matter_id))]
-      const map = new Map<string, { reference_number: string; title: string }>()
+      const map = new Map<string, { reference_number: string; title: string; clientCompanyName: string }>()
       if (ids.length) {
-        const { data: matters } = await supabase.from('matters').select('id, reference_number, title').in('id', ids)
-        for (const m of matters ?? []) map.set(m.id, m)
+        const { data: matters } = await supabase
+          .from('matters')
+          .select('id, reference_number, title, client_contact_id')
+          .in('id', ids)
+        const enriched = await enrichMatterRowsWithClientCompany(
+          firmId,
+          (matters ?? []) as { id: string; reference_number: string; title: string; client_contact_id: string | null }[],
+        )
+        for (const m of enriched) {
+          map.set(m.id, {
+            reference_number: m.reference_number,
+            title: m.title,
+            clientCompanyName: m.clientCompanyName,
+          })
+        }
       }
       return raw.map((r) => ({ ...r, matters: map.get(r.matter_id) ?? null })) as TimeRow[]
     },
@@ -206,15 +200,11 @@ export function TimeEntriesPanel({ firmId, matterId }: { firmId: string; matterI
             >
               {!matterId ? (
                 <Field label="Matter">
-                  <Select value={form.matter_id} onChange={(e) => setForm((s) => ({ ...s, matter_id: e.target.value }))}>
-                    <option value="">Select matter…</option>
-                    {(mattersQuery.data ?? []).map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.client_name ? `${m.client_name} — ` : ''}
-                        {m.reference_number} · {m.title}
-                      </option>
-                    ))}
-                  </Select>
+                  <MatterSelect
+                    matters={mattersQuery.data ?? []}
+                    value={form.matter_id}
+                    onChange={(id) => setForm((s) => ({ ...s, matter_id: id }))}
+                  />
                 </Field>
               ) : null}
               <Field label="Hours">
@@ -290,12 +280,7 @@ export function TimeEntriesPanel({ firmId, matterId }: { firmId: string; matterI
                     <tr key={r.id}>
                       <td className="whitespace-nowrap text-midnight-navy">{r.entry_date}</td>
                       {!matterId ? (
-                        <td>
-                          <span className="font-medium text-slate-teal">{r.matters?.reference_number ?? '—'}</span>
-                          {r.matters?.title ? (
-                            <span className="mt-0.5 block text-xs text-muted">{r.matters.title}</span>
-                          ) : null}
-                        </td>
+                        <td className="max-w-sm text-sm text-midnight-navy">{formatMatterBrief(r.matters)}</td>
                       ) : null}
                       <td className="max-w-md text-midnight-navy">{r.description || 'Professional time'}</td>
                       <td className="text-right tabular-nums">{(r.duration_minutes / 60).toFixed(2)}</td>

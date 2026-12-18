@@ -1,3 +1,5 @@
+import { buildMatterBriefMap } from '@/features/matters/matter-options'
+import { formatMatterLabel } from '@/lib/matter-label'
 import { z } from 'zod'
 import { supabase } from '@/lib/supabase'
 
@@ -86,14 +88,9 @@ export async function fetchFirmInvoices(firmId: string): Promise<FirmInvoiceRow[
     const { data: contacts } = await supabase.from('contacts').select('id, display_name').in('id', contactIds)
     for (const c of contacts ?? []) contactMap.set(c.id, c.display_name)
   }
+  const briefMap = matterIds.length ? await buildMatterBriefMap(firmId, matterIds) : new Map()
   const matterMap = new Map<string, string>()
-  if (matterIds.length) {
-    const { data: matters } = await supabase
-      .from('matters')
-      .select('id, reference_number, title')
-      .in('id', matterIds)
-    for (const m of matters ?? []) matterMap.set(m.id, `${m.reference_number} · ${m.title}`)
-  }
+  for (const [id, brief] of briefMap) matterMap.set(id, formatMatterLabel(brief))
   return rows.map((r) => ({
     id: r.id,
     matter_id: r.matter_id,
