@@ -6,10 +6,12 @@ export function canAutoApproveExpensesOnCreate(roleCodes: string[], activeMember
   return roleCodes.some((code) => (EXPENSE_APPROVAL_ROLE_CODES as readonly string[]).includes(code))
 }
 
+const DELETABLE_EXPENSE_STATUSES = new Set(['draft', 'submitted', 'approved', 'rejected'])
+
 export function canDeleteExpenseRow(input: {
   status: string
   invoiceLineId: string | null
 }): boolean {
   if (input.invoiceLineId) return false
-  return input.status === 'draft' || input.status === 'approved'
+  return DELETABLE_EXPENSE_STATUSES.has(input.status)
 }

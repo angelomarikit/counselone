@@ -1,6 +1,6 @@
 -- Expense receipt attachments (images / PDF) in private firm storage
 
-create table public.expense_attachments (
+create table if not exists public.expense_attachments (
   id uuid primary key default gen_random_uuid(),
   firm_id uuid not null references public.firms (id) on delete cascade,
   expense_id uuid not null references public.expenses (id) on delete cascade,
@@ -15,11 +15,12 @@ create table public.expense_attachments (
   constraint expense_attachments_storage_path_unique unique (storage_path)
 );
 
-create index expense_attachments_expense_idx on public.expense_attachments (expense_id);
-create index expense_attachments_firm_idx on public.expense_attachments (firm_id);
+create index if not exists expense_attachments_expense_idx on public.expense_attachments (expense_id);
+create index if not exists expense_attachments_firm_idx on public.expense_attachments (firm_id);
 
 alter table public.expense_attachments enable row level security;
 
+drop policy if exists expense_attachments_select on public.expense_attachments;
 create policy expense_attachments_select on public.expense_attachments
   for select to authenticated
   using (public.user_can_access_expense(firm_id, expense_id) and upload_status = 'ready');
@@ -41,6 +42,7 @@ set
   file_size_limit = excluded.file_size_limit,
   allowed_mime_types = excluded.allowed_mime_types;
 
+drop policy if exists firm_expense_receipts_select on storage.objects;
 create policy firm_expense_receipts_select on storage.objects
   for select to authenticated
   using (
@@ -54,6 +56,7 @@ create policy firm_expense_receipts_select on storage.objects
     )
   );
 
+drop policy if exists firm_expense_receipts_insert on storage.objects;
 create policy firm_expense_receipts_insert on storage.objects
   for insert to authenticated
   with check (
@@ -68,6 +71,7 @@ create policy firm_expense_receipts_insert on storage.objects
     )
   );
 
+drop policy if exists firm_expense_receipts_delete on storage.objects;
 create policy firm_expense_receipts_delete on storage.objects
   for delete to authenticated
   using (
