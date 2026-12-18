@@ -2011,6 +2011,10 @@ export interface Database {
         }
         Returns: string
       }
+      delete_time_entry: {
+        Args: { p_firm_id: string; p_time_entry_id: string }
+        Returns: undefined
+      }
       create_draft_invoice_from_time: {
         Args: { p_firm_id: string; p_matter_id: string; p_time_entry_ids: string[] }
         Returns: string

@@ -1,6 +1,6 @@
 import { type ReactNode, useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Clock, Plus } from 'lucide-react'
+import { Clock, Plus, Trash2 } from 'lucide-react'
 import { TimeEntryTimer } from '@/features/billing/time-entry-timer'
 import { Alert } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -38,6 +38,7 @@ export function TimeEntriesPanel({ firmId, matterId }: { firmId: string; matterI
   const defaultCurrency = normalizeCurrencyCode(firm?.default_currency)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [deletingId, setDeletingId] = useState<string | null>(null)
   const [form, setForm] = useState(() => ({
     matter_id: matterId ?? '',
     hours: '1',
@@ -90,6 +91,19 @@ export function TimeEntriesPanel({ firmId, matterId }: { firmId: string; matterI
       return raw.map((r) => ({ ...r, matters: map.get(r.matter_id) ?? null })) as TimeRow[]
     },
   })
+
+  const canDeleteEntry = (row: TimeRow) =>
+    !row.invoice_line_id && (hasPermission('time.edit') || hasPermission('time.create'))
+
+  const removeEntry = async (id: string) => {
+    if (!window.confirm('Delete this time entry? This cannot be undone.')) return
+    setError(null)
+    setDeletingId(id)
+    const { error: dErr } = await supabase.rpc('delete_time_entry', { p_firm_id: firmId, p_time_entry_id: id })
+    setDeletingId(null)
+    if (dErr) setError(formatUserError(dErr, 'Could not delete this time entry.'))
+    else await queryClient.invalidateQueries({ queryKey: ['time-entries', firmId] })
+  }
 
   const createEntry = async () => {
     const mid = matterId ?? form.matter_id
@@ -273,6 +287,7 @@ export function TimeEntriesPanel({ firmId, matterId }: { firmId: string; matterI
                     <th>Description</th>
                     <th className="text-right">Hours</th>
                     <th>Status</th>
+                    <th className="text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -292,6 +307,20 @@ export function TimeEntriesPanel({ firmId, matterId }: { firmId: string; matterI
                         ) : (
                           <Badge className="bg-warm-ivory text-muted">Non-billable</Badge>
                         )}
+                      </td>
+                      <td className="text-right">
+                        {canDeleteEntry(r) ? (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="ghost"
+                            loading={deletingId === r.id}
+                            disabled={Boolean(deletingId && deletingId !== r.id)}
+                            onClick={() => void removeEntry(r.id)}
+                          >
+                            <Trash2 className="h-3.5 w-3.5" /> Delete
+                          </Button>
+                        ) : null}
                       </td>
                     </tr>
                   ))}
