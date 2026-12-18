@@ -232,7 +232,20 @@ export function ContactsPage() {
     let contactId = editId
     let insErr: { message: string } | null = null
     if (editId) {
-      insErr = (await supabase.from('contacts').update(payload).eq('id', editId).eq('firm_id', firmId)).error
+      const upd = await supabase
+        .from('contacts')
+        .update(payload)
+        .eq('id', editId)
+        .eq('firm_id', firmId)
+        .select('id, default_hourly_rate, billing_currency')
+        .single()
+      insErr = upd.error
+      if (upd.error?.message?.includes('default_hourly_rate')) {
+        setError(
+          'Could not save the hourly rate column. Apply migration 20261218160000_client_hourly_rate_time_billing.sql on Supabase.',
+        )
+        return
+      }
     } else {
       const res = await supabase
         .from('contacts')

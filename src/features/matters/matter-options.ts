@@ -91,11 +91,22 @@ export async function fetchMatterOptions(firmId: string, limit = 300): Promise<M
       .select('id, billing_currency, default_hourly_rate')
       .eq('firm_id', firmId)
       .in('id', clientIds)
-    if (billErr) throw billErr
-    for (const c of contactsBilling ?? []) {
-      const rate =
-        c.default_hourly_rate != null && Number(c.default_hourly_rate) > 0 ? Number(c.default_hourly_rate) : null
-      contactBilling.set(c.id, { currency: c.billing_currency, hourlyRate: rate })
+    if (billErr) {
+      const { data: fallback, error: fErr } = await supabase
+        .from('contacts')
+        .select('id, billing_currency')
+        .eq('firm_id', firmId)
+        .in('id', clientIds)
+      if (fErr) throw fErr
+      for (const c of fallback ?? []) {
+        contactBilling.set(c.id, { currency: c.billing_currency, hourlyRate: null })
+      }
+    } else {
+      for (const c of contactsBilling ?? []) {
+        const rate =
+          c.default_hourly_rate != null && Number(c.default_hourly_rate) > 0 ? Number(c.default_hourly_rate) : null
+        contactBilling.set(c.id, { currency: c.billing_currency, hourlyRate: rate })
+      }
     }
   }
   const contacts = await loadContactsMap(clientIds)
@@ -126,8 +137,53 @@ export type MatterClientBillingDefaults = {
   matterBillingCurrency: string | null
 }
 
-/** Resolves matter → client (primary contact or first client party) and client billing settings. */
+type MatterBillingDefaultsRow = {
+  client_contact_id: string | null
+  default_hourly_rate: number | null
+  billing_currency: string | null
+  matter_billing_currency: string | null
+}
+
+function mapMatterBillingDefaultsRow(row: MatterBillingDefaultsRow | null | undefined): MatterClientBillingDefaults {
+  if (!row) {
+    return { clientContactId: null, defaultHourlyRate: null, billingCurrency: null, matterBillingCurrency: null }
+  }
+  const rate =
+    row.default_hourly_rate != null && Number(row.default_hourly_rate) > 0 ? Number(row.default_hourly_rate) : null
+  const billingCurrency =
+    row.billing_currency === 'USD' || row.billing_currency === 'PHP' ? row.billing_currency : null
+  return {
+    clientContactId: row.client_contact_id,
+    defaultHourlyRate: rate,
+    billingCurrency,
+    matterBillingCurrency: row.matter_billing_currency,
+  }
+}
+
+/** Resolves matter → client (primary contact or first client party) and contacts.default_hourly_rate / billing_currency. */
 export async function fetchMatterClientBillingDefaults(
+  firmId: string,
+  matterId: string,
+): Promise<MatterClientBillingDefaults> {
+  const { data, error } = await supabase.rpc('get_matter_client_billing_defaults', {
+    p_firm_id: firmId,
+    p_matter_id: matterId,
+  })
+  if (error) {
+    if (
+      error.message.includes('get_matter_client_billing_defaults') ||
+      error.message.includes('default_hourly_rate') ||
+      error.code === 'PGRST202'
+    ) {
+      return fetchMatterClientBillingDefaultsFallback(firmId, matterId)
+    }
+    throw error
+  }
+  const row = (Array.isArray(data) ? data[0] : data) as MatterBillingDefaultsRow | undefined
+  return mapMatterBillingDefaultsRow(row)
+}
+
+async function fetchMatterClientBillingDefaultsFallback(
   firmId: string,
   matterId: string,
 ): Promise<MatterClientBillingDefaults> {
@@ -165,24 +221,12 @@ export async function fetchMatterClientBillingDefaults(
     .maybeSingle()
   if (cErr) throw cErr
 
-  const defaultHourlyRate =
-    contact?.default_hourly_rate != null && Number(contact.default_hourly_rate) > 0
-      ? Number(contact.default_hourly_rate)
-      : null
-
-  const billingCurrency =
-    contact?.billing_currency === 'USD' || contact?.billing_currency === 'PHP'
-      ? contact.billing_currency
-      : matter.billing_currency === 'USD' || matter.billing_currency === 'PHP'
-        ? matter.billing_currency
-        : null
-
-  return {
-    clientContactId,
-    defaultHourlyRate,
-    billingCurrency,
-    matterBillingCurrency: matter.billing_currency,
-  }
+  return mapMatterBillingDefaultsRow({
+    client_contact_id: clientContactId,
+    default_hourly_rate: contact?.default_hourly_rate ?? null,
+    billing_currency: contact?.billing_currency ?? null,
+    matter_billing_currency: matter.billing_currency,
+  })
 }
 
 export type MatterBrief = { reference_number: string; title: string; clientCompanyName: string }

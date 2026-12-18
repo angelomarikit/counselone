@@ -2246,6 +2246,15 @@ export interface Database {
         Args: { p_firm_id: string; p_matter_id: string }
         Returns: string
       }
+      get_matter_client_billing_defaults: {
+        Args: { p_firm_id: string; p_matter_id: string }
+        Returns: {
+          client_contact_id: string | null
+          default_hourly_rate: number | null
+          billing_currency: string | null
+          matter_billing_currency: string | null
+        }[]
+      }
       create_draft_invoice_priced_time: {
         Args: {
           p_firm_id: string
