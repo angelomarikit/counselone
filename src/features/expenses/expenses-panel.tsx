@@ -367,11 +367,7 @@ export function ExpensesPanel({ firmId, matterId }: { firmId: string; matterId?:
         </Alert>
       ) : null}
       {attachmentsQuery.error ? (
-        <Alert variant="error">
-          {(attachmentsQuery.error as Error).message.includes('expense_attachments')
-            ? 'Apply migration 20261211100000_expense_receipt_attachments.sql for receipt uploads.'
-            : (attachmentsQuery.error as Error).message}
-        </Alert>
+        <Alert variant="error">{formatExpenseAttachmentsError(attachmentsQuery.error as Error)}</Alert>
       ) : null}
 
       <div className="workflow-pipeline flex w-full items-center rounded-[var(--radius-panel)] border border-dashed border-border/90 bg-surface/60 px-4 py-3">
@@ -702,6 +698,17 @@ export function ExpensesPanel({ firmId, matterId }: { firmId: string; matterId?:
       </div>
     </div>
   )
+}
+
+function formatExpenseAttachmentsError(err: Error): string {
+  const m = err.message
+  if (/does not exist|schema cache|PGRST205/i.test(m)) {
+    return 'Receipt attachments need the latest database migration. Run: supabase db push --remote (includes 20261211100000_expense_receipt_attachments.sql).'
+  }
+  if (/permission denied/i.test(m)) {
+    return 'Receipt attachments are missing database access. Run: supabase db push --remote (migration 20261218120000_expense_attachments_grants.sql).'
+  }
+  return m
 }
 
 function MetricCell({

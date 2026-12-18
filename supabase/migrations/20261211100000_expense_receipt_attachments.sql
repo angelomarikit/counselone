@@ -20,6 +20,8 @@ create index if not exists expense_attachments_firm_idx on public.expense_attach
 
 alter table public.expense_attachments enable row level security;
 
+grant select on public.expense_attachments to authenticated;
+
 drop policy if exists expense_attachments_select on public.expense_attachments;
 create policy expense_attachments_select on public.expense_attachments
   for select to authenticated
