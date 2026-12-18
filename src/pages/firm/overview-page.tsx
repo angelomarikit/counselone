@@ -413,7 +413,7 @@ export function OverviewPage() {
             />
             <KpiCard
               icon={BadgeDollarSign}
-              label="Outstanding"
+              label="Unbilled"
               value={canBilling && data?.outstandingAmount != null ? outstandingLabel : '—'}
               href={canBilling ? `/app/${firmId}/billing` : undefined}
               linkLabel={canBilling ? 'Billing register' : undefined}
