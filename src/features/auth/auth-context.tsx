@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import type { Session, User } from '@supabase/supabase-js'
 import { supabase } from '@/lib/supabase'
 import { isSupabaseConfigured } from '@/lib/env'
@@ -23,6 +23,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [isPlatformAdmin, setIsPlatformAdmin] = useState(false)
   const [isLoading, setIsLoading] = useState(true)
   const isConfigured = isSupabaseConfigured()
+  /** Profile loaded for this Supabase user — token refresh must not reset workspace UI. */
+  const profileLoadedForUserId = useRef<string | null>(null)
 
   const loadProfile = useCallback(async (userId: string) => {
     const { data, error } = await supabase.from('profiles').select('*').eq('id', userId).maybeSingle()
@@ -38,6 +40,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (!session?.user.id) return
     await loadProfile(session.user.id)
     await loadPlatformAdmin()
+    profileLoadedForUserId.current = session.user.id
   }, [loadPlatformAdmin, loadProfile, session?.user.id])
 
   useEffect(() => {
@@ -51,31 +54,47 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     void supabase.auth.getSession().then(({ data }) => {
       if (!mounted) return
       setSession(data.session)
-      if (!data.session) setIsLoading(false)
+      if (!data.session?.user?.id) setIsLoading(false)
     })
 
-    const { data: subscription } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((event, nextSession) => {
       setSession(nextSession)
-      if (!nextSession) setIsLoading(false)
+
+      if (event === 'SIGNED_OUT' || !nextSession?.user?.id) {
+        profileLoadedForUserId.current = null
+        setProfile(null)
+        setIsPlatformAdmin(false)
+        setIsLoading(false)
+        return
+      }
+
+      // Background token refresh: keep session fresh without remounting the app shell.
+      if (event === 'TOKEN_REFRESHED' && profileLoadedForUserId.current === nextSession.user.id) {
+        return
+      }
     })
 
     return () => {
       mounted = false
-      subscription.subscription.unsubscribe()
+      subscription.unsubscribe()
     }
   }, [isConfigured])
 
   useEffect(() => {
     if (!isConfigured) return
 
-    if (!session) {
+    const userId = session?.user?.id
+
+    if (!userId) {
       setProfile(null)
       setIsPlatformAdmin(false)
       setIsLoading(false)
       return
     }
 
-    if (!session.user.id) {
+    if (profileLoadedForUserId.current === userId) {
       setIsLoading(false)
       return
     }
@@ -83,17 +102,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     let cancelled = false
     setIsLoading(true)
 
-    void Promise.all([loadProfile(session.user.id), loadPlatformAdmin()]).finally(() => {
-      if (!cancelled) setIsLoading(false)
+    void Promise.all([loadProfile(userId), loadPlatformAdmin()]).finally(() => {
+      if (cancelled) return
+      profileLoadedForUserId.current = userId
+      setIsLoading(false)
     })
 
     return () => {
       cancelled = true
     }
-  }, [isConfigured, loadPlatformAdmin, loadProfile, session])
+  }, [isConfigured, session?.user?.id, loadPlatformAdmin, loadProfile])
 
   const signOut = useCallback(async () => {
     await supabase.auth.signOut()
+    profileLoadedForUserId.current = null
     setProfile(null)
     setIsPlatformAdmin(false)
   }, [])

@@ -25,6 +25,7 @@ import { DocumentLibrary } from '@/features/documents/document-library'
 import { Input } from '@/components/ui/input'
 import { ContactCreateModal } from '@/features/contacts/contact-create-modal'
 import { contactFormSchema, type ContactFormValues } from '@/lib/validations/contact'
+import { clearSessionFormDraft, useSessionFormDraft } from '@/lib/use-session-form-draft'
 import { supabase } from '@/lib/supabase'
 
 type ContactRow = {
@@ -135,6 +136,9 @@ export function ContactsPage() {
     resolver: zodResolver(contactFormSchema),
     defaultValues: { kind: 'person', display_name: '', is_client: true, persons: [] },
   })
+
+  const contactDraftKey = firmId ? `contact-create:${firmId}` : 'contact-create'
+  useSessionFormDraft(contactDraftKey, form, showCreate && !editId)
 
   const closeCreateModal = () => {
     setShowCreate(false)
@@ -260,6 +264,7 @@ export function ContactsPage() {
         return
       }
     }
+    if (!editId) clearSessionFormDraft(contactDraftKey)
     closeCreateModal()
     setSuccess(SAVE_SUCCESS.contactSaved(values.display_name.trim()))
     await queryClient.invalidateQueries({ queryKey: ['contacts', firmId] })

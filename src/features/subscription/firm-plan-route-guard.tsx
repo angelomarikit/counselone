@@ -11,7 +11,9 @@ export function FirmPlanRouteGuard({ children }: { children: React.ReactNode }) 
   const { query, workspaceLocked } = useFirmPlanEntitlements(firmId)
 
   if (!firmId) return <>{children}</>
-  if (query.isLoading) return <AppLoader variant="content" label="Checking subscription access…" />
+  if (query.isLoading && !query.data) {
+    return <AppLoader variant="content" label="Checking subscription access…" />
+  }
 
   if (workspaceLocked && !isPathAllowedWhenBillingLocked(location.pathname, firmId)) {
     return <Navigate to={`/app/${firmId}/settings/subscription`} replace />

@@ -28,18 +28,22 @@ export function FirmProvider({ children }: { children: React.ReactNode }) {
   const value = useMemo<FirmContextValue>(() => {
     const permissions = permissionsQuery.data ?? []
     const roleCodes = roleCodesQuery.data ?? []
+    const initialFirmLoad = firmsQuery.isLoading && !firmsQuery.data
+    const initialPermissionsLoad = Boolean(firmId) && permissionsQuery.isLoading && !permissionsQuery.data
+    const initialRolesLoad = Boolean(firmId) && roleCodesQuery.isLoading && !roleCodesQuery.data
     return {
       firmId,
       firm,
       permissions,
       roleCodes,
       canAccessExpenseApproval: canAccessExpenseApproval(roleCodes),
-      isLoading: firmsQuery.isLoading || permissionsQuery.isLoading || roleCodesQuery.isLoading,
+      isLoading: initialFirmLoad || initialPermissionsLoad || initialRolesLoad,
       hasPermission: (code: string) => permissions.includes(code),
     }
   }, [
     firm,
     firmId,
+    firmsQuery.data,
     firmsQuery.isLoading,
     permissionsQuery.data,
     permissionsQuery.isLoading,
