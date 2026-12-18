@@ -174,7 +174,7 @@ export function FinanceInvoicesPanel() {
           variant="ghost"
           disabled={!previewId}
           onClick={() => {
-            if (previewQuery.data) downloadInvoicePdf(previewQuery.data)
+            if (previewQuery.data) void downloadInvoicePdf(previewQuery.data)
           }}
         >
           PDF export

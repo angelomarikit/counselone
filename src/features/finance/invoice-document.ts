@@ -1,10 +1,6 @@
 import { z } from 'zod'
 import { supabase } from '@/lib/supabase'
-import {
-  buildClientDocumentHtml,
-  printClientDocumentHtml,
-  rememberClientDocumentHtmlBlob,
-} from '@/lib/client-document-pdf'
+import { downloadClientDocumentPdfFile } from '@/lib/client-document-pdf'
 
 const money = z.coerce.number()
 const optionalText = z.union([z.string(), z.null(), z.undefined()]).transform((v) => v ?? '')
@@ -90,24 +86,10 @@ export async function fetchFirmInvoiceDocument(firmId: string, invoiceId: string
   return parsed.data
 }
 
-export function downloadBillingStatementPdf(doc: FirmInvoiceDocument) {
-  if (!doc.lines.length) {
-    throw new Error('billing_document_no_lines')
-  }
-  const bs = doc.invoice.billing_statement_number?.trim()
-  if (!bs) {
-    throw new Error('billing_statement_not_issued')
-  }
-  const html = buildClientDocumentHtml(doc, 'billing_statement')
-  rememberClientDocumentHtmlBlob(doc, 'billing_statement')
-  printClientDocumentHtml(html, `Billing statement ${bs}`)
+export async function downloadBillingStatementPdf(doc: FirmInvoiceDocument): Promise<void> {
+  await downloadClientDocumentPdfFile(doc, 'billing_statement')
 }
 
-export function downloadInvoicePdf(doc: FirmInvoiceDocument) {
-  if (!doc.lines.length) {
-    throw new Error('billing_document_no_lines')
-  }
-  const html = buildClientDocumentHtml(doc, 'invoice')
-  rememberClientDocumentHtmlBlob(doc, 'invoice')
-  printClientDocumentHtml(html)
+export async function downloadInvoicePdf(doc: FirmInvoiceDocument): Promise<void> {
+  await downloadClientDocumentPdfFile(doc, 'invoice')
 }

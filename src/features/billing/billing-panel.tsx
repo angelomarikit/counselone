@@ -557,22 +557,28 @@ export function BillingPanel({
 
   const downloadStatementPdf = async (invoiceId: string) => {
     setError(null)
+    setBusy(true)
     try {
       await ensureBillingRefForDocument(invoiceId)
       const doc = await fetchFirmInvoiceDocument(firmId, invoiceId)
-      downloadBillingStatementPdf(doc)
+      await downloadBillingStatementPdf(doc)
     } catch (e) {
       setError(formatUserError(e, 'Could not generate billing PDF.'))
+    } finally {
+      setBusy(false)
     }
   }
 
   const downloadPdf = async (invoiceId: string) => {
     setError(null)
+    setBusy(true)
     try {
       const doc = await fetchFirmInvoiceDocument(firmId, invoiceId)
-      downloadInvoicePdf(doc)
+      await downloadInvoicePdf(doc)
     } catch (e) {
       setError(formatUserError(e, 'Could not generate invoice PDF.'))
+    } finally {
+      setBusy(false)
     }
   }
 

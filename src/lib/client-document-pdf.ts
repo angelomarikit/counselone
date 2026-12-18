@@ -336,6 +336,42 @@ export function createHtmlBlob(html: string): Blob {
   return new Blob([html], { type: 'text/html;charset=utf-8' })
 }
 
+export function triggerBrowserFileDownload(blob: Blob, filename: string): void {
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = filename
+  a.rel = 'noopener'
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  window.setTimeout(() => URL.revokeObjectURL(url), 60_000)
+}
+
+function printHtmlViaHiddenIframe(html: string): void {
+  const iframe = document.createElement('iframe')
+  iframe.setAttribute('title', 'Print preview')
+  iframe.style.cssText = 'position:fixed;width:0;height:0;border:0;opacity:0;pointer-events:none'
+  document.body.appendChild(iframe)
+  const frameDoc = iframe.contentDocument
+  if (!frameDoc) {
+    iframe.remove()
+    throw new Error('print_iframe_failed')
+  }
+  frameDoc.open()
+  frameDoc.write(html)
+  frameDoc.close()
+  window.setTimeout(() => {
+    try {
+      iframe.contentWindow?.focus()
+      iframe.contentWindow?.print()
+    } catch {
+      /* user can open downloaded PDF instead */
+    }
+    window.setTimeout(() => iframe.remove(), 120_000)
+  }, 400)
+}
+
 /** Opens print dialog for a client-ready billing or invoice document (matches in-app invoice preview layout). */
 export function printClientDocumentHtml(html: string, windowTitle?: string): void {
   const blob = createHtmlBlob(html)
@@ -350,7 +386,8 @@ export function printClientDocumentHtml(html: string, windowTitle?: string): voi
   }
   if (!win) {
     URL.revokeObjectURL(url)
-    throw new Error('popup_blocked')
+    printHtmlViaHiddenIframe(html)
+    return
   }
 
   win.addEventListener(
@@ -368,6 +405,30 @@ export function printClientDocumentHtml(html: string, windowTitle?: string): voi
     },
     { once: true },
   )
+}
+
+/** Renders billing statement or invoice HTML to a PDF file and downloads it (no pop-up). */
+export async function downloadClientDocumentPdfFile(
+  doc: FirmInvoiceDocument,
+  kind: 'billing_statement' | 'invoice',
+): Promise<void> {
+  if (!doc.lines.length) throw new Error('billing_document_no_lines')
+
+  let filename: string
+  if (kind === 'billing_statement') {
+    const bs = doc.invoice.billing_statement_number?.trim()
+    if (!bs) throw new Error('billing_statement_not_issued')
+    filename = `Billing-${bs}.pdf`
+  } else {
+    const inv = doc.invoice.invoice_number?.trim()
+    if (!inv) throw new Error('invoice_not_issued')
+    filename = `Invoice-${inv}.pdf`
+  }
+
+  const htmlBlob =
+    getRememberedClientDocumentHtmlBlob(doc.invoice.id, kind) ?? rememberClientDocumentHtmlBlob(doc, kind)
+  const pdfBlob = await clientDocumentHtmlBlobToPdfBlob(htmlBlob, filename)
+  triggerBrowserFileDownload(pdfBlob, filename)
 }
 
 async function blobToBase64(blob: Blob): Promise<string> {

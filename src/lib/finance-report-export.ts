@@ -86,7 +86,22 @@ export function downloadFinancePdf(title: string, subtitle: string, sections: Fi
   const win = window.open(url, '_blank', 'noopener,noreferrer')
   if (!win) {
     URL.revokeObjectURL(url)
-    throw new Error('popup_blocked')
+    const iframe = document.createElement('iframe')
+    iframe.style.cssText = 'position:fixed;width:0;height:0;border:0;opacity:0'
+    document.body.appendChild(iframe)
+    const idoc = iframe.contentDocument
+    if (!idoc) {
+      iframe.remove()
+      throw new Error('popup_blocked')
+    }
+    idoc.open()
+    idoc.write(html)
+    idoc.close()
+    window.setTimeout(() => {
+      iframe.contentWindow?.print()
+      window.setTimeout(() => iframe.remove(), 120_000)
+    }, 350)
+    return
   }
 
   const printWhenReady = () => {
