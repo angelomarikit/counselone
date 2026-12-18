@@ -7,6 +7,7 @@ export type RetainerAgreementListRow = {
   title: string
   currency: string
   fee_amount: number | null
+  overage_hourly_rate: number | null
   included_hours: number
   hours_used: number
   rollover_hours: number
@@ -35,7 +36,7 @@ export async function fetchRetainerAgreements(firmId: string): Promise<RetainerA
   const { data, error } = await supabase
     .from('retainer_agreements')
     .select(
-      'id, matter_id, title, currency, fee_amount, included_hours, hours_used, rollover_hours, opening_rollover_hours, rollover_months, start_date, end_date, status',
+      'id, matter_id, title, currency, fee_amount, overage_hourly_rate, included_hours, hours_used, rollover_hours, opening_rollover_hours, rollover_months, start_date, end_date, status',
     )
     .eq('firm_id', firmId)
     .order('start_date', { ascending: false })

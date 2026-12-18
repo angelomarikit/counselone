@@ -1297,6 +1297,7 @@ export interface Database {
           title: string
           currency: string
           fee_amount: number | null
+          overage_hourly_rate: number | null
           included_hours: number
           hours_used: number
           rollover_hours: number
@@ -2152,6 +2153,7 @@ export interface Database {
           p_fee_amount: number | null
           p_rollover_months: number
           p_end_date?: string | null
+          p_overage_hourly_rate?: number | null
         }
         Returns: undefined
       }
@@ -2358,6 +2360,7 @@ export interface Database {
           p_end_date?: string | null
           p_rollover_hours?: number
           p_rollover_months?: number
+          p_overage_hourly_rate?: number | null
         }
         Returns: string
       }

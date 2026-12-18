@@ -21,7 +21,7 @@ import {
   type RetainerAgreementListRow,
   type RetainerBalanceRow,
 } from '@/features/retainers/retainer-agreements-api'
-import { fetchMatterOptions } from '@/features/matters/matter-options'
+import { fetchMatterClientBillingDefaults, fetchMatterOptions } from '@/features/matters/matter-options'
 import { formatMatterBrief } from '@/lib/matter-label'
 import { supabase } from '@/lib/supabase'
 import { cn } from '@/lib/utils'
@@ -78,6 +78,7 @@ export function RetainersPanel({ firmId }: { firmId: string }) {
     start_date: new Date().toISOString().slice(0, 10),
     rollover_hours: '0',
     rollover_months: '0',
+    overage_hourly_rate: '',
   }))
 
   const retainersQuery = useQuery({
@@ -162,6 +163,8 @@ export function RetainersPanel({ firmId }: { firmId: string }) {
     }
     setBusy(true)
     setError(null)
+    const overageRateRaw = form.overage_hourly_rate.trim()
+    const overageRate = overageRateRaw ? Number(overageRateRaw) : null
     const { data, error: cErr } = await supabase.rpc('create_retainer_agreement', {
       p_firm_id: firmId,
       p_matter_id: form.matter_id,
@@ -171,6 +174,8 @@ export function RetainersPanel({ firmId }: { firmId: string }) {
       p_start_date: form.start_date,
       p_rollover_hours: Number(form.rollover_hours) || 0,
       p_rollover_months: Number(form.rollover_months) || 0,
+      p_overage_hourly_rate:
+        overageRate != null && Number.isFinite(overageRate) && overageRate > 0 ? overageRate : null,
     })
     setBusy(false)
     if (cErr) setError(formatUserError(cErr, 'Could not create the retainer agreement.'))
@@ -243,7 +248,8 @@ export function RetainersPanel({ firmId }: { firmId: string }) {
           <p className="flex items-start gap-2 text-sm text-midnight-navy">
             <Timer className="mt-0.5 h-4 w-4 shrink-0 text-slate-teal" aria-hidden />
             Billable time logged on the matter counts against the retainer automatically. Oldest rollover hours are used
-            first.
+            first. When no hours are left, overage time is billed at the hourly rate you set (or the client standard rate
+            in Billing).
           </p>
         </div>
       </div>
@@ -342,6 +348,20 @@ export function RetainersPanel({ firmId }: { firmId: string }) {
                   value={form.fee_amount}
                   onChange={(e) => setForm((s) => ({ ...s, fee_amount: e.target.value }))}
                 />
+              </Field>
+              <Field label="Hourly rate after hours used up">
+                <Input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  placeholder="e.g. 5000"
+                  value={form.overage_hourly_rate}
+                  onChange={(e) => setForm((s) => ({ ...s, overage_hourly_rate: e.target.value }))}
+                />
+                <p className="mt-1 text-[11px] text-muted">
+                  Applies when included and rollover hours are exhausted. Leave blank to use the client standard rate on
+                  draft billing.
+                </p>
               </Field>
               <Field label="Start date">
                 <Input
@@ -459,6 +479,11 @@ export function RetainersPanel({ firmId }: { firmId: string }) {
                       {r.fee_amount != null ? (
                         <p className="text-xs text-muted">Fee {formatMoney(Number(r.fee_amount), r.currency)} / month</p>
                       ) : null}
+                      {r.overage_hourly_rate != null && Number(r.overage_hourly_rate) > 0 ? (
+                        <p className="text-xs text-muted">
+                          Overage {formatMoney(Number(r.overage_hourly_rate), r.currency)} / hr
+                        </p>
+                      ) : null}
                     </button>
                   )
                 })}
@@ -494,6 +519,11 @@ export function RetainersPanel({ firmId }: { firmId: string }) {
 }
 
 function RetainerLedgerPanel({ firmId, retainer }: { firmId: string; retainer: RetainerRow }) {
+  const clientBillingQuery = useQuery({
+    queryKey: ['retainer-matter-billing', firmId, retainer.matter_id],
+    queryFn: () => fetchMatterClientBillingDefaults(firmId, retainer.matter_id),
+  })
+
   const ledgerQuery = useQuery({
     queryKey: ['retainer-ledger', firmId, retainer.id],
     queryFn: async () => {
@@ -520,6 +550,17 @@ function RetainerLedgerPanel({ firmId, retainer }: { firmId: string; retainer: R
   const current = ledger[0]
   if (!current) return null
   const allowance = num(current.included_hours) + num(current.rollover_in_hours)
+  const overageH = num(current.overage_hours)
+  const agreementRate =
+    retainer.overage_hourly_rate != null && Number(retainer.overage_hourly_rate) > 0
+      ? Number(retainer.overage_hourly_rate)
+      : null
+  const clientRate = clientBillingQuery.data?.defaultHourlyRate ?? null
+  const effectiveOverageRate = agreementRate ?? (clientRate != null && clientRate > 0 ? clientRate : null)
+  const overageAmount =
+    overageH > 0 && effectiveOverageRate != null
+      ? Math.round(overageH * effectiveOverageRate * 100) / 100
+      : null
 
   return (
     <div className="min-w-0 border-t border-border/60 bg-warm-ivory/20 p-3 sm:p-4">
@@ -542,10 +583,25 @@ function RetainerLedgerPanel({ firmId, retainer }: { firmId: string; retainer: R
           highlight={num(current.expiring_hours) > 0}
         />
         <Metric label="Expiring end of next month" value={h(current.expiring_next_month_hours)} />
+        {effectiveOverageRate != null ? (
+          <Metric
+            label="Overage rate / hr"
+            value={formatMoney(effectiveOverageRate, retainer.currency)}
+            highlight={overageH > 0}
+          />
+        ) : null}
       </dl>
-      {num(current.overage_hours) > 0 ? (
+      {effectiveOverageRate != null && num(current.remaining_hours) <= 0 ? (
+        <p className="mt-2 text-xs text-muted">
+          No retainer hours left this month — additional billable time uses{' '}
+          <strong className="text-midnight-navy">{formatMoney(effectiveOverageRate, retainer.currency)}</strong> / hr
+          {agreementRate == null && clientRate != null ? ' (client standard rate)' : ''}.
+        </p>
+      ) : null}
+      {overageH > 0 ? (
         <p className="mt-3 text-xs font-medium text-warning">
-          {num(current.overage_hours).toFixed(2)}h used beyond the available allowance this month.
+          {overageH.toFixed(2)}h used beyond the available allowance this month
+          {overageAmount != null ? ` · about ${formatMoney(overageAmount, retainer.currency)} at overage rate` : ''}.
         </p>
       ) : null}
 
@@ -607,12 +663,21 @@ function RetainerTermsEditor({
   const [fee, setFee] = useState(retainer.fee_amount != null ? String(retainer.fee_amount) : '')
   const [months, setMonths] = useState(String(retainer.rollover_months ?? 0))
   const [endDate, setEndDate] = useState(retainer.end_date ?? '')
+  const [overageRate, setOverageRate] = useState(
+    retainer.overage_hourly_rate != null ? String(retainer.overage_hourly_rate) : '',
+  )
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
 
   useEffect(() => {
     setMsg(null)
-  }, [retainer.id])
+    setTitle(retainer.title)
+    setHours(String(retainer.included_hours))
+    setFee(retainer.fee_amount != null ? String(retainer.fee_amount) : '')
+    setMonths(String(retainer.rollover_months ?? 0))
+    setEndDate(retainer.end_date ?? '')
+    setOverageRate(retainer.overage_hourly_rate != null ? String(retainer.overage_hourly_rate) : '')
+  }, [retainer])
 
   const save = async () => {
     const hrs = Number(hours)
@@ -622,6 +687,7 @@ function RetainerTermsEditor({
     }
     setBusy(true)
     setMsg(null)
+    const overageParsed = overageRate.trim() ? Number(overageRate) : null
     const { error } = await supabase.rpc('update_retainer_agreement', {
       p_firm_id: firmId,
       p_retainer_id: retainer.id,
@@ -630,6 +696,8 @@ function RetainerTermsEditor({
       p_fee_amount: fee ? Number(fee) : null,
       p_rollover_months: Number(months) || 0,
       p_end_date: endDate || null,
+      p_overage_hourly_rate:
+        overageParsed != null && Number.isFinite(overageParsed) && overageParsed > 0 ? overageParsed : null,
     })
     setBusy(false)
     if (error) setMsg({ ok: false, text: formatUserError(error, 'Could not update the agreement.') })
@@ -662,6 +730,16 @@ function RetainerTermsEditor({
         </Field>
         <Field label="Monthly fee">
           <Input type="number" step="0.01" value={fee} onChange={(e) => setFee(e.target.value)} />
+        </Field>
+        <Field label="Hourly rate after hours used up">
+          <Input
+            type="number"
+            min="0"
+            step="0.01"
+            placeholder="Client standard rate if blank"
+            value={overageRate}
+            onChange={(e) => setOverageRate(e.target.value)}
+          />
         </Field>
         <Field label="End date (optional)">
           <Input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} />
