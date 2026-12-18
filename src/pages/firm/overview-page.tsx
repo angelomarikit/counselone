@@ -26,6 +26,7 @@ import { PageHeader } from '@/components/layout/page-header'
 import { Badge } from '@/components/ui/badge'
 import { useFirm } from '@/features/firms/firm-provider'
 import { Alert } from '@/components/ui/alert'
+import { fetchFirmBillingExposure } from '@/lib/firm-billing-exposure'
 import { supabase } from '@/lib/supabase'
 
 const CHART_COLORS = {
@@ -54,6 +55,8 @@ type OverviewData = {
   mattersByStatus: { name: string; value: number; key: string }[]
   financialPreview: { month: string; revenue: number; expenses: number }[]
   outstandingAmount: number | null
+  outstandingIssuedOpen: number | null
+  outstandingDraftBilling: number | null
   unbilledAmount: number | null
   billingIssuedAmount: number | null
   paidWithInvoiceAmount: number | null
@@ -229,6 +232,8 @@ export function OverviewPage() {
       }
 
       let outstandingAmount: number | null = null
+      let outstandingIssuedOpen: number | null = null
+      let outstandingDraftBilling: number | null = null
       let unbilledAmount: number | null = null
       let billingIssuedAmount: number | null = null
       let paidWithInvoiceAmount: number | null = null
@@ -244,16 +249,6 @@ export function OverviewPage() {
         if (!invErr) {
           const rows = invRows ?? []
           for (const r of rows) financialCurrencies.add(normalizeCurrencyCode(r.currency))
-
-          const outstandingRows = rows.filter((r) =>
-            ['issued', 'partially_paid', 'pending_payment', 'pending'].includes(r.status),
-          )
-          outstandingAmount = sumInCurrency(
-            outstandingRows,
-            currency,
-            (r) => Math.max(Number(r.total) - Number(r.amount_paid), 0),
-            (r) => r.currency,
-          )
 
           const billingIssuedRows = rows.filter(isBillingIssuedToClient)
           billingIssuedAmount = sumInCurrency(
@@ -273,37 +268,15 @@ export function OverviewPage() {
           )
           paidWithInvoiceCount = paidRows.length
         }
-      }
 
-      if (canTime || canExpense) {
-        let sum = 0
-        if (canTime) {
-          const { data: teRows, error: teErr } = await supabase
-            .from('time_entries')
-            .select('amount, currency')
-            .eq('firm_id', firmId!)
-            .eq('billable', true)
-            .is('invoice_line_id', null)
-          if (!teErr && teRows?.length) {
-            for (const r of teRows) financialCurrencies.add(normalizeCurrencyCode(r.currency))
-            sum += sumInCurrency(teRows, currency, (r) => Number(r.amount), (r) => r.currency)
-          }
-        }
-        if (canExpense) {
-          const { data: exRows, error: exErr } = await supabase
-            .from('expenses')
-            .select('amount, currency')
-            .eq('firm_id', firmId!)
-            .eq('billable', true)
-            .eq('status', 'approved')
-            .is('invoice_line_id', null)
-          if (!exErr && exRows?.length) {
-            for (const r of exRows) financialCurrencies.add(normalizeCurrencyCode(r.currency))
-            sum += sumInCurrency(exRows, currency, (r) => Number(r.amount), (r) => r.currency)
-          }
-        }
-        if (canTime || canExpense) {
-          unbilledAmount = sum
+        try {
+          const exposure = await fetchFirmBillingExposure(firmId!, currency)
+          outstandingAmount = exposure.totalOutstanding
+          outstandingIssuedOpen = exposure.issuedOpen
+          outstandingDraftBilling = exposure.draftBilling
+          unbilledAmount = exposure.unbilledTotal
+        } catch {
+          /* keep nulls if billing tables unavailable */
         }
       }
 
@@ -316,6 +289,8 @@ export function OverviewPage() {
         mattersByStatus,
         financialPreview,
         outstandingAmount,
+        outstandingIssuedOpen,
+        outstandingDraftBilling,
         unbilledAmount,
         billingIssuedAmount,
         paidWithInvoiceAmount,
@@ -336,9 +311,14 @@ export function OverviewPage() {
   const outstandingHint =
     data?.outstandingAmount != null
       ? [
-          'Balance due on open billing',
+          data.outstandingIssuedOpen != null && data.outstandingIssuedOpen > 0
+            ? `Issued due ${formatMoney(data.outstandingIssuedOpen, currency)}`
+            : 'No balance due on issued billing',
+          data.outstandingDraftBilling != null && data.outstandingDraftBilling > 0
+            ? `Draft ${formatMoney(data.outstandingDraftBilling, currency)}`
+            : null,
           data.unbilledAmount != null
-            ? `Unbilled work ${formatMoney(data.unbilledAmount, currency)} (time + approved expenses)`
+            ? `Unbilled ${formatMoney(data.unbilledAmount, currency)} (time at client rate + approved expenses)`
             : null,
         ]
           .filter(Boolean)

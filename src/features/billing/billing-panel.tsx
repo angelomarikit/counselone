@@ -23,6 +23,10 @@ import {
   type BillingComposeEmailKind,
 } from '@/features/billing/billing-email-api'
 import { BillingEmailComposeDialog } from '@/features/billing/billing-email-compose-dialog'
+import {
+  DraftBillingCreatedModal,
+  type DraftBillingCreatedSummary,
+} from '@/features/billing/draft-billing-created-modal'
 import { flushFirmPendingEmails } from '@/lib/flush-firm-emails'
 import {
   downloadBillingStatementPdf,
@@ -39,6 +43,7 @@ import { InvoiceRecipientDialog, type InvoiceRecipient } from '@/features/billin
 import { createBillingStatementPdfAttachment, createInvoicePdfAttachment } from '@/lib/client-document-pdf'
 import { CurrencySelect } from '@/components/ui/currency-select'
 import { ManualBillingForm } from '@/features/billing/manual-billing-form'
+import { fetchFirmBillingExposure } from '@/lib/firm-billing-exposure'
 import { formatUserError } from '@/lib/user-messages'
 import { expenseBillingStatusLabel } from '@/features/expenses/expense-billing-status'
 import { timeBillingStatusLabel } from '@/features/billing/time-billing-status'
@@ -114,6 +119,7 @@ export function BillingPanel({
   const rateOverrideMatterIdRef = useRef<string | null>(null)
   const [draftRateOverride, setDraftRateOverride] = useState(false)
   const clientFilterManualRef = useRef(false)
+  const [draftCreatedSummary, setDraftCreatedSummary] = useState<DraftBillingCreatedSummary | null>(null)
 
   const mattersQuery = useQuery({
     queryKey: ['billing-matter-options', firmId],
@@ -388,6 +394,12 @@ export function BillingPanel({
     draftVat,
   ])
 
+  const exposureQuery = useQuery({
+    queryKey: ['firm-billing-exposure', firmId, currencyFilter],
+    enabled: hasPermission('billing.read'),
+    queryFn: () => fetchFirmBillingExposure(firmId, normalizeCurrencyCode(currencyFilter)),
+  })
+
   const invoicesQuery = useQuery({
     queryKey: ['invoices', firmId],
     enabled: hasPermission('billing.read'),
@@ -446,6 +458,25 @@ export function BillingPanel({
       }
       return
     }
+    const matter = (mattersQuery.data ?? []).find((m) => m.id === draftMatterId)
+    const matterLabel = formatMatterBrief(matter)
+    const clientName =
+      clientOptions.find((c) => c.id === resolvedClientContactId)?.name ??
+      matter?.clientCompanyName?.trim() ??
+      matter?.client_name?.trim() ??
+      null
+    const successSummary: DraftBillingCreatedSummary = {
+      matterLabel,
+      clientName,
+      timeEntryCount: hasTime ? selectedDraftTimeEntryIds.length : 0,
+      timeMinutes: Math.round(draftPreview.hours * 60),
+      expenseCount: hasExpenses ? selectedDraftExpenseIds.length : 0,
+      currency: draftPreview.cur,
+      subtotal: draftPreview.subtotal,
+      vat: draftPreview.vat,
+      total: draftPreview.total,
+    }
+
     setBusy(true)
     setError(null)
     const { error: cErr } = await supabase.rpc('create_draft_invoice_priced_time', {
@@ -461,7 +492,9 @@ export function BillingPanel({
     if (cErr) setError(formatUserError(cErr, 'Could not create the draft billing.'))
     else {
       setDraftRate('')
+      setDraftCreatedSummary(successSummary)
       await queryClient.invalidateQueries({ queryKey: ['invoices', firmId] })
+      await queryClient.invalidateQueries({ queryKey: ['firm-billing-exposure', firmId] })
       await queryClient.invalidateQueries({ queryKey: ['time-entries', firmId] })
       await queryClient.invalidateQueries({ queryKey: ['expenses', firmId] })
       await queryClient.invalidateQueries({ queryKey: ['unbilled-time', firmId] })
@@ -483,6 +516,7 @@ export function BillingPanel({
     if (dErr) setError(formatUserError(dErr, 'Could not delete this draft.'))
     else {
       await queryClient.invalidateQueries({ queryKey: ['invoices', firmId] })
+      await queryClient.invalidateQueries({ queryKey: ['firm-billing-exposure', firmId] })
       await queryClient.invalidateQueries({ queryKey: ['time-entries', firmId] })
       await queryClient.invalidateQueries({ queryKey: ['expenses', firmId] })
       await queryClient.invalidateQueries({ queryKey: ['unbilled-time', firmId] })
@@ -522,6 +556,7 @@ export function BillingPanel({
         }
       }
       await queryClient.invalidateQueries({ queryKey: ['invoices', firmId] })
+      await queryClient.invalidateQueries({ queryKey: ['firm-billing-exposure', firmId] })
       await queryClient.invalidateQueries({ queryKey: ['firm-finance-invoices', firmId] })
     }
   }
@@ -606,6 +641,7 @@ export function BillingPanel({
     try {
       await issueBillingStatement(firmId, invoiceId, null, { notifyClient: false })
       await queryClient.invalidateQueries({ queryKey: ['invoices', firmId] })
+      await queryClient.invalidateQueries({ queryKey: ['firm-billing-exposure', firmId] })
       await queryClient.invalidateQueries({ queryKey: ['firm-finance-invoices', firmId] })
       await openBillingCompose(invoiceId)
     } catch (e) {
@@ -637,6 +673,7 @@ export function BillingPanel({
             recipientContactIds: payload.recipientIds,
           })
           await queryClient.invalidateQueries({ queryKey: ['invoices', firmId] })
+      await queryClient.invalidateQueries({ queryKey: ['firm-billing-exposure', firmId] })
           await queryClient.invalidateQueries({ queryKey: ['firm-finance-invoices', firmId] })
           doc = await fetchFirmInvoiceDocument(firmId, invoiceId)
         }
@@ -726,6 +763,7 @@ export function BillingPanel({
         }
       }
       await queryClient.invalidateQueries({ queryKey: ['invoices', firmId] })
+      await queryClient.invalidateQueries({ queryKey: ['firm-billing-exposure', firmId] })
       await queryClient.invalidateQueries({ queryKey: ['firm-finance-invoices', firmId] })
     } catch (e) {
       setError(formatUserError(e, 'Could not confirm payment or issue the invoice.'))
@@ -738,6 +776,7 @@ export function BillingPanel({
     try {
       const result = await retrofitLegacyBillingStatement(firmId, invoiceId)
       await queryClient.invalidateQueries({ queryKey: ['invoices', firmId] })
+      await queryClient.invalidateQueries({ queryKey: ['firm-billing-exposure', firmId] })
       await queryClient.invalidateQueries({ queryKey: ['firm-finance-invoices', firmId] })
       if (result.billing_statement_number) {
         setError(null)
@@ -771,6 +810,7 @@ export function BillingPanel({
     else {
       setPaymentAmount('')
       await queryClient.invalidateQueries({ queryKey: ['invoices', firmId] })
+      await queryClient.invalidateQueries({ queryKey: ['firm-billing-exposure', firmId] })
     }
   }
 
@@ -778,24 +818,39 @@ export function BillingPanel({
     const invoices = invoicesQuery.data ?? []
     const currency = normalizeCurrencyCode(currencyFilter)
     const inCurrency = invoices.filter((i) => normalizeCurrencyCode(i.currency) === currency)
-    const outstanding = sumInCurrency(
-      inCurrency.filter((i) => i.status === 'issued' || i.status === 'partially_paid'),
-      currency,
-      (i) => Number(i.total) - Number(i.amount_paid),
-      (i) => i.currency,
-    )
+    const outstanding =
+      exposureQuery.data?.currency === currency
+        ? exposureQuery.data.totalOutstanding
+        : sumInCurrency(
+            inCurrency.filter((i) => i.status === 'issued' || i.status === 'partially_paid'),
+            currency,
+            (i) => Number(i.total) - Number(i.amount_paid),
+            (i) => i.currency,
+          )
     const collected = sumInCurrency(inCurrency, currency, (i) => Number(i.amount_paid), (i) => i.currency)
     const pendingStatements = inCurrency.filter((i) => isPendingPaymentStatus(i.status)).length
     const issued = inCurrency.filter((i) => isFormalInvoiceIssued(i.status, i.invoice_number)).length
+    const exposure = exposureQuery.data?.currency === currency ? exposureQuery.data : null
     return {
       currency,
       outstanding,
+      outstandingHint: exposure
+        ? [
+            exposure.issuedOpen > 0 ? `Issued due ${formatMoney(exposure.issuedOpen, currency)}` : null,
+            exposure.draftBilling > 0 ? `Draft ${formatMoney(exposure.draftBilling, currency)}` : null,
+            exposure.unbilledTotal > 0
+              ? `Unbilled ${formatMoney(exposure.unbilledTotal, currency)} (client rate)`
+              : null,
+          ]
+            .filter(Boolean)
+            .join(' · ') || 'No open billing or unbilled work in this currency'
+        : undefined,
       collected,
       pendingStatements,
       issued,
       currencies: uniqueCurrencyCodes(invoices, (i) => i.currency),
     }
-  }, [invoicesQuery.data, currencyFilter])
+  }, [invoicesQuery.data, currencyFilter, exposureQuery.data])
 
   const invoices = invoicesQuery.data ?? []
 
@@ -828,7 +883,12 @@ export function BillingPanel({
       </p>
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard label="Outstanding" value={formatMoney(stats.outstanding, stats.currency)} accent="gold" />
+        <StatCard
+          label="Outstanding"
+          value={formatMoney(stats.outstanding, stats.currency)}
+          hint={stats.outstandingHint}
+          accent="gold"
+        />
         <StatCard label="Collected" value={formatMoney(stats.collected, stats.currency)} accent="teal" />
         <StatCard label="Pending statements" value={String(stats.pendingStatements)} />
         <StatCard label="Issued (active)" value={String(stats.issued)} />
@@ -1085,6 +1145,7 @@ export function BillingPanel({
               defaultCurrency={defaultCurrency}
               onCreated={async (invoiceId, issueNow) => {
                 await queryClient.invalidateQueries({ queryKey: ['invoices', firmId] })
+      await queryClient.invalidateQueries({ queryKey: ['firm-billing-exposure', firmId] })
                 await queryClient.invalidateQueries({ queryKey: ['firm-finance-invoices', firmId] })
                 await queryClient.invalidateQueries({ queryKey: ['expenses', firmId] })
                 await queryClient.invalidateQueries({ queryKey: ['unbilled-expenses', firmId] })
@@ -1345,6 +1406,8 @@ export function BillingPanel({
         Emails send when Resend Edge secrets are set (otherwise they stay in the outbox).
       </p>
 
+      <DraftBillingCreatedModal summary={draftCreatedSummary} onClose={() => setDraftCreatedSummary(null)} />
+
       {composeInvoiceId ? (
         <BillingEmailComposeDialog
           open
@@ -1416,10 +1479,12 @@ function statusBadgeClass(status: string) {
 function StatCard({
   label,
   value,
+  hint,
   accent,
 }: {
   label: string
   value: string
+  hint?: string
   accent?: 'teal' | 'gold'
 }) {
   return (
@@ -1432,6 +1497,7 @@ function StatCard({
     >
       <p className="text-xs font-medium uppercase tracking-wide text-muted">{label}</p>
       <p className="mt-1 text-2xl font-semibold tracking-tight text-midnight-navy tabular-nums">{value}</p>
+      {hint ? <p className="mt-2 text-[11px] leading-snug text-muted">{hint}</p> : null}
     </div>
   )
 }
