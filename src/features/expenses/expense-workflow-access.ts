@@ -1,18 +1,8 @@
 import { EXPENSE_APPROVAL_ROLE_CODES } from '@/config/roles'
 
-/** Roles that may approve or reject submitted expenses (server also requires expense.approve on role_permissions). */
-export const EXPENSE_REVIEW_ROLE_CODES = [
-  'managing_partner',
-  'firm_admin',
-  'accounting_officer',
-] as const
-
-export function canReviewSubmittedExpenses(
-  hasPermission: (code: string) => boolean,
-  roleCodes: string[],
-): boolean {
-  if (hasPermission('expense.approve')) return true
-  return roleCodes.some((code) => (EXPENSE_REVIEW_ROLE_CODES as readonly string[]).includes(code))
+/** Anyone who can view the expense register / approval queue may approve or reject submissions. */
+export function canReviewSubmittedExpenses(hasPermission: (code: string) => boolean): boolean {
+  return hasPermission('expense.read')
 }
 
 /** Mirrors server `expense_auto_approve_on_create` for the current user. */

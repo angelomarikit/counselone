@@ -709,7 +709,7 @@ export function ExpensesPanel({ firmId, matterId }: { firmId: string; matterId?:
                               Submit
                             </Button>
                           ) : null}
-                          {r.status === 'submitted' && canReviewSubmittedExpenses(hasPermission, roleCodes) ? (
+                          {r.status === 'submitted' && canReviewSubmittedExpenses(hasPermission) ? (
                             <>
                               <Button type="button" size="sm" onClick={() => void review(r.id, true)}>
                                 Approve

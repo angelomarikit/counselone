@@ -134,6 +134,8 @@ export function GovernancePanel({ firmId }: { firmId: string }) {
     else {
       await queryClient.invalidateQueries({ queryKey: ['governance-members', firmId] })
       await queryClient.invalidateQueries({ queryKey: ['permissions', firmId] })
+      await queryClient.invalidateQueries({ queryKey: ['firm-role-codes', firmId] })
+      await queryClient.invalidateQueries({ queryKey: ['team', firmId] })
     }
   }
 

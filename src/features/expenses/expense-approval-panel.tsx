@@ -38,8 +38,8 @@ type PendingRow = {
 
 export function ExpenseApprovalPanel({ firmId }: { firmId: string }) {
   const queryClient = useQueryClient()
-  const { hasPermission, roleCodes } = useFirm()
-  const canApprove = canReviewSubmittedExpenses(hasPermission, roleCodes)
+  const { hasPermission } = useFirm()
+  const canApprove = canReviewSubmittedExpenses(hasPermission)
   const [error, setError] = useState<string | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
 
@@ -120,7 +120,7 @@ export function ExpenseApprovalPanel({ firmId }: { firmId: string }) {
         formatUserError(
           rErr,
           rErr.message.includes('missing_expense_approve')
-            ? 'Your role cannot approve expenses yet. Apply migration 20261218150000_expense_approve_role_backfill.sql on Supabase, then sign out and back in.'
+            ? 'You cannot approve expenses in this workspace. Apply migration 20261218180000_expense_approve_all_roles.sql on Supabase, then sign out and back in.'
             : 'Could not record this decision.',
         ),
       )
@@ -143,14 +143,6 @@ export function ExpenseApprovalPanel({ firmId }: { firmId: string }) {
     <div className="workspace-full space-y-4">
       {error ? <Alert variant="error">{error}</Alert> : null}
       {pendingQuery.error ? <Alert variant="error">{(pendingQuery.error as Error).message}</Alert> : null}
-      {!canApprove ? (
-        <Alert variant="info">
-          You can view pending expenses here. To approve or reject, your firm role must be{' '}
-          <strong>Managing Partner</strong>, <strong>Firm Administrator</strong>, or <strong>Accounting Officer</strong>{' '}
-          (with <strong>expense.approve</strong> enabled). Ask your managing partner to adjust roles under Team.
-        </Alert>
-      ) : null}
-
       <div className="workflow-pipeline flex w-full items-center rounded-[var(--radius-panel)] border border-dashed border-border/90 bg-surface/60 px-4 py-3">
         <span className="workflow-pipeline__step text-muted">Pending</span>
         <ArrowRight className="h-3 w-3 shrink-0 text-muted-gold" aria-hidden />
