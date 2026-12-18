@@ -42,6 +42,7 @@ import { ManualBillingForm } from '@/features/billing/manual-billing-form'
 import { formatUserError } from '@/lib/user-messages'
 import { expenseBillingStatusLabel } from '@/features/expenses/expense-billing-status'
 import { timeBillingStatusLabel } from '@/features/billing/time-billing-status'
+import { fetchBillingClientOptions } from '@/features/billing/billing-client-options'
 import {
   enrichMatterRowsWithClientCompany,
   fetchMatterClientBillingDefaults,
@@ -117,15 +118,35 @@ export function BillingPanel({
     queryFn: () => fetchMatterOptions(firmId, 300),
   })
 
+  const billingClientsQuery = useQuery({
+    queryKey: ['billing-client-options', firmId],
+    enabled: hasPermission('billing.create'),
+    queryFn: () => fetchBillingClientOptions(firmId),
+  })
+
   const clientOptions = useMemo(() => {
     const map = new Map<string, string>()
+    for (const c of billingClientsQuery.data ?? []) map.set(c.id, c.name)
     for (const m of mattersQuery.data ?? []) {
-      if (m.client_contact_id && m.clientCompanyName) map.set(m.client_contact_id, m.clientCompanyName)
+      if (!m.client_contact_id) continue
+      const name =
+        m.clientCompanyName?.trim() ||
+        m.client_name?.trim() ||
+        map.get(m.client_contact_id) ||
+        'Client'
+      map.set(m.client_contact_id, name)
+    }
+    if (draftClientContactId && !map.has(draftClientContactId)) {
+      const fromMatter = (mattersQuery.data ?? []).find((m) => m.client_contact_id === draftClientContactId)
+      map.set(
+        draftClientContactId,
+        fromMatter?.clientCompanyName?.trim() || fromMatter?.client_name?.trim() || 'Selected client',
+      )
     }
     return [...map.entries()]
       .map(([id, name]) => ({ id, name }))
       .sort((a, b) => a.name.localeCompare(b.name))
-  }, [mattersQuery.data])
+  }, [billingClientsQuery.data, mattersQuery.data, draftClientContactId])
 
   const filteredMatters = useMemo(() => {
     const all = mattersQuery.data ?? []
@@ -734,22 +755,33 @@ export function BillingPanel({
                 <Field label="Client">
                   <Select
                     value={draftClientContactId}
+                    disabled={billingClientsQuery.isLoading && !clientOptions.length}
                     onChange={(e) => {
                       const id = e.target.value
                       setDraftClientContactId(id)
                       if (draftMatterId) {
                         const m = (mattersQuery.data ?? []).find((x) => x.id === draftMatterId)
-                        if (m?.client_contact_id !== id) setDraftMatterId('')
+                        if (id && m?.client_contact_id !== id) setDraftMatterId('')
                       }
                     }}
                   >
-                    <option value="">All clients…</option>
+                    <option value="">
+                      {billingClientsQuery.isLoading ? 'Loading clients…' : 'All clients…'}
+                    </option>
                     {clientOptions.map((c) => (
                       <option key={c.id} value={c.id}>
                         {c.name}
                       </option>
                     ))}
                   </Select>
+                  {billingClientsQuery.isError ? (
+                    <p className="mt-1 text-xs text-deep-burgundy">{(billingClientsQuery.error as Error).message}</p>
+                  ) : null}
+                  {!billingClientsQuery.isLoading && !clientOptions.length ? (
+                    <p className="mt-1 text-xs text-muted">
+                      No clients yet. Mark a contact as client under Contacts, or link a client on a matter.
+                    </p>
+                  ) : null}
                 </Field>
                 <Field label="Matter">
                   <MatterSelect

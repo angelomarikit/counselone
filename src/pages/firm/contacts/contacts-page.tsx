@@ -281,6 +281,7 @@ export function ContactsPage() {
     setSuccess(SAVE_SUCCESS.contactSaved(values.display_name.trim()))
     await queryClient.invalidateQueries({ queryKey: ['contacts', firmId] })
     await queryClient.invalidateQueries({ queryKey: ['matter-client-billing', firmId] })
+    await queryClient.invalidateQueries({ queryKey: ['billing-client-options', firmId] })
     await queryClient.invalidateQueries({ queryKey: ['billing-matter-options', firmId] })
     await queryClient.invalidateQueries({ queryKey: ['time-matter-options', firmId] })
     await queryClient.invalidateQueries({ queryKey: ['manual-billing-matters', firmId] })
