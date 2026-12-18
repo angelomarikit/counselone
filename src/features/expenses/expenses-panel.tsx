@@ -26,6 +26,7 @@ import {
 import {
   canAutoApproveExpensesOnCreate,
   canDeleteExpenseRow,
+  canReviewSubmittedExpenses,
 } from '@/features/expenses/expense-workflow-access'
 import { enrichMatterRowsWithClientCompany, fetchMatterOptions } from '@/features/matters/matter-options'
 import { formatMatterBrief } from '@/lib/matter-label'
@@ -708,7 +709,7 @@ export function ExpensesPanel({ firmId, matterId }: { firmId: string; matterId?:
                               Submit
                             </Button>
                           ) : null}
-                          {r.status === 'submitted' && hasPermission('expense.approve') ? (
+                          {r.status === 'submitted' && canReviewSubmittedExpenses(hasPermission, roleCodes) ? (
                             <>
                               <Button type="button" size="sm" onClick={() => void review(r.id, true)}>
                                 Approve

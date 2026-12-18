@@ -7,8 +7,10 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/layout/empty-state'
 import { useFirm } from '@/features/firms/firm-provider'
+import { canReviewSubmittedExpenses } from '@/features/expenses/expense-workflow-access'
 import { expenseApprovalStatusLabel, expenseBillingStatusLabel } from '@/features/expenses/expense-billing-status'
 import { formatMoney } from '@/lib/money'
+import { formatUserError } from '@/lib/user-messages'
 import { enrichMatterRowsWithClientCompany } from '@/features/matters/matter-options'
 import { formatMatterBrief } from '@/lib/matter-label'
 import { supabase } from '@/lib/supabase'
@@ -36,8 +38,8 @@ type PendingRow = {
 
 export function ExpenseApprovalPanel({ firmId }: { firmId: string }) {
   const queryClient = useQueryClient()
-  const { hasPermission } = useFirm()
-  const canApprove = hasPermission('expense.approve')
+  const { hasPermission, roleCodes } = useFirm()
+  const canApprove = canReviewSubmittedExpenses(hasPermission, roleCodes)
   const [error, setError] = useState<string | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
 
@@ -113,7 +115,16 @@ export function ExpenseApprovalPanel({ firmId }: { firmId: string }) {
     setBusyId(id)
     const { error: rErr } = await supabase.rpc('review_expense', { p_firm_id: firmId, p_expense_id: id, p_approve: approve })
     setBusyId(null)
-    if (rErr) setError(rErr.message)
+    if (rErr) {
+      setError(
+        formatUserError(
+          rErr,
+          rErr.message.includes('missing_expense_approve')
+            ? 'Your role cannot approve expenses yet. Apply migration 20261218150000_expense_approve_role_backfill.sql on Supabase, then sign out and back in.'
+            : 'Could not record this decision.',
+        ),
+      )
+    }
     else {
       await queryClient.invalidateQueries({ queryKey: ['expense-approval-queue', firmId] })
       await queryClient.invalidateQueries({ queryKey: ['expenses', firmId] })
@@ -134,8 +145,9 @@ export function ExpenseApprovalPanel({ firmId }: { firmId: string }) {
       {pendingQuery.error ? <Alert variant="error">{(pendingQuery.error as Error).message}</Alert> : null}
       {!canApprove ? (
         <Alert variant="info">
-          You can view pending expenses here. Approval and rejection require the <strong>expense.approve</strong>{' '}
-          permission.
+          You can view pending expenses here. To approve or reject, your firm role must be{' '}
+          <strong>Managing Partner</strong>, <strong>Firm Administrator</strong>, or <strong>Accounting Officer</strong>{' '}
+          (with <strong>expense.approve</strong> enabled). Ask your managing partner to adjust roles under Team.
         </Alert>
       ) : null}
 
