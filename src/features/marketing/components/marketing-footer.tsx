@@ -34,6 +34,7 @@ export function MarketingFooter() {
             links={[
               ['FAQ', 'integrations'],
               ['Support', null],
+              ['Privacy Policy', null],
             ]}
           />
           <FooterCol
@@ -49,10 +50,10 @@ export function MarketingFooter() {
         <div className="mt-12 flex flex-col gap-3 border-t border-border pt-6 text-xs text-muted sm:flex-row sm:items-center sm:justify-between">
           <p>© {year} CounselOne. All rights reserved.</p>
           <div className="flex flex-wrap gap-x-4 gap-y-1">
-            <Link to="/privacy-policy" className="hover:text-midnight-navy">
+            <Link to="/privacy-policy" className="cursor-pointer hover:text-midnight-navy">
               Privacy Policy
             </Link>
-            <Link to="/terms" className="hover:text-midnight-navy">
+            <Link to="/terms" className="cursor-pointer hover:text-midnight-navy">
               Terms of Service
             </Link>
           </div>
@@ -76,19 +77,31 @@ function FooterCol({
         {links.map(([label, sectionId]) => (
           <li key={label}>
             {label === MARKETING_TRIAL_CTA_LABEL ? (
-              <Link to={MARKETING_TRIAL_CTA_HREF} className="hover:text-midnight-navy">
+              <Link to={MARKETING_TRIAL_CTA_HREF} className="cursor-pointer hover:text-midnight-navy">
+                {label}
+              </Link>
+            ) : label === 'Privacy Policy' ? (
+              <Link to="/privacy-policy" className="cursor-pointer hover:text-midnight-navy">
                 {label}
               </Link>
             ) : label === 'Support' || label === 'Contact' ? (
-              <a href="mailto:legal@duecounsel.ph" className="hover:text-midnight-navy">
+              <a href="mailto:legal@duecounsel.ph" className="cursor-pointer hover:text-midnight-navy">
                 {label}
               </a>
             ) : sectionId ? (
-              <button type="button" className="hover:text-midnight-navy" onClick={() => scrollToSection(sectionId)}>
+              <button
+                type="button"
+                className="cursor-pointer hover:text-midnight-navy"
+                onClick={() => scrollToSection(sectionId)}
+              >
                 {label}
               </button>
             ) : (
-              <button type="button" className="hover:text-midnight-navy" onClick={() => scrollToSection('integrations')}>
+              <button
+                type="button"
+                className="cursor-pointer hover:text-midnight-navy"
+                onClick={() => scrollToSection('integrations')}
+              >
                 {label}
               </button>
             )}
