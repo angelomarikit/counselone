@@ -7,7 +7,7 @@ export function TermsOfServicePage() {
       title={termsOfService.title}
       lastUpdated={termsOfService.lastUpdated}
       sections={termsOfService.sections}
-      sibling={{ href: '/privacy', label: 'Privacy Policy' }}
+      sibling={{ href: '/privacy-policy', label: 'Privacy Policy' }}
     />
   )
 }

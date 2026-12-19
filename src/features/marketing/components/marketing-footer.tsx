@@ -49,7 +49,7 @@ export function MarketingFooter() {
         <div className="mt-12 flex flex-col gap-3 border-t border-border pt-6 text-xs text-muted sm:flex-row sm:items-center sm:justify-between">
           <p>© {year} CounselOne. All rights reserved.</p>
           <div className="flex flex-wrap gap-x-4 gap-y-1">
-            <Link to="/privacy" className="hover:text-midnight-navy">
+            <Link to="/privacy-policy" className="hover:text-midnight-navy">
               Privacy Policy
             </Link>
             <Link to="/terms" className="hover:text-midnight-navy">

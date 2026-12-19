@@ -87,7 +87,8 @@ export const router = createBrowserRouter([
   { path: '/', element: <LandingPage /> },
   { path: '/login', element: <LoginPage /> },
   { path: '/register', element: <RegisterPage /> },
-  { path: '/privacy', element: <PrivacyPolicyPage /> },
+  { path: '/privacy-policy', element: <PrivacyPolicyPage /> },
+  { path: '/privacy', element: <Navigate to="/privacy-policy" replace /> },
   { path: '/terms', element: <TermsOfServicePage /> },
   // Pilot: forgot-password unlinked; route omitted until self-service recovery is enabled
   { path: '/invite/accept', element: <InviteAcceptEntry /> },

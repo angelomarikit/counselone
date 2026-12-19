@@ -59,7 +59,7 @@ export function LoginPage() {
       subtitle="Pilot access only. Use the email and password issued for your firm or platform administrator account."
       footer={
         <p className="text-xs text-muted">
-          <Link to="/privacy" className="text-slate-teal hover:underline">
+          <Link to="/privacy-policy" className="text-slate-teal hover:underline">
             Privacy Policy
           </Link>
           <span aria-hidden className="px-2">

@@ -233,7 +233,7 @@ export function RegistrationStepOne({ defaultValues, onBackHome, onContinue }: P
                 Terms of Service
               </Link>{' '}
               and{' '}
-              <Link to="/privacy" className="text-slate-teal underline" target="_blank" rel="noopener noreferrer">
+              <Link to="/privacy-policy" className="text-slate-teal underline" target="_blank" rel="noopener noreferrer">
                 Privacy Policy
               </Link>
               .

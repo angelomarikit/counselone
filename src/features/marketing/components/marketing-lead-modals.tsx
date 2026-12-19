@@ -125,7 +125,7 @@ export function DemoRequestModal({ open, onClose }: { open: boolean; onClose: ()
           />
         </Field>
         <p className="text-[11px] text-muted">
-          By submitting, you agree to our <a href="/privacy" className="text-slate-teal underline">Privacy Policy</a>.
+          By submitting, you agree to our <a href="/privacy-policy" className="text-slate-teal underline">Privacy Policy</a>.
         </p>
         <Button type="submit" className="w-full border-muted-gold bg-muted-gold hover:bg-[#a68850]">
           Submit request
